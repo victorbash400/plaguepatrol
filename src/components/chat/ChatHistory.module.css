@@ -1,0 +1,9 @@
+.history { position: absolute; inset: 1px auto 1px 0; z-index: 2; display: flex; flex-direction: column; width: min(230px, 85%); padding: 8px; border: 1px solid var(--surface-border); border-radius: 0 12px 12px 0; background: var(--surface-raised); animation: arrive 240ms cubic-bezier(.65, 0, .35, 1); }
+.create, .items button { width: 100%; padding: 10px 16px; border-radius: 8px; font-size: 12px; text-align: left; }
+.create { display: flex; align-items: center; gap: 8px; }
+.items { flex: 1; min-height: 0; overflow-y: auto; margin-top: 8px; }
+.items button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history button:enabled:hover, .history button[aria-current="true"] { background: var(--surface-base); }
+.history button:disabled { opacity: .4; cursor: default; }
+@keyframes arrive { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@media (prefers-reduced-motion: reduce) { .history { animation: none; } }

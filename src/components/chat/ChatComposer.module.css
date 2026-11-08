@@ -1,7 +1,39 @@
-.form { display: grid; gap: 6px; margin: 8px 12px 12px; padding: 10px; border: 1px solid var(--surface-border); border-radius: 14px; background: var(--surface-raised); }
-.context { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--text-secondary); overflow: hidden; white-space: nowrap; font-size: 12px; }
-.context svg { flex-shrink: 0; }
-.form textarea { min-width: 0; min-height: 25px; max-height: 140px; padding: 3px 4px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; resize: vertical; }
-.row { display: flex; justify-content: space-between; gap: 8px; }
-.row button { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; color: white; background: #353839; }
-.row button:disabled { opacity: .35; }
+.form {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: calc(100% - 24px);
+  max-width: 760px;
+  margin: 8px 12px 12px;
+  padding: 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: 20px;
+  background: var(--surface-raised);
+}
+.form:focus-within { border-color: var(--text-muted); }
+.form textarea {
+  width: 100%;
+  min-height: 48px;
+  max-height: 140px;
+  padding: 2px 2px 10px;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.form textarea::placeholder { color: var(--text-muted); }
+.row { display: flex; align-items: center; gap: 6px; }
+.select, .location { display: flex; align-items: center; gap: 6px; padding: 5px 2px; color: var(--text-secondary); font-size: 12px; }
+.location { flex: 1; min-width: 0; max-width: 65%; gap: 5px; font-size: 11px; text-align: left; }
+.location span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.location svg, .select svg { flex-shrink: 0; }
+.select:hover, .location:hover { color: var(--text-primary); }
+.send, .stop { display: grid; place-items: center; flex-shrink: 0; width: 30px; height: 30px; margin-left: auto; border-radius: 50%; }
+.send { background: var(--text-primary); color: var(--surface-raised); }
+.send:disabled { background: #c0c0be; cursor: default; }
+.stop:hover { background: var(--surface-inset); }

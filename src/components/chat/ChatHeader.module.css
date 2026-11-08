@@ -1,4 +1,6 @@
 .header { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 4px 10px; min-height: 40px; font-size: 13px; }
-.header span { flex: 1; padding-left: 4px; font-weight: 600; }
-.header button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; }
-.header button:hover { background: var(--surface-inset); }
+.header > span { flex: 1; margin-left: 4px; font-weight: 600; }
+.header > button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--text-secondary); }
+.header > button svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.header > button:enabled:hover, .header > button[aria-expanded="true"] { background: var(--accent-subtle); }
+.header > button:disabled { opacity: .4; cursor: default; }

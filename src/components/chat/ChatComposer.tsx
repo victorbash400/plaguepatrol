@@ -1,33 +1,67 @@
-import { ArrowUp, MapPin, Square } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUp, MapPin, Plus, Square } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Outbreak } from '../../lib/outbreaks'
+import { ChatReferencePicker } from './ChatReferencePicker'
 import styles from './ChatComposer.module.css'
 
-export function ChatComposer({ onSend, onCancel, pending, reportTitle }: {
-  onSend: (value: string) => void
+export function ChatComposer({ onSend, onCancel, pending, open, report, reports, onSelect }: {
+  onSend: (value: string) => Promise<boolean>
   onCancel: () => void
   pending: boolean
-  reportTitle?: string
+  open: boolean
+  report?: Outbreak
+  reports: Outbreak[]
+  onSelect: (report?: Outbreak) => void
 }) {
   const [draft, setDraft] = useState('')
-  function send() {
-    if (pending || !draft.trim()) return
-    onSend(draft.trim())
+  const [picking, setPicking] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const location = report?.countries.map(country => country.name).join(', ') || report?.title || 'Worldwide'
+
+  useLayoutEffect(() => {
+    const field = input.current
+    if (!field) return
+    field.style.height = 'auto'
+    field.style.height = `${Math.min(field.scrollHeight, 140)}px`
+  }, [draft])
+
+  useEffect(() => {
+    if (open) input.current?.focus()
+  }, [open])
+
+  async function send() {
+    const message = draft.trim()
+    if (pending || !message) return
     setDraft('')
+    input.current?.focus()
+    if (!await onSend(message)) setDraft(current => current || message)
   }
+
   return (
-    <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
-      <textarea rows={1} value={draft} onChange={event => setDraft(event.target.value)} maxLength={1200} placeholder="Message" aria-label="Message" onKeyDown={event => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-          event.preventDefault()
-          send()
-        }
-      }} />
-      <div className={styles.row}>
-        <span className={styles.context} title={reportTitle}><MapPin size={15} />{reportTitle ?? 'Worldwide'}</span>
-        {pending
-          ? <button type="button" onClick={onCancel} aria-label="Stop response"><Square size={14} /></button>
-          : <button type="submit" disabled={!draft.trim()} aria-label="Send message"><ArrowUp size={16} /></button>}
-      </div>
-    </form>
+    <>
+      <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
+        <textarea ref={input} rows={1} value={draft} onChange={event => setDraft(event.target.value)} maxLength={1200}
+          placeholder="Message" aria-label="Message" onKeyDown={event => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault()
+              send()
+            }
+          }}
+        />
+        <div className={styles.row}>
+          <button type="button" disabled={pending} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
+          <button type="button" disabled={pending} className={styles.location} title={report?.title ?? location} aria-label={`Location of interest: ${location}`}
+            aria-haspopup="dialog" onClick={() => setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
+          {pending
+            ? <button className={styles.stop} type="button" onClick={onCancel} aria-label="Stop response"><Square size={16} /></button>
+            : <button className={styles.send} type="submit" disabled={!draft.trim()} aria-label="Send message"><ArrowUp size={16} /></button>}
+        </div>
+      </form>
+      {picking && <ChatReferencePicker reports={reports} onClose={() => setPicking(false)} onSelect={next => {
+        onSelect(next)
+        setPicking(false)
+        requestAnimationFrame(() => input.current?.focus())
+      }} />}
+    </>
   )
 }

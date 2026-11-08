@@ -1,58 +1,42 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ChatMessage, Outbreak } from '../../lib/outbreaks'
+import { useState } from 'react'
+import type { Outbreak } from '../../lib/outbreaks'
+import { useOutbreakChat } from '../../lib/useOutbreakChat'
 import { ChatComposer } from './ChatComposer'
 import { ChatHeader } from './ChatHeader'
+import { ChatHistory } from './ChatHistory'
 import { ChatMessages } from './ChatMessages'
 import styles from './OutbreakChat.module.css'
 
-export function OutbreakChat({ report, onClose }: { report?: Outbreak; onClose: () => void }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [error, setError] = useState('')
-  const [pending, setPending] = useState(false)
-  const active = useRef<AbortController | null>(null)
-  useEffect(() => () => active.current?.abort(), [])
+export function OutbreakChat({ open, report, reports, onClose }: {
+  open: boolean
+  report?: Outbreak
+  reports: Outbreak[]
+  onClose: () => void
+}) {
+  const chat = useOutbreakChat(report?.id)
+  const [historyOpen, setHistoryOpen] = useState(false)
 
-  async function send(content: string) {
-    if (active.current) return
-    const controller = new AbortController()
-    active.current = controller
-    const history: ChatMessage[] = [...messages.slice(-12), { role: 'user', content }]
-    setMessages(history)
-    setPending(true)
-    setError('')
-    try {
-      const response = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: history.map(({ role, content }) => ({ role, content })), selectedId: report?.id }),
-        signal: controller.signal,
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error || 'Chat request failed')
-      if (active.current === controller) setMessages([...history, result])
-    } catch (error) {
-      if (active.current === controller) setMessages(history.slice(0, -1))
-      if (active.current === controller && !controller.signal.aborted) setError(error instanceof Error ? error.message : 'Chat request failed')
-    } finally {
-      if (active.current === controller) {
-        active.current = null
-        setPending(false)
-      }
-    }
+  function openThread(id?: number) {
+    chat.switchThread(id)
+    setHistoryOpen(false)
   }
 
   return (
     <section className={styles.chat} aria-label="Outbreak chat">
-      <ChatHeader onClose={onClose} onNew={() => {
-        active.current?.abort()
-        active.current = null
-        setMessages([])
-        setPending(false)
-        setError('')
-      }} />
-      <ChatMessages messages={messages} pending={pending} />
-      {error && <p role="alert" className={styles.error}>{error}</p>}
-      <ChatComposer pending={pending} onSend={send} onCancel={() => active.current?.abort()} reportTitle={report?.title} />
+      <ChatHeader historyOpen={historyOpen} onHistory={() => setHistoryOpen(!historyOpen)} onNew={() => openThread()}
+        onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending} title={chat.thread.title}
+        actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
+      <div className={styles.thread}>
+        <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending} />
+        {chat.error && <p role="alert" className={styles.error}>{chat.error}</p>}
+        <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} onSend={chat.send} onCancel={chat.cancel}
+          report={reports.find(item => item.id === chat.reportId)} reports={reports} onSelect={next => chat.setReportId(next?.id)} />
+        {historyOpen && <>
+          <button className={styles.scrim} aria-label="Close chats" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
+          <ChatHistory threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
+            pending={chat.pending} onSelect={openThread} onNew={() => openThread()} />
+        </>}
+      </div>
     </section>
   )
 }

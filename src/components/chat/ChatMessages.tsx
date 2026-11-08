@@ -1,14 +1,19 @@
 import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '../../lib/outbreaks'
+import { ChatLoadingIndicator } from './ChatLoadingIndicator'
 import styles from './ChatMessages.module.css'
 
 export function ChatMessages({ messages, pending }: { messages: ChatMessage[]; pending: boolean }) {
   const host = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
   useEffect(() => {
-    if (host.current) host.current.scrollTop = host.current.scrollHeight
+    if (following.current && host.current) host.current.scrollTop = host.current.scrollHeight
   }, [messages, pending])
   return (
-    <div className={styles.messages} role="log" aria-label="Chat messages" ref={host}>
+    <div className={styles.messages} role="log" aria-label="Conversation" ref={host} onScroll={event => {
+      const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+      following.current = scrollHeight - scrollTop - clientHeight < 80
+    }}>
       {messages.map((message, index) => (
         <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
           <p>{message.content}</p>
@@ -20,7 +25,7 @@ export function ChatMessages({ messages, pending }: { messages: ChatMessage[]; p
           )}
         </article>
       ))}
-      {pending && <p role="status">Waiting for Bedrock</p>}
+      {pending && <ChatLoadingIndicator />}
     </div>
   )
 }

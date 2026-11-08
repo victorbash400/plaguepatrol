@@ -95,7 +95,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           onFollow={() => workspace.toggleFollow(report.id)} error={workspace.followError}
           onClose={() => workspace.setSelectedId(undefined)}
         />}
-        chatSurface={<OutbreakChat report={report} onClose={() => setChatOpen(false)} />}
+        chatSurface={<OutbreakChat open={chatOpen} report={report} reports={workspace.reports} onClose={() => setChatOpen(false)} />}
       />
     </>
   )

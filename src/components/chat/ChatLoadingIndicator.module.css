@@ -1,0 +1,7 @@
+.indicator { display: flex; align-items: center; min-height: 24px; color: var(--text-muted); }
+.indicator > span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1200ms ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { transform: scale(.65); opacity: .5; }
+  50% { transform: scale(1); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .indicator > span { animation: none; } }

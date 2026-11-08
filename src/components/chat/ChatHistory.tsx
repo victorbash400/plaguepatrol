@@ -1,0 +1,22 @@
+import { Plus } from 'lucide-react'
+import styles from './ChatHistory.module.css'
+
+export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
+  threads: { id: number; title: string }[]
+  currentId: number
+  pending: boolean
+  onSelect: (id: number) => void
+  onNew: () => void
+}) {
+  return (
+    <nav className={styles.history} aria-label="Chats">
+      <button className={styles.create} disabled={pending} onClick={onNew}><Plus size={16} /> New chat</button>
+      <div className={styles.items}>
+        {threads.map(thread => (
+          <button key={thread.id} disabled={pending} aria-current={thread.id === currentId ? 'true' : undefined}
+            title={thread.title} onClick={() => onSelect(thread.id)}>{thread.title}</button>
+        ))}
+      </div>
+    </nav>
+  )
+}
