@@ -1,0 +1,61 @@
+# Plague Patrol implementation tasks
+
+Tasks are pending. Review the requirements and design before running any task. Requirement references point to numbered acceptance criteria. Tasks 2 and 3 can proceed independently after task 1. Task 4 joins them.
+
+- [ ] 1. Establish the browser workspace
+  - Set up pnpm, Vite, React and TypeScript with minimal entry points.
+  - Define the light shell and responsive layout from the reviewed BetterSide reference. Create independent surfaces for map, list and detail.
+  - Verify the shell stays fixed with long list content at desktop and compact widths.
+  - _Requirements: 7.1, 7.2, 7.4_
+
+- [ ] 2. Define and validate the outbreak snapshot
+  - Add typed reports, threat assets, observations and action metadata.
+  - Select and attribute a small curated set of public reports. Document the identity and geography decisions for each.
+  - Validate unique IDs, dates, point ranges, country codes and relationship integrity. Verify absent and zero values independently.
+  - _Dependencies: 1_
+  - _Requirements: 1.2, 1.3, 1.6, 2.1, 2.2, 2.3, 2.4, 2.5, 5.3, 6.1_
+
+- [ ] 3. Implement the MapLibre workspace
+  - Create the map adapter with lifecycle management, camera snapshots and callbacks for selected features.
+  - Render point and area layers separately. Keep a stable mapping between map features and report IDs.
+  - Verify multiple reports in the same area remain independently reachable. Expose map failures to the workspace.
+  - _Dependencies: 1_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 6.2_
+
+- [ ] 4. Connect outbreak list and source detail
+  - Build the keyboard-operable list and details with one shared selection ID.
+  - Show publication date, snapshot date, geography precision and original source. Display only observations actually supplied.
+  - Verify that map selection, list selection and compact layout changes retain the correct report.
+  - _Dependencies: 2, 3_
+  - _Requirements: 1.1, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 6.2, 6.4, 7.2, 7.3_
+
+- [ ] 5. Build one complete encounter
+  - Add the first verified report’s monster, responder and environment assets, with documented asset provenance.
+  - Load PixiJS on entry. Implement camera, list and focus restoration when the player returns.
+  - Check static motion mode, rapid exit during asset loading and a failed graphics or asset load. Dispose of stale scenes.
+  - _Dependencies: 4_
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 7.3_
+
+- [ ] 6. Add device-local follows
+  - Implement Follow and Unfollow against stable threat IDs and show the followed view.
+  - Verify reload persistence and failed saves. Ensure follow changes leave source observations intact.
+  - _Dependencies: 4_
+  - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.4_
+
+- [ ] 7. Surface verified organization actions
+  - Review official links for scope, destination and expiry. Show organization and action type in the detail surface.
+  - Verify a report with a valid action and one without. Confirm that opening a link leaves health observations and participation unchanged.
+  - _Dependencies: 4_
+  - _Requirements: 5.1, 5.2, 5.3, 5.4, 7.3_
+
+- [ ] 8. Verify the complete route and recovery behavior
+  - Walk through list and map selection, report source, encounter entry, return, follow persistence and an official action.
+  - Test desktop, touch, keyboard and reduced motion. Exercise load failure, explicit retry and obsolete response handling.
+  - Run build and type checks. Confirm task status matches actual changes and check results before recording.
+  - _Dependencies: 5, 6, 7_
+  - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
+
+- [ ]* 9. Add a second encounter art set
+  - Use the same renderer with a different threat’s reviewed assets. Confirm each report opens its own scene and retains its attribution.
+  - _Dependencies: 5_
+  - _Requirements: 3.1, 3.2_
