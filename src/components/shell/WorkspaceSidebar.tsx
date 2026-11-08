@@ -1,9 +1,9 @@
-import { Bookmark, Bug, Building2, CircleUserRound, House, Layers, LogOut, PanelLeftClose } from 'lucide-react'
+import { Bookmark, Bug, Building2, CircleUserRound, House, Layers, LogOut, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SidebarSearch } from './SidebarSearch'
 import styles from './WorkspaceSidebar.module.css'
 
-export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following, organizations, reports, onOrganizations, onReports, query, onQuery, onSignOut, accountName, children }: {
+export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following, organizations, reports, onOrganizations, onReports, query, onQuery, onSignOut, accountName, pinnedItems, children }: {
   open: boolean
   onClose: () => void
   onHome: () => void
@@ -17,6 +17,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
   onQuery: (query: string) => void
   onSignOut: () => Promise<void>
   accountName: string
+  pinnedItems: ReactNode
   children: ReactNode
 }) {
   const [accountOpen, setAccountOpen] = useState(false)
@@ -63,10 +64,17 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
           <SidebarSearch query={query} onQuery={onQuery} />
           <nav className={styles.list} aria-label="Workspace">
             <div className={styles.section}>Workspace</div>
-            <button className={styles.navigation} aria-pressed={organizations} onClick={() => { onOrganizations(); onClose() }}><Building2 size={20} /> Organizations</button>
-            <button className={styles.navigation} aria-pressed={reports && !organizations && !following} onClick={() => { onReports(); onClose() }}><Layers size={20} /> Outbreaks</button>
-            <div className={styles.section}>Interests</div>
+            <button className={styles.navigation} aria-expanded={organizations} onClick={() => { onOrganizations(); onClose() }}>
+              <Building2 size={24} strokeWidth={1.8} /><span>Organizations</span>
+              {organizations ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            </button>
+            <button className={styles.navigation} aria-expanded={reports && !organizations && !following} onClick={() => { onReports(); onClose() }}>
+              <Layers size={24} strokeWidth={1.8} /><span>Outbreaks</span>
+              {reports && !organizations && !following ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+            </button>
+            <div className={styles.section}>Pinned</div>
             <button className={styles.navigation} aria-pressed={following} onClick={onFollowing}><Bookmark size={20} /> Following</button>
+            {pinnedItems}
             {children}
           </nav>
           <footer className={styles.footer}>

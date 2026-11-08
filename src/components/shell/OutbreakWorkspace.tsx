@@ -37,7 +37,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
     workspace.setSelectedId(undefined)
   }
 
-  const list = (search || workspace.error) && !organizations && <OutbreakList
+  const list = (search || workspace.country || workspace.error) && !organizations && <OutbreakList
     feed={workspace.feed} reports={reports} selectedId={workspace.selectedId}
     country={workspace.country} onClearCountry={workspace.clearCountry}
     onSelect={id => { workspace.setSelectedId(id); setNavigationOpen(false) }}
@@ -52,9 +52,16 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           open={navigationOpen} onClose={() => setNavigationOpen(false)} onHome={home}
           query={query} onQuery={setQuery}
           organizations={organizations} reports={listMode}
-          onOrganizations={() => { home(); setOrganizations(true) }}
-          onReports={() => { home(); setListMode(true) }}
+          onOrganizations={() => { home(); setOrganizations(!organizations) }}
+          onReports={() => { home(); setListMode(!listMode || following || organizations) }}
           onFollowing={() => { setOrganizations(false); setFollowing(!following); setListMode(!following); setNavigationOpen(false); workspace.clearCountry(); workspace.setSelectedId(undefined) }}
+          pinnedItems={!search && !workspace.country && !following && !organizations && <OutbreakList
+            reports={workspace.reports.filter(item => workspace.followed.includes(item.id))}
+            selectedId={workspace.selectedId}
+            onSelect={id => { workspace.setSelectedId(id); setNavigationOpen(false) }}
+            onClearCountry={workspace.clearCountry}
+            loading={false}
+          />}
           following={following} accountName={accountName} onSignOut={onSignOut}
         >{list}</WorkspaceSidebar>}
         header={<WorkspaceHeader

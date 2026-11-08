@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Plague Patrol local development runtime role
+Parameters:
+  RuntimePrincipal:
+    Type: String
+  CacheTableArn:
+    Type: String
+  BedrockProjectId:
+    Type: String
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-runtime'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref RuntimePrincipal
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: OutbreakFeed
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !Ref CacheTableArn
+              - Effect: Allow
+                Action: bedrock-mantle:CallWithBearerToken
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    bedrock-mantle:BearerTokenType: SHORT_TERM
+              - Effect: Allow
+                Action: bedrock-mantle:CreateInference
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock-mantle:${AWS::Region}:${AWS::AccountId}:project/${BedrockProjectId}'
+Outputs:
+  RuntimeRoleArn:
+    Value: !GetAtt RuntimeRole.Arn

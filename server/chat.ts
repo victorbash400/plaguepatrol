@@ -1,18 +1,29 @@
+import { fromIni } from '@aws-sdk/credential-providers'
 import { getTokenProvider } from '@aws/bedrock-token-generator'
+import { Agent, fetch, type RequestInit } from 'undici'
 import type { ChatMessage, Outbreak } from '../src/lib/outbreaks'
+
+const mantleTransport = new Agent({
+  connect: { family: 4, timeout: 10_000 },
+  headersTimeout: 75_000,
+  bodyTimeout: 75_000,
+})
 
 export class ChatUnavailable extends Error {}
 
 export function createChat(env: Record<string, string>, region: string) {
   const model = env.BEDROCK_MODEL_ID || 'zai.glm-5'
   const baseUrl = env.BEDROCK_BASE_URL || `https://bedrock-mantle.${region}.api.aws/v1`
-  const token = getTokenProvider({ region, expiresInSeconds: 300 })
+  const profile = env.AWS_PROFILE
+  const credentials = profile ? fromIni({ profile, ignoreCache: true, clientConfig: { region } }) : undefined
+  const token = getTokenProvider({ region, credentials, expiresInSeconds: 300 })
 
   async function request(path: string, signal: AbortSignal, init?: RequestInit) {
     const project = env.BEDROCK_PROJECT_ID
     if (!project) throw new ChatUnavailable('Chat needs a Plague Patrol Bedrock project')
     const response = await fetch(baseUrl + path, {
       ...init,
+      dispatcher: mantleTransport,
       signal: AbortSignal.any([signal, AbortSignal.timeout(75_000)]),
       headers: {
         Authorization: `Bearer ${await token()}`,

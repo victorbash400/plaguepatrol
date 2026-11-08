@@ -1,49 +1,33 @@
 # Kiro demo rehearsal
 
-Scripted practice dialogue. The sample responses are written for rehearsal. Paste the player turns into a real Kiro session and use the actual responses and task results in the recording. The draft spec files were authored with Codex and are ready for Kiro to review.
+The sample replies below are scripted. Use Kiro’s actual replies and task results when recording. The draft spec files were authored with Codex and are available for Kiro to review.
 
 **Me**
 
-> ok so im building Plague Patrol. real outbreak reports show up as monsters on a world map. you click one, see where the report came from, then zoom into this little pixel battle. i want people to follow a threat and see if theres an actual org they can help too. read the outbreak-map spec and go through the requirements with me first. stay in planning for now.
+> ok read the outbreak-map spec first. i want the workspace laid out like BetterSide. home and search on the left, organizations under workspace, account at the bottom. map and table in the top bar and chat on the right. what would you check first?
 
 **Sample reply**
 
-> The spec covers the main route from map to report to battle, plus follows and organization links. One case to pin down is a report that only names a country. Should the player see a country area and a list entry, or only the list entry?
+> I’d open the workspace in Chrome and walk through Home, Organizations, and the report table. Then I’d open a report and verify that the detail and chat both use the selected WHO record.
 
 **Me**
 
-> country area is fine. just dont stick a monster in the capital like thats where it actually happened. if theres no useful location keep it in the list. also theres a big difference between nobody reporting a number and the report saying zero. check the criteria cover both.
+> yeah. check a country report too. if WHO only gives us a country i want it on the country area. dont stick a dot somewhere and call it the outbreak location.
 
 **Sample reply**
 
-> Requirements 1.2–1.6 cover point, country and unknown geography. Requirements 2.2–2.3 preserve the reporting period and distinguish a missing value from zero. I’d check those cases together when reviewing the first data snapshot.
+> The country overlay uses reviewed geography, and the detail shows the geographic scope. Reports with unknown geography remain available in the table and search.
 
 **Me**
 
-> yeah that works. now look at design. i want the shell like betterside, clean and white with the map doing most of the work. the halloween stuff is in the monsters and the battles. if i back out of the battle i should land right where i was, same zoom and everything. how are you keeping that state?
+> ok now check task 12. use a real report and show me the WHO link it used. if the live call fails just tell me what failed.
 
 **Sample reply**
 
-> The workspace holds the selected report. The map adapter captures the camera before entry, and the list and detail surfaces retain their scroll and focus targets. On exit the encounter renderer is disposed, then the workspace restores the previous map context. Reduced motion uses the same route without the camera animation.
-
-**Me**
-
-> ok good. for the demo do a small snapshot. i want real source links we can open. the follow button can just save here on this device for now. the help links go to the org and opening one shouldnt count as a donation or change the case numbers. make sure tasks actually cover all of that.
-
-**Sample reply**
-
-> Task 2 handles the source-backed snapshot. Tasks 6 and 7 cover local follows and official links. Task 8 checks the full journey, including that clicks and follows leave source observations unchanged.
-
-**Me**
-
-> show me where youd start and whats safe to do in parallel. keep the tasks unchecked till we actually do them.
-
-**Sample reply**
-
-> Start with the browser workspace. The snapshot and MapLibre work can proceed independently after that. The list and source detail task joins both. All tasks are pending.
+> I’d send a short question about the selected report, compare the returned title and date with the source, and verify the WHO link shown in the drawer.
 
 ## Recording cues
 
-1. Open the existing outbreak-map spec in Kiro. Walk through requirements, design and tasks as the real session reviews them.
-2. Show the distinction between a source-reported point, a country-level report and a report with unknown geography.
-3. When implementation has been authorized, ask Kiro to execute a selected task. Show its actual diff and verification before marking it complete.
+1. Open the spec in Kiro and review the requirements, design, and task graph.
+2. Open Organizations and a WHO report in Chrome.
+3. Show the two post-task hooks and the provenance Power. Report which checks actually ran.

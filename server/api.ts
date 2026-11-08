@@ -40,7 +40,7 @@ function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: st
 
 export function createApi(env: Record<string, string>) {
   const region = env.AWS_REGION || 'us-east-1'
-  const readFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region)
+  const readFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region, env.AWS_PROFILE || undefined)
   const chat = createChat(env, region)
   const auth = createAuth(env, region)
   let activeChats = 0
