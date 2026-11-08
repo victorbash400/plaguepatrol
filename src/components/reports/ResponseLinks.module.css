@@ -1,0 +1,3 @@
+.links { display: grid; gap: 5px; list-style: none; }
+.links a { display: inline-flex; align-items: center; gap: 5px; }
+.links svg { flex-shrink: 0; }
