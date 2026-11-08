@@ -31,3 +31,15 @@ The sample replies below are scripted. Use Kiro’s actual replies and task resu
 1. Open the spec in Kiro and review the requirements, design, and task graph.
 2. Open Organizations and a WHO report in Chrome.
 3. Show the two post-task hooks and the provenance Power. Report which checks actually ran.
+
+## Verified Kiro review
+
+Kiro CLI v2 read criterion 6.4 and traced it through the workspace. It found that the country reset disappeared when a refresh returned no reports for that country because the label was derived from the first matching report. The fix stores the selected country independently of the feed, keeping its name and reset control available. See commit `94f4bf6`.
+
+Kiro CLI v3 also read the spec and confirmed that criterion 9.3 requires a cached label and retrieval date. On the development Mac, the default Node connection path timed out while IPv4 reached the Kiro service. This one-session launch was used for the successful read-only check.
+
+```sh
+NODE_OPTIONS='--dns-result-order=ipv4first --no-network-family-autoselection' \
+  kiro-cli chat --v3 --model glm-5 --no-interactive --trust-tools=read_file \
+  'Read .kiro/specs/outbreak-map/requirements.md. Which criterion covers stale WHO data, and what must the workspace show? Do not edit files or run shell commands.'
+```
