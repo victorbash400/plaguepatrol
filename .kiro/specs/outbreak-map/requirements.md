@@ -9,16 +9,16 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 | Term | Meaning |
 | --- | --- |
 | Outbreak report | A source-attributed public-health record with publication date and stated geography |
-| Threat | A stable disease category used to group reports and select artwork |
-| Follow | A player preference saved on this device in the prototype |
-| Response action | A reviewed link to an organization’s official donation, awareness, or volunteer page |
-| Snapshot | A versioned set of reports and reviewed actions bundled with the prototype |
+| Threat | A stable disease category used to group related reports |
+| Follow | A reader preference saved on this device |
+| Response action | A reviewed link to an organization’s official response information or an applicable way to help |
+| Snapshot | A set of source reports with a recorded retrieval time |
 
 ## Requirements
 
 ### Requirement 1: Explore outbreaks
 
-**User Story:** As a player, I want to explore where outbreaks have been reported so I can inspect a report.
+**User Story:** As a reader, I want to explore where outbreaks have been reported so I can inspect a report.
 
 #### Acceptance Criteria
 
@@ -30,13 +30,13 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 1.4. WHEN reports overlap or share an area, THE SYSTEM SHALL provide a way to select each report individually.
 
-1.5. WHEN the player selects a report from the list or the map, THE SYSTEM SHALL synchronize both surfaces and open the same detail view.
+1.5. WHEN the reader selects a report from the list or the map, THE SYSTEM SHALL synchronize both surfaces and open the same detail view.
 
 1.6. WHEN a report has no usable geography, THE SYSTEM SHALL keep it available in the list and omit its map feature.
 
 ### Requirement 2: Inspect evidence
 
-**User Story:** As a player, I want to see what a monster represents and check the original source.
+**User Story:** As a reader, I want to check what a report documents and open the original source.
 
 #### Acceptance Criteria
 
@@ -70,13 +70,13 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 ### Requirement 4: Follow a threat
 
-**User Story:** As a player, I want to follow a threat so I can find it again.
+**User Story:** As a reader, I want to follow a threat so I can find it again.
 
 #### Acceptance Criteria
 
-4.1. WHEN the player follows or unfollows a threat, THE SYSTEM SHALL update its control and the set of followed threats together.
+4.1. WHEN the reader follows or unfollows a threat, THE SYSTEM SHALL update its control and the set of followed threats together.
 
-4.2. WHEN the player reloads on the same device, THE SYSTEM SHALL restore saved follows and match them to reports by stable threat ID.
+4.2. WHEN the reader reloads on the same device, THE SYSTEM SHALL restore saved follows and match them to reports by stable threat ID.
 
 4.3. IF saving fails, THEN THE SYSTEM SHALL preserve the last saved selection and show an actionable error.
 
@@ -84,21 +84,21 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 ### Requirement 5: Find verified ways to help
 
-**User Story:** As a player, I want to find relevant organization actions and know where a link will take me.
+**User Story:** As a reader, I want to find relevant organization actions and know where a link will take me.
 
 #### Acceptance Criteria
 
 5.1. WHEN a reviewed action applies to the selected report, THE SYSTEM SHALL show its organization, action type, and official destination.
 
-5.2. WHEN the player chooses an action, THE SYSTEM SHALL open the organization’s destination directly.
+5.2. WHEN the reader chooses an action, THE SYSTEM SHALL open the organization’s destination directly.
 
 5.3. IF a link is expired, unverified, or outside the report’s scope, THEN THE SYSTEM SHALL omit that action.
 
-5.4. WHEN the player follows a threat, views a scene, or opens an action link, THE SYSTEM SHALL leave source observations unchanged and record no confirmed donation or response outcome.
+5.4. WHEN the reader follows a threat, views a report, or opens an action link, THE SYSTEM SHALL leave source observations unchanged and record no confirmed donation or response outcome.
 
 ### Requirement 6: Recover from errors
 
-**User Story:** As a player, I want to continue exploring when part of the experience fails.
+**User Story:** As a reader, I want to continue exploring when part of the experience fails.
 
 #### Acceptance Criteria
 
@@ -106,13 +106,13 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 6.2. IF the basemap or graphics context fails, THEN THE SYSTEM SHALL keep the outbreak list and report detail usable.
 
-6.3. WHEN the player retries, THE SYSTEM SHALL replace the failed request and ignore any later response from the superseded request.
+6.3. WHEN the reader retries, THE SYSTEM SHALL replace the failed request and ignore any later response from the superseded request.
 
 6.4. IF a valid snapshot has no matching reports, THEN THE SYSTEM SHALL keep navigation and applicable filter reset controls available.
 
 ### Requirement 7: Use the same flow on desktop and mobile
 
-**User Story:** As a player using touch, keyboard, or a small screen, I want to complete the same route through the workspace.
+**User Story:** As a reader using touch, keyboard, or a small screen, I want to complete the same route through the workspace.
 
 #### Acceptance Criteria
 
@@ -120,27 +120,27 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 7.2. WHEN the layout switches between desktop and compact presentation, THE SYSTEM SHALL retain selection and follow state.
 
-7.3. WHEN controls receive keyboard focus, THE SYSTEM SHALL make the focus visible and allow the player to select a report, open Organizations, and access the source and action links.
+7.3. WHEN controls receive keyboard focus, THE SYSTEM SHALL make the focus visible and allow the reader to select a report, open Organizations, and access the source and action links.
 
 7.4. WHILE the map is open, THE SYSTEM SHALL use a light workspace with compact controls.
 
 ### Requirement 8: Account access
 
-**User Story:** As a player, I want the same account entry sequence as the reference workspace so I can sign in, verify a new account, and recover access.
+**User Story:** As a reader, I want the same account entry sequence as the reference workspace so I can sign in, verify a new account, and recover access.
 
 #### Acceptance Criteria
 
 8.1. WHEN a signed-out player opens Plague Patrol, THE SYSTEM SHALL show a welcome screen that leads to the email and password form.
 
-8.2. WHEN a player creates an account or resets a password, THE SYSTEM SHALL submit the code to Cognito before opening a session.
+8.2. WHEN a reader creates an account or resets a password, THE SYSTEM SHALL submit the code to Cognito before opening a session.
 
 8.3. WHEN authentication succeeds, THE SYSTEM SHALL open the workspace and keep the access token in an HTTP-only cookie.
 
-8.4. WHEN a player signs out, THE SYSTEM SHALL end the session and return to the welcome screen.
+8.4. WHEN a reader signs out, THE SYSTEM SHALL end the session and return to the welcome screen.
 
 ### Requirement 9: Shared outbreak feed
 
-**User Story:** As a player, I want recent source-attributed reports without waiting for every page view to contact WHO.
+**User Story:** As a reader, I want recent source-attributed reports without waiting for every page view to contact WHO.
 
 #### Acceptance Criteria
 
@@ -156,11 +156,11 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 #### Acceptance Criteria
 
-10.1. WHEN the player opens Chat from the workspace toolbar, THE SYSTEM SHALL open a separate drawer and retain the current map selection.
+10.1. WHEN the reader opens Chat from the workspace toolbar, THE SYSTEM SHALL open a separate drawer and retain the current map selection.
 
-10.2. WHEN the player asks a question, THE SYSTEM SHALL supply selected WHO report context to the Plague Patrol Bedrock project and show the source links supplied to the model.
+10.2. WHEN the reader asks a question, THE SYSTEM SHALL supply selected WHO report context to the Plague Patrol Bedrock project and show the source links supplied to the model.
 
-10.3. IF the player is signed out or Bedrock cannot return a reply, THEN THE SYSTEM SHALL show an actionable error.
+10.3. IF the reader is signed out or Bedrock cannot return a reply, THEN THE SYSTEM SHALL show an actionable error.
 
 ## Future releases
 

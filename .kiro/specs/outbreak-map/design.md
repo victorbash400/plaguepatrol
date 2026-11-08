@@ -6,7 +6,7 @@ The workspace presents outbreak reports on a globe and in a table, with report d
 
 ## BetterSide reference
 
-The reviewed local BetterSide checkout was at `03b19b3`. Reuse these patterns when implementation begins.
+The reviewed local BetterSide checkout was at `03b19b3`. These patterns govern the workspace.
 
 | Reference | Plague Patrol application |
 | --- | --- |
@@ -23,7 +23,7 @@ BetterSide’s public-health-related feed categories are a starting point for so
 
 Use BetterSide’s 280 px left rail and account footer. Place the breadcrumb, chat button, map/table switch and refresh control in the workspace header. The main region shows the map or a native table. Report details appear over the map, and chat opens in a separate right drawer. At compact widths the rail opens from the toolbar. Keep light workspace tokens throughout navigation.
 
-Keep each editable surface in its own component file with adjacent styles. Likely boundaries are `WorkspaceShell`, `OutbreakMap`, `OutbreakList`, `OutbreakListItem`, `OutbreakDetails`, `FollowButton`, `ResponseActions`, `OrganizationDirectory` and `OutbreakChat`. Keep `App.tsx` to composition and state wiring. Custom controls use semantic elements, Lucide icons and visible focus. Use compact labels and a clear recovery action for failures.
+Keep each editable surface in its own component file with adjacent styles. Workspace surfaces include `WorkspaceShell`, `OutbreakMap`, `OutbreakList`, `OutbreakListItem`, `OutbreakDetails`, `FollowButton`, `ResponseActions`, `OrganizationDirectory` and `OutbreakChat`. Keep `App.tsx` to composition and state wiring. Custom controls use semantic elements, Lucide icons and visible focus. Use compact labels and a clear recovery action for failures.
 
 ## Data Models
 
@@ -41,7 +41,7 @@ Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, inva
 
 Create point features exclusively from point records. Join country reports to country geometry by code. Reports sharing the same coordinates or country geometry remain separately selectable through the list or an associated chooser. A country centroid may orient the camera, while country reports remain attached to the country’s area. Unknown geography produces a list record and no map feature.
 
-For the first snapshot, choose verified examples that cover point, country and unknown geography, absent observations and true zero. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
+The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Add point records and numerical observations only when the original source supplies the necessary location, unit and period. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
 
 ## State and lifecycle
 
@@ -73,7 +73,7 @@ A failed snapshot displays Retry and leaves the workspace navigation available. 
 
 ## Testing Strategy
 
-Verify the normal demo route and deliberately exercise map failure, asset failure, invalid snapshot, rapid scene switches, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
+Verify the normal demo route and deliberately exercise map failure, invalid feed data, superseded refreshes, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
 
 ## Account and chat
 
@@ -85,4 +85,4 @@ The chat endpoint checks the account session and derives context from server-sid
 
 ## Later service boundary
 
-The future Node.js and PostgreSQL service can publish the same snapshot shape, with versioned reports and observations, upstream identities, data retrieval timestamps and reviewed campaigns. Choose feed providers and their refresh mechanisms in that spec. If scheduled collection is needed, agree on the cadence and failure policy before implementing it. Store player participation separately from health observations and external organization outcomes. Donations initially remain direct links to official organizations.
+The future Node.js and PostgreSQL service can publish the same snapshot shape, with versioned reports and observations, upstream identities, data retrieval timestamps and reviewed campaigns. Choose feed providers and their refresh mechanisms in that spec. If scheduled collection is needed, agree on the cadence and failure policy before implementing it. Store reader participation separately from health observations and external organization outcomes. Donations initially remain direct links to official organizations.

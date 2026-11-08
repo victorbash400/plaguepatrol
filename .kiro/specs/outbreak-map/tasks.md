@@ -2,7 +2,7 @@
 
 ## Overview
 
-Tasks are pending. Review the requirements and design before running any task. Requirement references point to numbered acceptance criteria. Tasks 2 and 3 can proceed independently after task 1. Task 4 joins them.
+Review the requirements and design before running a task. Leave a task open until its listed checks have passed. Requirement references point to numbered acceptance criteria. Tasks 2 and 3 can proceed independently after task 1. Task 4 joins them.
 
 ## Tasks
 
@@ -13,7 +13,7 @@ Tasks are pending. Review the requirements and design before running any task. R
   - _Requirements: 7.1, 7.2, 7.4_
 
 - [ ] 2. Define and validate the outbreak snapshot
-  - Add typed reports, threat assets, observations and action metadata.
+  - Add typed reports, stable disease identifiers, observations and action metadata.
   - Select and attribute a small curated set of public reports. Document the identity and geography decisions for each.
   - Validate unique IDs, dates, point ranges, country codes and relationship integrity. Verify absent and zero values independently.
   - _Dependencies: 1_
