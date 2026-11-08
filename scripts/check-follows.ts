@@ -15,13 +15,16 @@ assert(followsReport(legacy, 'unclassified-report'))
 const disease = diseaseForReport('2026-DON625')
 assert.equal(disease?.id, 'bundibugyo')
 assert.equal(diseaseForReport('2026-DON620'), undefined, 'An unresolved cause stays unclassified')
+const blocked = { ...storage, setItem: () => { throw new Error('Storage quota exceeded') } }
+assert.throws(() => saveFollow(blocked, 'diseaseIds', disease.id, true), { message: 'Storage quota exceeded' })
+assert.deepEqual(loadFollows(storage), legacy, 'Failed first migration leaves v1 pins intact')
+
 const updated = saveFollow(storage, 'diseaseIds', disease.id, true)
 assert(followsReport(updated, '2026-DON622'))
 assert(!followsReport(updated, '2025-DON589'), 'A distinct Ebola virus report stays separate')
 assert.deepEqual(loadFollows(storage), updated, 'Follow persists across reloads')
 assert.deepEqual(saveFollow(storage, 'diseaseIds', disease.id, true), updated, 'Saving twice adds one follow')
 
-const blocked = { ...storage, setItem: () => { throw new Error('Storage quota exceeded') } }
 assert.throws(() => saveFollow(blocked, 'diseaseIds', disease.id, false), { message: 'Storage quota exceeded' })
 assert.deepEqual(loadFollows(storage), updated, 'Failed writes preserve the last saved follows')
 
