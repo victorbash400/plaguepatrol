@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import styles from './WorkspaceShell.module.css'
 
-export function WorkspaceShell({ sidebar, header, mapSurface, reportSurface, detailSurface, chatSurface, listMode, chatOpen }: {
+export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportSurface, detailSurface, chatSurface, listMode, chatOpen }: {
   sidebar: ReactNode
   header: ReactNode
   mapSurface: ReactNode
+  mapDrawer?: ReactNode
   reportSurface: ReactNode
   detailSurface: ReactNode
   chatSurface: ReactNode
@@ -18,7 +19,7 @@ export function WorkspaceShell({ sidebar, header, mapSurface, reportSurface, det
         {header}
         <div className={styles.workspace}>
           <div className={styles.surface}>
-            <section className={styles.mapSurface} hidden={listMode} aria-label="Outbreak map">{mapSurface}</section>
+            <section className={styles.mapSurface} hidden={listMode} aria-label="Outbreak map">{mapSurface}{mapDrawer}</section>
             {listMode && <section className={styles.reports} aria-label="Report view">{reportSurface}</section>}
             {detailSurface && <section className={styles.detail} aria-label="Report detail">{detailSurface}</section>}
           </div>

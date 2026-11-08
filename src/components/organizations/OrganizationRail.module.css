@@ -1,0 +1,21 @@
+.rail {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100% - 20px));
+  max-height: calc(100% - 84px);
+  overflow: hidden;
+  border: 1px solid var(--surface-border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+.heading { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; }
+.heading span { flex: 1; }
+.heading small { font-size: 10px; color: var(--text-muted); }
+.heading button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+.heading button:hover { background: var(--surface-inset); }
+.results { overflow: auto; }
+@media (max-width: 760px) { .rail { top: 8px; } }

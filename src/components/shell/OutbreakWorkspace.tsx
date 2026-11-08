@@ -4,6 +4,7 @@ import { OutbreakMap } from '../map/OutbreakMap'
 import { OutbreakDetails } from '../reports/OutbreakDetails'
 import { OutbreakList } from '../reports/OutbreakList'
 import { OutbreakTable } from '../reports/OutbreakTable'
+import { OrganizationRail } from '../organizations/OrganizationRail'
 import { OrganizationDirectory } from '../organizations/OrganizationDirectory'
 import { useOutbreakWorkspace } from '../../lib/useOutbreakWorkspace'
 import { WorkspaceHeader } from './WorkspaceHeader'
@@ -21,6 +22,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
   const [following, setFollowing] = useState(false)
   const [query, setQuery] = useState('')
   const [organizations, setOrganizations] = useState(false)
+  const [organizationRailOpen, setOrganizationRailOpen] = useState(false)
   const report = workspace.selection
   const search = query.trim().toLowerCase()
   const reports = workspace.filtered.filter(item =>
@@ -30,6 +32,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
 
   function home() {
     setOrganizations(false)
+    setOrganizationRailOpen(false)
     setFollowing(false)
     setQuery('')
     setListMode(false)
@@ -47,12 +50,20 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
   return (
     <>
       <WorkspaceShell
-        listMode={listMode || organizations} chatOpen={chatOpen}
+        listMode={listMode} chatOpen={chatOpen}
         sidebar={<WorkspaceSidebar
           open={navigationOpen} onClose={() => setNavigationOpen(false)} onHome={home}
           query={query} onQuery={setQuery}
-          organizations={organizations} reports={listMode}
-          onOrganizations={() => { home(); setOrganizations(!organizations) }}
+          organizations={organizations && (organizationRailOpen || listMode)} reports={listMode}
+          onOrganizations={() => {
+            if (organizations && !listMode) {
+              setOrganizationRailOpen(!organizationRailOpen)
+            } else {
+              home()
+              setOrganizations(true)
+              setOrganizationRailOpen(true)
+            }
+          }}
           onReports={() => { home(); setListMode(!listMode || following || organizations) }}
           onFollowing={() => { setOrganizations(false); setFollowing(!following); setListMode(!following); setNavigationOpen(false); workspace.clearCountry(); workspace.setSelectedId(undefined) }}
           pinnedItems={!search && !workspace.country && !following && !organizations && <OutbreakList
@@ -65,13 +76,19 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           following={following} accountName={accountName} onSignOut={onSignOut}
         >{list}</WorkspaceSidebar>}
         header={<WorkspaceHeader
-          organizations={organizations} listMode={listMode || organizations} chatOpen={chatOpen} loading={workspace.loading}
+          organizations={organizations} listMode={listMode} chatOpen={chatOpen} loading={workspace.loading}
           canPin={!!report} pinned={!!report && workspace.followed.includes(report.id)}
           onPin={() => { if (report) workspace.toggleFollow(report.id) }}
-          onHome={home} onMenu={() => setNavigationOpen(true)} onMode={mode => { setOrganizations(false); setListMode(mode) }}
+          onHome={home} onMenu={() => setNavigationOpen(true)} onMode={setListMode}
           onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload}
         />}
-        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} onCountry={workspace.selectCountry} />}
+        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} onCountry={id => {
+          setOrganizations(false)
+          workspace.selectCountry(id)
+        }} />}
+        mapDrawer={organizations && organizationRailOpen && <OrganizationRail
+          query={query} onQuery={setQuery} onClose={() => setOrganizationRailOpen(false)}
+        />}
         reportSurface={organizations ? <OrganizationDirectory query={query} /> : <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={workspace.setSelectedId} />}
         detailSurface={report && !chatOpen && !organizations && <OutbreakDetails
           report={report} followed={workspace.followed.includes(report.id)}
