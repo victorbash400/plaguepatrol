@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { OutbreakFeed } from './outbreaks'
+import { readOutbreakFeed } from './readOutbreakFeed'
 
 const storageKey = 'plaguepatrol:follows:v1'
 
@@ -23,9 +24,11 @@ export function useOutbreakWorkspace() {
       const response = await fetch('/api/outbreaks', { signal: controller.signal })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Reports unavailable')
-      setFeed(result)
+      if (request.current === controller && !controller.signal.aborted) setFeed(readOutbreakFeed(result))
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Reports unavailable')
+      if (request.current === controller && !controller.signal.aborted) {
+        setError(error instanceof Error ? error.message : 'Reports unavailable')
+      }
     } finally {
       if (request.current === controller) setLoading(false)
     }

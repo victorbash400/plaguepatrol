@@ -11,7 +11,7 @@
 .header .back { border: 1px solid var(--surface-border); }
 .header .mobile { display: none; }
 @media (max-width: 760px) {
-  .header { gap: 5px; padding: 8px 10px; }
+  .header { flex-wrap: wrap; gap: 5px; padding: 8px 10px; }
   .path, .actions { gap: 4px; }
   .header .mobile { display: flex; }
   .path > span { display: none; }

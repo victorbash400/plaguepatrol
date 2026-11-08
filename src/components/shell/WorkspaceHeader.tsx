@@ -1,13 +1,15 @@
 import { ArrowLeft, Map, MessageCircle, PanelLeft, Pin, RefreshCw, Table2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, feedStatus, onPin, onHome, onMenu, onMode, onChat, onReload }: {
   organizations: boolean
   listMode: boolean
   chatOpen: boolean
   loading: boolean
   canPin: boolean
   pinned: boolean
+  feedStatus: ReactNode
   onPin: () => void
   onHome: () => void
   onMenu: () => void
@@ -24,6 +26,7 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
         <span className={styles.separator}>/</span>
         <span>{organizations ? 'Organizations' : listMode ? 'Table' : 'Map'}</span>
       </nav>
+      {feedStatus}
       <div className={styles.actions}>
         <div className={styles.group}>
           <button aria-label="Chat" title="Chat" aria-pressed={chatOpen} onClick={onChat}><MessageCircle size={18} /></button>

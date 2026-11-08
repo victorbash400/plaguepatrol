@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { reportDate, type Outbreak, type OutbreakFeed } from '../../lib/outbreaks'
 import styles from './OutbreakList.module.css'
 
-export function OutbreakList({ feed, reports, selectedId, country, onClearCountry, onSelect, loading, error }: {
+export function OutbreakList({ feed, reports, selectedId, country, onClearCountry, onSelect, loading }: {
   feed?: OutbreakFeed
   reports: Outbreak[]
   selectedId?: string
@@ -10,12 +10,10 @@ export function OutbreakList({ feed, reports, selectedId, country, onClearCountr
   onClearCountry: () => void
   onSelect: (id: string) => void
   loading: boolean
-  error?: string
 }) {
   return (
     <>
       {country && <button className={styles.country} onClick={onClearCountry}>{country}<X size={13} /></button>}
-      {error && <p role="alert" className={styles.status}>{error}</p>}
       {loading && !feed && <p role="status" className={styles.status}>Loading WHO reports</p>}
       {feed && <p className={styles.status}>WHO · {reportDate(feed.fetchedAt)}{feed.stale ? ' · Cached' : ''}</p>}
       <ul className={styles.list}>

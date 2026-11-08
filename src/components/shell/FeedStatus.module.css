@@ -1,0 +1,20 @@
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.status button {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+.status button:hover { background: var(--accent-subtle); }
+@media (max-width: 760px) {
+  .status { flex-basis: 100%; order: 1; }
+}

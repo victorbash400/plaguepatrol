@@ -7,6 +7,7 @@ import { OutbreakTable } from '../reports/OutbreakTable'
 import { OrganizationRail } from '../organizations/OrganizationRail'
 import { OrganizationDirectory } from '../organizations/OrganizationDirectory'
 import { useOutbreakWorkspace } from '../../lib/useOutbreakWorkspace'
+import { FeedStatus } from './FeedStatus'
 import { WorkspaceHeader } from './WorkspaceHeader'
 import { WorkspaceShell } from './WorkspaceShell'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
@@ -40,11 +41,11 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
     workspace.setSelectedId(undefined)
   }
 
-  const list = (search || workspace.country || workspace.error) && !organizations && <OutbreakList
+  const list = (search || workspace.country) && !organizations && <OutbreakList
     feed={workspace.feed} reports={reports} selectedId={workspace.selectedId}
     country={workspace.country} onClearCountry={workspace.clearCountry}
     onSelect={id => { workspace.setSelectedId(id); setNavigationOpen(false) }}
-    loading={workspace.loading} error={workspace.error}
+    loading={workspace.loading}
   />
 
   return (
@@ -77,6 +78,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
         >{list}</WorkspaceSidebar>}
         header={<WorkspaceHeader
           organizations={organizations} listMode={listMode} chatOpen={chatOpen} loading={workspace.loading}
+          feedStatus={<FeedStatus feed={workspace.feed} error={workspace.error} onReload={workspace.reload} />}
           canPin={!!report} pinned={!!report && workspace.followed.includes(report.id)}
           onPin={() => { if (report) workspace.toggleFollow(report.id) }}
           onHome={home} onMenu={() => setNavigationOpen(true)} onMode={setListMode}
