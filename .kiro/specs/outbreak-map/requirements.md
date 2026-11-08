@@ -1,4 +1,4 @@
-# Plague Patrol outbreak map requirements
+# Requirements Document
 
 ## Introduction
 
@@ -17,11 +17,13 @@ The snapshot represents reports as published. A monster is a fictional represent
 | Response action | A reviewed link to an organization’s official donation, awareness, or volunteer page |
 | Snapshot | A versioned set of reports and reviewed actions bundled with the prototype |
 
-## Requirement 1 — Explore outbreaks
+## Requirements
 
-**User story:** As a player, I want to explore where outbreaks have been reported so I can choose an encounter.
+### Requirement 1: Explore outbreaks
 
-### Acceptance criteria
+**User Story:** As a player, I want to explore where outbreaks have been reported so I can choose an encounter.
+
+#### Acceptance Criteria
 
 1.1. WHEN a valid snapshot loads, THE SYSTEM SHALL present a navigable world map and an equivalent keyboard-operable outbreak list.
 
@@ -35,11 +37,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 1.6. WHEN a report has no usable geography, THE SYSTEM SHALL keep it available in the list and omit its map feature.
 
-## Requirement 2 — Inspect evidence
+### Requirement 2: Inspect evidence
 
-**User story:** As a player, I want to see what a monster represents and check the original source.
+**User Story:** As a player, I want to see what a monster represents and check the original source.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 2.1. WHEN a report opens, THE SYSTEM SHALL show its threat, reported location, report date, and original source link.
 
@@ -51,11 +53,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 2.5. WHEN two snapshots contain a revision of the same report, THE SYSTEM SHALL preserve the report’s stable identity and retain the source date for the displayed revision.
 
-## Requirement 3 — Enter and leave an encounter
+### Requirement 3: Enter and leave an encounter
 
-**User story:** As a player, I want to zoom into a battle and return to the same place on the map.
+**User Story:** As a player, I want to zoom into a battle and return to the same place on the map.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 3.1. WHEN the player opens an encounter, THE SYSTEM SHALL use the selected report’s threat to choose the scene and monster artwork.
 
@@ -69,11 +71,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 3.6. WHEN the player leaves or changes encounters, THE SYSTEM SHALL stop rendering the previous scene and discard any pending result from it.
 
-## Requirement 4 — Follow a threat
+### Requirement 4: Follow a threat
 
-**User story:** As a player, I want to follow a threat so I can find it again.
+**User Story:** As a player, I want to follow a threat so I can find it again.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 4.1. WHEN the player follows or unfollows a threat, THE SYSTEM SHALL update its control and the set of followed threats together.
 
@@ -83,11 +85,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 4.4. WHILE presenting follows, THE SYSTEM SHALL identify them as device-local and exclude them from shared participation totals.
 
-## Requirement 5 — Find verified ways to help
+### Requirement 5: Find verified ways to help
 
-**User story:** As a player, I want to find relevant organization actions and know where a link will take me.
+**User Story:** As a player, I want to find relevant organization actions and know where a link will take me.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 5.1. WHEN a reviewed action applies to the selected report, THE SYSTEM SHALL show its organization, action type, and official destination.
 
@@ -97,11 +99,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 5.4. WHEN the player follows a threat, views a scene, or opens an action link, THE SYSTEM SHALL leave source observations unchanged and record no confirmed donation or response outcome.
 
-## Requirement 6 — Recover from errors
+### Requirement 6: Recover from errors
 
-**User story:** As a player, I want to continue exploring when part of the experience fails.
+**User Story:** As a player, I want to continue exploring when part of the experience fails.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 6.1. IF the snapshot cannot be loaded or validated, THEN THE SYSTEM SHALL show a retry action and preserve the distinction between a failed load and a valid empty result.
 
@@ -111,11 +113,11 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 6.4. IF a valid snapshot has no matching reports, THEN THE SYSTEM SHALL keep navigation and applicable filter reset controls available.
 
-## Requirement 7 — Use the same flow on desktop and mobile
+### Requirement 7: Use the same flow on desktop and mobile
 
-**User story:** As a player using touch, keyboard, or a small screen, I want to complete the same route through the game.
+**User Story:** As a player using touch, keyboard, or a small screen, I want to complete the same route through the game.
 
-### Acceptance criteria
+#### Acceptance Criteria
 
 7.1. WHILE the workspace is open, THE SYSTEM SHALL keep the shell fixed and confine overflow to the relevant list or detail surface.
 

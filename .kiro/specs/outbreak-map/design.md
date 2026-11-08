@@ -1,10 +1,12 @@
-# Plague Patrol outbreak map design
+# Design Document: Plague Patrol Outbreak Map
 
 ## Overview
 
 The browser prototype implements one complete route through the game. A player opens a world map, selects a report, reviews the evidence, enters a short sprite encounter, returns to the same map view, and can follow the threat or open an official action. A curated snapshot supplies the reports and action links. Vite builds the React and TypeScript app with pnpm. MapLibre owns the geographic surface and PixiJS owns the encounter renderer.
 
-## BetterSide reference
+## Architecture
+
+### BetterSide reference
 
 The reviewed local BetterSide checkout was at `03b19b3`. Reuse these patterns when implementation begins.
 
@@ -19,13 +21,13 @@ The reviewed local BetterSide checkout was at `03b19b3`. Reuse these patterns wh
 
 BetterSide’s public-health-related feed categories are a starting point for source discovery. The prototype must check provenance, publication terms, dates and geographic precision before reusing records. The Vite prototype uses browser-native loading for the map and encounter modules. BetterSide’s Next.js wiring, account model and integrations belong to its own application.
 
-## Layout and interaction
+## Components and Interfaces
 
 The desktop shell contains a compact navigation area, the map workspace and a report detail surface. The list provides equivalent report selection when the map is unavailable or inconvenient. At compact widths the list and detail occupy the same space in separate views, with a direct return action and preserved selection. Keep light workspace tokens throughout navigation. Use Halloween art in monster markers, encounter backgrounds and sprites.
 
 Keep each editable surface in its own component file with adjacent styles. Likely boundaries are `WorkspaceShell`, `OutbreakMap`, `OutbreakList`, `OutbreakListItem`, `OutbreakDetails`, `FollowButton`, `ResponseActions`, `EncounterView` and `EncounterCanvas`. Keep `App.tsx` to composition and state wiring. Custom controls use semantic elements, Lucide icons and visible focus. Use compact labels and a clear recovery action for failures.
 
-## Data and provenance
+## Data Models
 
 | Record | Required fields and constraints |
 | --- | --- |
@@ -74,9 +76,25 @@ sequenceDiagram
 
 Load PixiJS and the selected asset set on encounter entry. Check the active encounter when asynchronous work completes and discard obsolete loads. Pause rendering when the document is hidden and dispose of rendering resources on exit. Use a static scene and instant camera movement when reduced motion is active. Keep source and action links in accessible HTML alongside the canvas.
 
-## Failures and verification
+## Correctness Properties
+
+### Property 1: Geographic precision survives rendering
+
+For each valid report, the point layer contains a marker only when the report has verified point coordinates. Country records are associated with their country area and records with unknown geography remain in the list.
+
+**Validates: Requirements 1.2, 1.3, 1.6**
+
+### Property 2: Game actions preserve source observations
+
+For any valid snapshot, following a threat, entering an encounter, or opening an organization link leaves the report observations unchanged.
+
+**Validates: Requirements 5.4**
+
+## Error Handling
 
 A failed snapshot displays Retry and leaves the workspace navigation available. A failed basemap leaves the list and report detail available. An encounter failure offers retry and return. A failed preference write keeps the saved follow state and offers retry. No polling is needed. Browser events, control events and async completion drive the state changes.
+
+## Testing Strategy
 
 Verify the normal demo route and deliberately exercise map failure, asset failure, invalid snapshot, rapid scene switches, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
 

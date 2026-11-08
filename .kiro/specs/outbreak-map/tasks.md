@@ -1,6 +1,10 @@
-# Plague Patrol implementation tasks
+# Implementation Plan: Plague Patrol Outbreak Map
+
+## Overview
 
 Tasks are pending. Review the requirements and design before running any task. Requirement references point to numbered acceptance criteria. Tasks 2 and 3 can proceed independently after task 1. Task 4 joins them.
+
+## Tasks
 
 - [ ] 1. Establish the browser workspace
   - Set up pnpm, Vite, React and TypeScript with minimal entry points.
@@ -59,3 +63,22 @@ Tasks are pending. Review the requirements and design before running any task. R
   - Use the same renderer with a different threat’s reviewed assets. Confirm each report opens its own scene and retains its attribution.
   - _Dependencies: 5_
   - _Requirements: 3.1, 3.2_
+
+## Notes
+
+- Task 9 is optional and depends only on the first encounter.
+- Mark tasks complete after verifying their listed outcomes.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1"] },
+    { "id": 1, "tasks": ["2", "3"] },
+    { "id": 2, "tasks": ["4"] },
+    { "id": 3, "tasks": ["5", "6", "7"] },
+    { "id": 4, "tasks": ["8", "9"] }
+  ]
+}
+```
