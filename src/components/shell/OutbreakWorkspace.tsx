@@ -1,0 +1,78 @@
+import { useState } from 'react'
+import { OutbreakChat } from '../chat/OutbreakChat'
+import { OutbreakMap } from '../map/OutbreakMap'
+import { OutbreakDetails } from '../reports/OutbreakDetails'
+import { OutbreakList } from '../reports/OutbreakList'
+import { OutbreakTable } from '../reports/OutbreakTable'
+import { OrganizationDirectory } from '../organizations/OrganizationDirectory'
+import { useOutbreakWorkspace } from '../../lib/useOutbreakWorkspace'
+import { WorkspaceHeader } from './WorkspaceHeader'
+import { WorkspaceShell } from './WorkspaceShell'
+import { WorkspaceSidebar } from './WorkspaceSidebar'
+
+export function OutbreakWorkspace({ accountName, onSignOut }: {
+  accountName: string
+  onSignOut: () => Promise<void>
+}) {
+  const workspace = useOutbreakWorkspace()
+  const [chatOpen, setChatOpen] = useState(false)
+  const [navigationOpen, setNavigationOpen] = useState(false)
+  const [listMode, setListMode] = useState(false)
+  const [following, setFollowing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [organizations, setOrganizations] = useState(false)
+  const report = workspace.selection
+  const search = query.trim().toLowerCase()
+  const reports = workspace.filtered.filter(item =>
+    (!following || workspace.followed.includes(item.id)) &&
+    (!search || item.title.toLowerCase().includes(search) || item.countries.some(place => place.name.toLowerCase().includes(search))),
+  )
+
+  function home() {
+    setOrganizations(false)
+    setFollowing(false)
+    setQuery('')
+    setListMode(false)
+    workspace.clearCountry()
+    workspace.setSelectedId(undefined)
+  }
+
+  const list = (search || workspace.error) && !organizations && <OutbreakList
+    feed={workspace.feed} reports={reports} selectedId={workspace.selectedId}
+    country={workspace.country} onClearCountry={workspace.clearCountry}
+    onSelect={id => { workspace.setSelectedId(id); setNavigationOpen(false) }}
+    loading={workspace.loading} error={workspace.error}
+  />
+
+  return (
+    <>
+      <WorkspaceShell
+        listMode={listMode || organizations} chatOpen={chatOpen}
+        sidebar={<WorkspaceSidebar
+          open={navigationOpen} onClose={() => setNavigationOpen(false)} onHome={home}
+          query={query} onQuery={setQuery}
+          organizations={organizations} reports={listMode}
+          onOrganizations={() => { home(); setOrganizations(true) }}
+          onReports={() => { home(); setListMode(true) }}
+          onFollowing={() => { setOrganizations(false); setFollowing(!following); setListMode(!following); setNavigationOpen(false); workspace.clearCountry(); workspace.setSelectedId(undefined) }}
+          following={following} accountName={accountName} onSignOut={onSignOut}
+        >{list}</WorkspaceSidebar>}
+        header={<WorkspaceHeader
+          organizations={organizations} listMode={listMode || organizations} chatOpen={chatOpen} loading={workspace.loading}
+          canPin={!!report} pinned={!!report && workspace.followed.includes(report.id)}
+          onPin={() => { if (report) workspace.toggleFollow(report.id) }}
+          onHome={home} onMenu={() => setNavigationOpen(true)} onMode={mode => { setOrganizations(false); setListMode(mode) }}
+          onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload}
+        />}
+        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} onCountry={workspace.selectCountry} />}
+        reportSurface={organizations ? <OrganizationDirectory query={query} /> : <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={workspace.setSelectedId} />}
+        detailSurface={report && !chatOpen && !organizations && <OutbreakDetails
+          report={report} followed={workspace.followed.includes(report.id)}
+          onFollow={() => workspace.toggleFollow(report.id)} error={workspace.followError}
+          onClose={() => workspace.setSelectedId(undefined)}
+        />}
+        chatSurface={<OutbreakChat report={report} onClose={() => setChatOpen(false)} />}
+      />
+    </>
+  )
+}

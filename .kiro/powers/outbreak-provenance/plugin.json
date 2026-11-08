@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "outbreak-provenance",
+  "version": "1.0.0",
+  "description": "Review WHO outbreak data, geographic precision and chat grounding in Plague Patrol.",
+  "author": { "name": "Plague Patrol" },
+  "keywords": ["WHO", "outbreak reports", "geographic precision", "source attribution"]
+}

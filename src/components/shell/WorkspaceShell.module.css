@@ -1,0 +1,18 @@
+.shell { height: 100dvh; display: flex; overflow: hidden; background: var(--surface-base); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.workspace { position: relative; flex: 1; min-height: 0; display: flex; }
+.surface, .chat { display: flex; min-width: 0; min-height: 0; margin: 8px 12px 12px 8px; border-radius: 14px; overflow: hidden; }
+.surface { flex: 1; position: relative; }
+.mapSurface, .reports { flex: 1; min-width: 0; position: relative; border-radius: 10px; overflow: hidden; }
+.mapSurface { background: #e9edef; }
+.mapSurface[hidden], .chat[hidden] { display: none; }
+.reports { overflow: auto; background: var(--surface-raised); }
+.detail { width: min(320px, 46%); position: absolute; right: 10px; top: 10px; max-height: calc(100% - 20px); overflow: auto; border: 1px solid var(--surface-border); border-radius: 14px; background: var(--surface-raised); }
+.chat { flex: 0 0 max(36%, 480px); border: 1px solid var(--surface-border); background: var(--surface-base); }
+@media (max-width: 1050px) {
+  .chat { position: absolute; z-index: 4; inset: 0 0 0 auto; width: min(480px, calc(100% - 20px)); }
+}
+@media (max-width: 760px) {
+  .surface { margin: 0 12px 12px; }
+  .detail { top: auto; bottom: 10px; width: calc(100% - 20px); max-height: 55%; }
+}

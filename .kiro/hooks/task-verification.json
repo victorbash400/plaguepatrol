@@ -1,0 +1,11 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Verify spec task",
+      "trigger": "PostTaskExec",
+      "action": { "type": "command", "command": "pnpm verify" },
+      "timeout": 120
+    }
+  ]
+}

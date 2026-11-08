@@ -1,0 +1,7 @@
+.field { display: flex; align-items: center; border: 1px solid #a3a3a3; border-radius: 30px; background: #fafafa; }
+.field:focus-within { border-color: #262626; box-shadow: 0 0 0 1px #262626; }
+.field label { display: flex; align-items: center; flex: 1; min-width: 0; }
+.field input { width: 100%; min-width: 0; height: 58px; padding: 0 12px 0 0; border: 0; background: transparent; color: #262626; font: inherit; font-size: 14px; box-shadow: none; }
+.field input::placeholder { color: #525252; }
+.field button { display: grid; place-items: center; padding: 10px; margin-right: 8px; border-radius: 50%; color: #525252; }
+.icon { display: grid; place-items: center; flex: 0 0 34px; height: 34px; margin: 0 10px 0 8px; border-radius: 50%; background: #e8e8e8; }

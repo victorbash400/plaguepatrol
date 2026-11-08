@@ -1,0 +1,6 @@
+.messages { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 10px; font-size: var(--text-sm); }
+.user, .assistant { padding: 8px 10px; border-radius: 9px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.user { align-self: end; background: var(--accent-subtle); max-width: 92%; }
+.assistant { align-self: start; background: var(--surface-base); }
+.assistant details { margin-top: 6px; color: var(--text-secondary); }
+.assistant ul { padding-left: 16px; }

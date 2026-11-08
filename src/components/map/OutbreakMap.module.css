@@ -1,0 +1,4 @@
+.surface, .canvas { position: absolute; inset: 0; }
+.credit, .error { position: absolute; background: var(--surface-raised); padding: 4px 8px; border-radius: 5px; font-size: var(--text-xs); }
+.credit { left: 8px; bottom: 8px; color: var(--text-secondary); }
+.error { top: 12px; left: 12px; }

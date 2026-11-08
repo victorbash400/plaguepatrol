@@ -1,0 +1,18 @@
+.header { display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; gap: 12px; min-height: 64px; padding: 10px 14px; }
+.path, .actions, .group { display: flex; align-items: center; }
+.path { gap: 12px; white-space: nowrap; font-size: 13px; }
+.separator { color: var(--text-muted); }
+.actions { gap: 8px; }
+.group { gap: 2px; padding: 3px; border: 1px solid var(--surface-border); border-radius: 20px; }
+.header button { display: flex; align-items: center; justify-content: center; gap: 5px; height: 32px; min-width: 32px; padding: 0 8px; border-radius: 17px; font-size: 12px; }
+.header button:hover { background: var(--surface-inset); }
+.header button[aria-pressed="true"] { background: #e3e4e4; }
+.header button:disabled { opacity: .45; }
+.header .back { border: 1px solid var(--surface-border); }
+.header .mobile { display: none; }
+@media (max-width: 760px) {
+  .header { gap: 5px; padding: 8px 10px; }
+  .path, .actions { gap: 4px; }
+  .header .mobile { display: flex; }
+  .path > span { display: none; }
+}

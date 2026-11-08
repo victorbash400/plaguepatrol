@@ -33,10 +33,9 @@ Tasks are pending. Review the requirements and design before running any task. R
   - _Dependencies: 2, 3_
   - _Requirements: 1.1, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 6.2, 6.4, 7.2, 7.3_
 
-- [ ] 5. Build one complete encounter
-  - Add the first verified report’s monster, responder and environment assets, with documented asset provenance.
-  - Load PixiJS on entry. Implement camera, list and focus restoration when the player returns.
-  - Check static motion mode, rapid exit during asset loading and a failed graphics or asset load. Dispose of stale scenes.
+- [ ] 5. Verify workspace navigation and organization discovery
+  - Compare the left rail hierarchy, account placement, and globe against BetterSide.
+  - Verify directory search, official organization links, map and table switching, and keyboard focus in the mobile drawer.
   - _Dependencies: 4_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 7.3_
 
@@ -53,20 +52,38 @@ Tasks are pending. Review the requirements and design before running any task. R
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 7.3_
 
 - [ ] 8. Verify the complete route and recovery behavior
-  - Walk through list and map selection, report source, encounter entry, return, follow persistence and an official action.
+  - Walk through list and map selection, report source, directory navigation, follow persistence and an official action.
   - Test desktop, touch, keyboard and reduced motion. Exercise load failure, explicit retry and obsolete response handling.
   - Run build and type checks. Confirm task status matches actual changes and check results before recording.
   - _Dependencies: 5, 6, 7_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
 
-- [ ]* 9. Add a second encounter art set
-  - Use the same renderer with a different threat’s reviewed assets. Confirm each report opens its own scene and retains its attribution.
+- [ ]* 9. Expand organization coverage
+  - Add official public-health organizations with documented coverage. Verify destination links.
   - _Dependencies: 5_
   - _Requirements: 3.1, 3.2_
 
+- [ ] 10. Verify isolated Cognito account access
+  - Provision the Plague Patrol user pool and app client, then configure the application with its client ID.
+  - Verify sign-up, email confirmation, sign-in, session restore, reset, and sign-out against that pool.
+  - _Dependencies: 1_
+  - _Requirements: 8.1, 8.2, 8.3, 8.4_
+
+- [ ] 11. Verify the live WHO feed and shared AWS cache
+  - Compare normalized metadata and curated country coverage against the original reports.
+  - Verify cache reuse across processes, expiry and labeled stale behavior using the Plague Patrol DynamoDB table.
+  - _Dependencies: 2_
+  - _Requirements: 9.1, 9.2, 9.3_
+
+- [ ] 12. Verify the Bedrock chat drawer with a real account
+  - Provision the Plague Patrol Mantle project, scope the runtime identity and test a grounded reply for a selected report.
+  - Check session enforcement, failed replies, source links, and map selection while the drawer is open.
+  - _Dependencies: 4, 10, 11_
+  - _Requirements: 10.1, 10.2, 10.3_
+
 ## Notes
 
-- Task 9 is optional and depends only on the first encounter.
+- Task 9 is optional and depends only on directory navigation.
 - Mark tasks complete after verifying their listed outcomes.
 
 ## Task Dependency Graph
@@ -75,9 +92,9 @@ Tasks are pending. Review the requirements and design before running any task. R
 {
   "waves": [
     { "id": 0, "tasks": ["1"] },
-    { "id": 1, "tasks": ["2", "3"] },
-    { "id": 2, "tasks": ["4"] },
-    { "id": 3, "tasks": ["5", "6", "7"] },
+    { "id": 1, "tasks": ["2", "3", "10"] },
+    { "id": 2, "tasks": ["4", "11"] },
+    { "id": 3, "tasks": ["5", "6", "7", "12"] },
     { "id": 4, "tasks": ["8", "9"] }
   ]
 }

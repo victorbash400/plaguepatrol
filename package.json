@@ -1,0 +1,39 @@
+{
+  "name": "plaguepatrol",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "verify": "pnpm check:spec && pnpm build && git diff --check",
+    "check:feed": "tsx scripts/check-feed.ts",
+    "check:spec": "node scripts/check-spec.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1164.0",
+    "@aws-sdk/client-dynamodb": "^3.1164.0",
+    "@aws-sdk/lib-dynamodb": "^3.1164.0",
+    "@aws/bedrock-token-generator": "^1.1.0",
+    "@fontsource-variable/geist": "^5.3.0",
+    "lucide-react": "0.469.0",
+    "maplibre-gl": "^6.17.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-specification": "^1.0.5",
+    "@vitejs/plugin-react": "4.3.4",
+    "tsx": "^4.23.15",
+    "typescript": "5.7.2",
+    "vite": "6.0.5"
+  }
+}

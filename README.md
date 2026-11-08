@@ -1,0 +1,31 @@
+# Plague Patrol
+
+Explore WHO outbreak reports on a world map, browse public-health organizations, save reports on this device, and ask a Bedrock assistant about report metadata. MapLibre uses OpenFreeMap Liberty and displays reviewed country areas. [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news/)
+
+## Run locally
+
+```sh
+pnpm install
+pnpm dev --host 127.0.0.1
+```
+
+Open the URL printed by Vite. To exercise the workspace locally without Cognito, set `PLAGUE_LOCAL_DEMO=1` in `.env.local` and use **Sign in with demo**. Keep demo mode off outside the loopback development server. The live WHO feed uses a process cache by default. Set `OUTBREAK_CACHE_TABLE` in `.env.local` to share it across server instances. Refreshes are driven by requests. Fresh reports are cached for 30 minutes, and a retained report snapshot is labeled Cached when WHO is unavailable.
+
+## AWS
+
+Use a project-scoped AWS identity with permissions to read and write the cache and call Bedrock inference on the Plague Patrol project. Provision with a separate identity that can deploy the stack and manage Mantle projects.
+
+```sh
+aws cloudformation deploy --region us-east-1 --stack-name plaguepatrol-dev --template-file infra/cache.yml
+AWS_REGION=us-east-1 node scripts/bedrock-project.mjs --create
+```
+
+Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `CognitoClientId` output. Use `PLAGUE_SECURE_COOKIES=1` behind HTTPS. Set `BEDROCK_PROJECT_ID` to the returned project ID and `OUTBREAK_CACHE_TABLE` to `plaguepatrol-dev-outbreak-cache`. The server uses the AWS credential chain to sign short-lived Mantle tokens for `zai.glm-5`. Keep AWS credentials out of the Vite client. Chat requires a session. The local demo is intended for development on loopback.
+
+`pnpm verify` checks spec references and task order, builds the app, and checks the current diff. `pnpm check:feed` exercises the WHO feed and checks cache reuse.
+
+## Kiro
+
+Open the outbreak-map feature in the Specs panel to review its requirements, design and task graph. The post-task hooks run project verification and check whether README setup instructions need updating. The `/readme` steering command provides an on-demand review. To use the provenance Power, import `.kiro/powers/outbreak-provenance` from a folder in the Powers panel.
+
+Plague Patrol is a separate project informed by BetterSide’s workspace and caching patterns. The data model is specific to outbreak reports. The feed does not establish current outbreak status or precise case locations. Verified organization actions, threat-level follows, and point-level source coverage remain in the feature spec.

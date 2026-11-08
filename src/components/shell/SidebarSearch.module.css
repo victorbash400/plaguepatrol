@@ -1,0 +1,7 @@
+.search { display: flex; align-items: center; flex-shrink: 0; gap: 6px; height: 36px; margin: 8px 12px 6px; padding: 0 12px; border: 1px solid var(--surface-border); border-radius: 8px; background: var(--surface-raised); color: var(--text-secondary); }
+.search:focus-within { border-color: var(--text-muted); }
+.search svg { flex-shrink: 0; }
+.search input { width: 100%; min-width: 0; padding: 0; border: 0; color: var(--text-primary); font: inherit; font-size: 13px; background: transparent; appearance: none; box-shadow: none; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search button { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; }
+.search button:hover { background: var(--surface-inset); }

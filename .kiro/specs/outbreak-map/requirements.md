@@ -2,9 +2,7 @@
 
 ## Introduction
 
-Plague Patrol is a Halloween monster-hunting game built around public-health outbreak reports. The first playable release lets a player discover a report on a world map, enter an animated encounter, follow a threat locally, and find verified ways to help. The game uses a curated snapshot so the entire route can run in a browser while the live service is still being designed.
-
-The snapshot represents reports as published. A monster is a fictional representation of a threat. The reported situation, in-game progress, and real-world participation are independent.
+Plague Patrol is a public-health workspace for exploring outbreak reports, following reports, finding response organizations, and asking questions about source material.
 
 ## Glossary
 
@@ -12,7 +10,6 @@ The snapshot represents reports as published. A monster is a fictional represent
 | --- | --- |
 | Outbreak report | A source-attributed public-health record with publication date and stated geography |
 | Threat | A stable disease category used to group reports and select artwork |
-| Encounter | A sprite scene associated with the selected report |
 | Follow | A player preference saved on this device in the prototype |
 | Response action | A reviewed link to an organization’s official donation, awareness, or volunteer page |
 | Snapshot | A versioned set of reports and reviewed actions bundled with the prototype |
@@ -21,13 +18,13 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 ### Requirement 1: Explore outbreaks
 
-**User Story:** As a player, I want to explore where outbreaks have been reported so I can choose an encounter.
+**User Story:** As a player, I want to explore where outbreaks have been reported so I can inspect a report.
 
 #### Acceptance Criteria
 
 1.1. WHEN a valid snapshot loads, THE SYSTEM SHALL present a navigable world map and an equivalent keyboard-operable outbreak list.
 
-1.2. WHEN a report has source-supported point coordinates, THE SYSTEM SHALL show a selectable monster marker at that location.
+1.2. WHEN a report has source-supported point coordinates, THE SYSTEM SHALL show a selectable marker at that location.
 
 1.3. WHEN a report is known only at country scope, THE SYSTEM SHALL associate it with that country’s area and identify its precision as country-level.
 
@@ -53,23 +50,23 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 2.5. WHEN two snapshots contain a revision of the same report, THE SYSTEM SHALL preserve the report’s stable identity and retain the source date for the displayed revision.
 
-### Requirement 3: Enter and leave an encounter
+### Requirement 3: Navigate the workspace
 
-**User Story:** As a player, I want to zoom into a battle and return to the same place on the map.
+**User Story:** As a reader, I want to move between outbreak reports and organizations using the same navigation structure as BetterSide.
 
 #### Acceptance Criteria
 
-3.1. WHEN the player opens an encounter, THE SYSTEM SHALL use the selected report’s threat to choose the scene and monster artwork.
+3.1. WHEN the workspace opens, THE SYSTEM SHALL place Home, search, workspace navigation, interests, and account controls in the left rail.
 
-3.2. WHILE the encounter is active, THE SYSTEM SHALL keep the report and its source accessible outside the animation.
+3.2. WHEN the reader selects Organizations, THE SYSTEM SHALL show the organization directory with official links.
 
-3.3. WHEN the player leaves the encounter, THE SYSTEM SHALL restore the prior camera, selected report, list position, and focus on the entry control.
+3.3. WHEN the reader switches between map and report table, THE SYSTEM SHALL preserve the selected report.
 
-3.4. IF the player prefers reduced motion, THEN THE SYSTEM SHALL skip the animated camera transition and provide a static encounter state with the same controls.
+3.4. WHEN a narrow viewport opens navigation, THE SYSTEM SHALL move keyboard focus into the drawer and restore focus on close.
 
-3.5. IF the scene cannot load, THEN THE SYSTEM SHALL offer retry and return controls while preserving access to the selected report.
+3.5. WHEN a reader searches, THE SYSTEM SHALL filter the visible directory or reports by the entered query.
 
-3.6. WHEN the player leaves or changes encounters, THE SYSTEM SHALL stop rendering the previous scene and discard any pending result from it.
+3.6. WHEN the reader opens a report, THE SYSTEM SHALL show its source and geographic scope in the detail view.
 
 ### Requirement 4: Follow a threat
 
@@ -115,18 +112,56 @@ The snapshot represents reports as published. A monster is a fictional represent
 
 ### Requirement 7: Use the same flow on desktop and mobile
 
-**User Story:** As a player using touch, keyboard, or a small screen, I want to complete the same route through the game.
+**User Story:** As a player using touch, keyboard, or a small screen, I want to complete the same route through the workspace.
 
 #### Acceptance Criteria
 
 7.1. WHILE the workspace is open, THE SYSTEM SHALL keep the shell fixed and confine overflow to the relevant list or detail surface.
 
-7.2. WHEN the layout switches between desktop and compact presentation, THE SYSTEM SHALL retain selection, follow state, and the active encounter.
+7.2. WHEN the layout switches between desktop and compact presentation, THE SYSTEM SHALL retain selection and follow state.
 
-7.3. WHEN controls receive keyboard focus, THE SYSTEM SHALL make the focus visible and allow the player to select a report, open or leave an encounter, and access the source and action links.
+7.3. WHEN controls receive keyboard focus, THE SYSTEM SHALL make the focus visible and allow the player to select a report, open Organizations, and access the source and action links.
 
-7.4. WHILE the map is open, THE SYSTEM SHALL use a light workspace with compact controls. Encounter art carries the Halloween visual identity.
+7.4. WHILE the map is open, THE SYSTEM SHALL use a light workspace with compact controls.
+
+### Requirement 8: Account access
+
+**User Story:** As a player, I want the same account entry sequence as the reference workspace so I can sign in, verify a new account, and recover access.
+
+#### Acceptance Criteria
+
+8.1. WHEN a signed-out player opens Plague Patrol, THE SYSTEM SHALL show a welcome screen that leads to the email and password form.
+
+8.2. WHEN a player creates an account or resets a password, THE SYSTEM SHALL submit the code to Cognito before opening a session.
+
+8.3. WHEN authentication succeeds, THE SYSTEM SHALL open the workspace and keep the access token in an HTTP-only cookie.
+
+8.4. WHEN a player signs out, THE SYSTEM SHALL end the session and return to the welcome screen.
+
+### Requirement 9: Shared outbreak feed
+
+**User Story:** As a player, I want recent source-attributed reports without waiting for every page view to contact WHO.
+
+#### Acceptance Criteria
+
+9.1. WHEN a report is ingested from WHO, THE SYSTEM SHALL preserve its report ID, publication date, and official link.
+
+9.2. WHILE a shared cache entry is fresh, THE SYSTEM SHALL serve it to new server instances without querying WHO again.
+
+9.3. IF WHO is temporarily unavailable and a retained cache entry exists, THEN THE SYSTEM SHALL identify the entry as cached and show its retrieval date.
+
+### Requirement 10: Outbreak chat
+
+**User Story:** As a signed-in player, I want to ask a question about a selected report while the map remains available.
+
+#### Acceptance Criteria
+
+10.1. WHEN the player opens Chat from the workspace toolbar, THE SYSTEM SHALL open a separate drawer and retain the current map selection.
+
+10.2. WHEN the player asks a question, THE SYSTEM SHALL supply selected WHO report context to the Plague Patrol Bedrock project and show the source links supplied to the model.
+
+10.3. IF the player is signed out or Bedrock cannot return a reply, THEN THE SYSTEM SHALL show an actionable error.
 
 ## Future releases
 
-Live ingestion, shared patrols, accounts, community participation and longitudinal reporting will have their own specs. The first release proves the complete map-to-encounter flow and the separation between game activity and source evidence.
+Additional live sources, shared patrols, community participation and longitudinal reporting will have their own specs. The first release covers map and table exploration, source provenance, and organization discovery.

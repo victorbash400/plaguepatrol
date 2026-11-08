@@ -1,0 +1,2 @@
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.error { padding: 0 10px; color: #a53820; font-size: var(--text-sm); }

@@ -1,0 +1,29 @@
+export interface Country {
+  id: string
+  name: string
+}
+
+export interface Outbreak {
+  id: string
+  title: string
+  publishedAt: string
+  updatedAt: string
+  url: string
+  countries: Country[]
+}
+
+export interface OutbreakFeed {
+  reports: Outbreak[]
+  fetchedAt: string
+  stale: boolean
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  sources?: Pick<Outbreak, 'id' | 'title' | 'url'>[]
+}
+
+export function reportDate(value: string) {
+  return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value))
+}

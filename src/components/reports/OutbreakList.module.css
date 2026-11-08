@@ -1,0 +1,7 @@
+.status { color: var(--text-secondary); padding: 0 12px 5px; font-size: var(--text-xs); }
+.country { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; padding: 3px 7px; background: var(--surface-inset); border-radius: 6px; font-size: var(--text-xs); }
+.list { list-style: none; padding: 0 6px 6px; }
+.report { display: grid; gap: 4px; width: 100%; padding: 8px; text-align: left; border-radius: 7px; font-size: var(--text-sm); }
+.report:hover, .report[aria-pressed="true"] { background: var(--surface-base); }
+.report[aria-pressed="true"] { color: #873a17; background: var(--accent-subtle); }
+.report time { color: var(--text-secondary); font-size: var(--text-xs); }

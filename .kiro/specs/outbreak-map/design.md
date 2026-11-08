@@ -2,11 +2,9 @@
 
 ## Overview
 
-The browser prototype implements one complete route through the game. A player opens a world map, selects a report, reviews the evidence, enters a short sprite encounter, returns to the same map view, and can follow the threat or open an official action. A curated snapshot supplies the reports and action links. Vite builds the React and TypeScript app with pnpm. MapLibre owns the geographic surface and PixiJS owns the encounter renderer.
+The workspace presents outbreak reports on a globe and in a table, with report details, followed items, an organization directory, and a separate chat drawer. WHO Disease Outbreak News supplies report metadata. MapLibre uses OpenFreeMap Liberty with BetterSide’s light globe palette. Reviewed country geography supplies the report overlays.
 
-## Architecture
-
-### BetterSide reference
+## BetterSide reference
 
 The reviewed local BetterSide checkout was at `03b19b3`. Reuse these patterns when implementation begins.
 
@@ -19,13 +17,13 @@ The reviewed local BetterSide checkout was at `03b19b3`. Reuse these patterns wh
 | `app/lib/types.ts` and `app/lib/feeds/` | Normalize records and carry source provenance across the map and detail surfaces |
 | `app/server/feeds/` | Separate ingestion and caching from presentation when live data is introduced |
 
-BetterSide’s public-health-related feed categories are a starting point for source discovery. The prototype must check provenance, publication terms, dates and geographic precision before reusing records. The Vite prototype uses browser-native loading for the map and encounter modules. BetterSide’s Next.js wiring, account model and integrations belong to its own application.
+BetterSide’s public-health-related feed categories are a starting point for source discovery. The prototype must check provenance, publication terms, dates and geographic precision before reusing records. The Vite prototype uses browser-native loading for the map module. BetterSide’s Next.js wiring, account model and integrations belong to its own application.
 
 ## Components and Interfaces
 
-The desktop shell contains a compact navigation area, the map workspace and a report detail surface. The list provides equivalent report selection when the map is unavailable or inconvenient. At compact widths the list and detail occupy the same space in separate views, with a direct return action and preserved selection. Keep light workspace tokens throughout navigation. Use Halloween art in monster markers, encounter backgrounds and sprites.
+Use BetterSide’s 280 px left rail and account footer. Place the breadcrumb, chat button, map/table switch and refresh control in the workspace header. The main region shows the map or a native table. Report details appear over the map, and chat opens in a separate right drawer. At compact widths the rail opens from the toolbar. Keep light workspace tokens throughout navigation.
 
-Keep each editable surface in its own component file with adjacent styles. Likely boundaries are `WorkspaceShell`, `OutbreakMap`, `OutbreakList`, `OutbreakListItem`, `OutbreakDetails`, `FollowButton`, `ResponseActions`, `EncounterView` and `EncounterCanvas`. Keep `App.tsx` to composition and state wiring. Custom controls use semantic elements, Lucide icons and visible focus. Use compact labels and a clear recovery action for failures.
+Keep each editable surface in its own component file with adjacent styles. Likely boundaries are `WorkspaceShell`, `OutbreakMap`, `OutbreakList`, `OutbreakListItem`, `OutbreakDetails`, `FollowButton`, `ResponseActions`, `OrganizationDirectory` and `OutbreakChat`. Keep `App.tsx` to composition and state wiring. Custom controls use semantic elements, Lucide icons and visible focus. Use compact labels and a clear recovery action for failures.
 
 ## Data Models
 
@@ -36,10 +34,10 @@ Keep each editable surface in its own component file with adjacent styles. Likel
 | Geography | Point with verified longitude and latitude, country with validated country code, or unknown |
 | Observation | Source label, value, unit and reporting period. An absent observation has no value; zero remains a value. |
 | Action | Stable ID, applicable report IDs, organization name, category, official HTTPS URL, verification date and optional expiry |
-| Threat | Stable ID, display name and references to reviewed marker and encounter assets |
+| Threat | Stable ID, display name  |
 | Local preferences | Storage version and set of followed threat IDs |
 
-Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, invalid coordinates and broken relationships. Omit an action that has expired as of the current date. Keep attribution visible on details and links usable without entering an encounter. Match revisions by the upstream ID where available and document any curated ID mapping.
+Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, invalid coordinates and broken relationships. Omit an action that has expired as of the current date. Keep attribution visible on details and links usable in the report detail. Match revisions by the upstream ID where available and document any curated ID mapping.
 
 Create point features exclusively from point records. Join country reports to country geometry by code. Reports sharing the same coordinates or country geometry remain separately selectable through the list or an associated chooser. A country centroid may orient the camera, while country reports remain attached to the country’s area. Unknown geography produces a list record and no map feature.
 
@@ -51,30 +49,9 @@ For the first snapshot, choose verified examples that cover point, country and u
 | --- | --- | --- |
 | Snapshot and load status | Snapshot loader | Load once on entry, replace on explicit retry |
 | Selected report ID | Workspace | Set from map or list events |
-| Camera | Map adapter | Save on encounter entry and restore on return |
-| List position and focus target | List or detail surface | Capture before encounter and restore after exit |
-| Active encounter | Workspace | Bind to report ID until exit |
-| Renderer and assets | Encounter canvas | Initialize on demand and dispose on exit, abort or replacement |
-| Followed threats | Preference store | Commit after local storage succeeds |
-
-```mermaid
-sequenceDiagram
-    participant Player
-    participant Workspace
-    participant Map
-    participant Encounter
-    Player->>Workspace: Select an outbreak
-    Workspace->>Map: Highlight matching point or area
-    Player->>Workspace: Open encounter
-    Workspace->>Map: Capture camera and focus context
-    Workspace->>Encounter: Load scene for selected report
-    Encounter-->>Player: Show scene and report controls
-    Player->>Workspace: Return to map
-    Workspace->>Encounter: Dispose scene
-    Workspace->>Map: Restore camera, selection and focus
-```
-
-Load PixiJS and the selected asset set on encounter entry. Check the active encounter when asynchronous work completes and discard obsolete loads. Pause rendering when the document is hidden and dispose of rendering resources on exit. Use a static scene and instant camera movement when reduced motion is active. Keep source and action links in accessible HTML alongside the canvas.
+| Camera | Map adapter | Keep the map instance mounted across view switches |
+| Followed reports | Preference store | Commit after local storage succeeds |
+| Organization directory | Workspace | Open from the Organizations row and filter with sidebar search |
 
 ## Correctness Properties
 
@@ -84,19 +61,27 @@ For each valid report, the point layer contains a marker only when the report ha
 
 **Validates: Requirements 1.2, 1.3, 1.6**
 
-### Property 2: Game actions preserve source observations
+### Property 2: Workspace actions preserve source observations
 
-For any valid snapshot, following a threat, entering an encounter, or opening an organization link leaves the report observations unchanged.
+For any valid snapshot, following a report or opening an organization link leaves the report observations unchanged.
 
 **Validates: Requirements 5.4**
 
 ## Error Handling
 
-A failed snapshot displays Retry and leaves the workspace navigation available. A failed basemap leaves the list and report detail available. An encounter failure offers retry and return. A failed preference write keeps the saved follow state and offers retry. No polling is needed. Browser events, control events and async completion drive the state changes.
+A failed snapshot displays Retry and leaves the workspace navigation available. A failed basemap leaves the list and report detail available. A failed preference write keeps the saved follow state and offers retry. No polling is needed. Browser events, control events and async completion drive the state changes.
 
 ## Testing Strategy
 
 Verify the normal demo route and deliberately exercise map failure, asset failure, invalid snapshot, rapid scene switches, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
+
+## Account and chat
+
+Use a Plague Patrol Cognito user pool and public app client for email sign-up, confirmation, sign-in and password recovery. The server checks access tokens against Cognito and keeps them in HTTP-only cookies. The workspace exposes sign-out through the account footer. Local development can enable an explicit demo session on loopback.
+
+Query the WHO Disease Outbreak News API on demand and coalesce concurrent requests in each server process. DynamoDB holds the shared cache with TTL. Expose the retrieval date and whether a retained entry was served during an upstream outage. Use IAM permissions scoped to the project resources.
+
+The chat endpoint checks the account session and derives context from server-side WHO records by report ID. Use Amazon Bedrock Mantle with `zai.glm-5` and a project-specific ID. The drawer shows the actual WHO records included in each request. It keeps model output separate from verified observations.
 
 ## Later service boundary
 

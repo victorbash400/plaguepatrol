@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Check README after spec tasks",
+      "trigger": "PostTaskExec",
+      "action": {
+        "type": "agent",
+        "prompt": "Review the completed task diff against README.md. If setup commands, environment variables, or observable features changed, update the relevant README lines. Keep pending features described as pending and record only checks actually performed."
+      }
+    }
+  ]
+}

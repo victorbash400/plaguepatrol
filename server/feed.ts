@@ -1,0 +1,54 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
+import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb'
+import type { OutbreakFeed } from '../src/lib/outbreaks'
+import { readWho } from './who'
+
+const freshMs = 30 * 60_000
+const failureCooldownMs = 2 * 60_000
+const retentionMs = 7 * 24 * 60 * 60_000
+const key = { cacheKey: 'who-don:v1' }
+
+export function createFeed(table: string | undefined, region: string) {
+  const db = table ? DynamoDBDocumentClient.from(new DynamoDBClient({ region })) : undefined
+  let local: OutbreakFeed | undefined
+  let retryAfter = 0
+  let pending: Promise<OutbreakFeed> | undefined
+
+  async function refresh() {
+    const now = Date.now()
+    if (local && now < retryAfter) return { ...local, stale: true }
+    const shared = db && (!local || now - Date.parse(local.fetchedAt) >= freshMs)
+      ? (await db.send(new GetCommand({ TableName: table, Key: key }))).Item?.feed as OutbreakFeed | undefined
+      : undefined
+    const cached = shared && (!local || Date.parse(shared.fetchedAt) > Date.parse(local.fetchedAt)) ? shared : local
+    if (cached && now - Date.parse(cached.fetchedAt) < freshMs) {
+      local = cached
+      return cached
+    }
+    let reports
+    try {
+      reports = await readWho()
+    } catch (error) {
+      if (cached && now - Date.parse(cached.fetchedAt) < retentionMs) {
+        local = cached
+        retryAfter = now + failureCooldownMs
+        return { ...cached, stale: true }
+      }
+      throw error
+    }
+    const feed = { reports, fetchedAt: new Date().toISOString(), stale: false }
+    if (db) {
+      await db.send(new PutCommand({
+        TableName: table,
+        Item: { ...key, feed, expiresAt: Math.floor((now + retentionMs) / 1000) },
+      }))
+    }
+    local = feed
+    return feed
+  }
+
+  return () => {
+    pending ??= refresh().finally(() => { pending = undefined })
+    return pending
+  }
+}
