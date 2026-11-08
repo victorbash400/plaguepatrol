@@ -102,7 +102,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={workspace.setSelectedId} />
         </>}
         detailSurface={report && !chatOpen && !organizations && <OutbreakDetails
-          report={report} diseaseName={disease?.name} followed={followed}
+          report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed}
           onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
           onClose={() => workspace.setSelectedId(undefined)}
         />}

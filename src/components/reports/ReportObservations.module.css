@@ -1,0 +1,5 @@
+.observations { display: grid; gap: 5px; }
+.observations p { font-size: var(--text-xs); }
+.observations dl { display: grid; gap: 3px; }
+.observations dl > div { display: flex; justify-content: space-between; gap: 8px; }
+.observations dd { font-variant-numeric: tabular-nums; }

@@ -32,7 +32,7 @@ Keep each editable surface in its own component file with adjacent styles. Works
 | Snapshot | Schema version, snapshot date, reports, reviewed actions |
 | Report | Stable ID, threat ID, display name, source name, original HTTPS URL, publication date, geographic precision and optional observations |
 | Geography | Point with verified longitude and latitude, country with validated country code, or unknown |
-| Observation | Source label, value, unit and reporting period. An absent observation has no value; zero remains a value. |
+| Observation | Source revision, scope, measurement label, value and reporting date. Missing observations are omitted and reported zeros remain visible. |
 | Action | Stable ID, applicable report IDs, organization name, category, official HTTPS URL, verification date and optional expiry |
 | Threat | Stable ID, display name  |
 | Local preferences | Versioned disease follows and individual report pins. Preserve older saved report IDs as pins. |
@@ -41,7 +41,7 @@ Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, inva
 
 Create point features exclusively from point records. Join country reports to country geometry by code. Reports sharing the same coordinates or country geometry remain separately selectable through the list or an associated chooser. A country centroid may orient the camera, while country reports remain attached to the country’s area. Unknown geography produces a list record and no map feature.
 
-The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Add point records and numerical observations only when the original source supplies the necessary location, unit and period. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
+The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Curated observations appear only for the reviewed source revision. Add point records only when the original source supplies a location at point precision. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
 
 ## State and lifecycle
 

@@ -1,10 +1,12 @@
 import { Bookmark, ExternalLink, X } from 'lucide-react'
 import { reportDate, type Outbreak } from '../../lib/outbreaks'
+import { ReportObservations } from './ReportObservations'
 import { ResponseLinks } from './ResponseLinks'
 import styles from './OutbreakDetails.module.css'
 
-export function OutbreakDetails({ report, diseaseName, followed, onFollow, onClose }: {
+export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFollow, onClose }: {
   report: Outbreak
+  fetchedAt?: string
   followed: boolean
   onFollow: () => void
   onClose: () => void
@@ -18,6 +20,8 @@ export function OutbreakDetails({ report, diseaseName, followed, onFollow, onClo
       <p><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time> · {report.countries.length ? 'Country-level' : 'Unmapped'}</p>
       {report.countries.length > 0 && <p>{report.countries.map(country => country.name).join(', ')}</p>}
       <a href={report.url} target="_blank" rel="noreferrer">WHO · {report.id}<ExternalLink size={13} /></a>
+      {fetchedAt && <p>Retrieved <time dateTime={fetchedAt}>{reportDate(fetchedAt)}</time></p>}
+      <ReportObservations report={report} />
       <ResponseLinks reportId={report.id} />
       <div className={styles.actions}>
         <button aria-pressed={followed} onClick={onFollow}>
