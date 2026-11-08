@@ -15,7 +15,7 @@ export function OutbreakTable({ reports, selectedId, onSelect }: {
         {reports.map(report => (
           <tr key={report.id} data-selected={selectedId === report.id}>
             <th scope="row"><button aria-pressed={selectedId === report.id} onClick={() => onSelect(report.id)}>{report.title}</button></th>
-            <td>{report.countries.map(country => country.name).join(', ') || 'Unmapped'}</td>
+            <td>{report.point?.name || report.countries.map(country => country.name).join(', ') || 'Unmapped'}</td>
             <td><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time></td>
             <td><a href={report.url} target="_blank" rel="noreferrer">WHO</a></td>
           </tr>

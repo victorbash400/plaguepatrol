@@ -42,7 +42,7 @@ export function useOutbreakWorkspace() {
   const filtered = country ? reports.filter(report => report.countries.some(place => place.id === country.id)) : reports
 
   function selectCountry(id: string) {
-    const match = reports.find(report => report.countries.some(place => place.id === id))
+    const match = reports.find(report => !report.point && report.countries.some(place => place.id === id))
     if (!match) return
     setCountry(match.countries.find(place => place.id === id))
     setSelectedId(match.id)

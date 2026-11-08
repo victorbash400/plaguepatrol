@@ -1,0 +1,11 @@
+.controls { position: absolute; right: 12px; bottom: 32px; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 3px; border: 1px solid var(--surface-border); border-radius: 20px; background: var(--surface-base); }
+.projection, .zoom { display: flex; align-items: center; }
+.projection { font-size: 11px; }
+.zoom { gap: 2px; }
+.controls button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 17px; }
+.controls button:hover { background: var(--accent-subtle); }
+.controls svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.controls .switch { display: flex; justify-content: flex-start; width: 28px; height: 17px; margin: 6px; padding: 2px; border-radius: 12px; background: var(--surface-border); }
+.switch span { width: 13px; height: 13px; border-radius: 50%; background: var(--surface-raised); transition: transform 120ms ease; }
+.controls .switch[aria-checked="true"] { background: var(--text-primary); }
+.switch[aria-checked="true"] span { transform: translateX(11px); }

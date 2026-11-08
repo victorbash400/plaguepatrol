@@ -3,6 +3,12 @@ export interface Country {
   name: string
 }
 
+export interface ReportPoint {
+  name: string
+  longitude: number
+  latitude: number
+}
+
 export interface Outbreak {
   id: string
   title: string
@@ -10,6 +16,7 @@ export interface Outbreak {
   updatedAt: string
   url: string
   countries: Country[]
+  point?: ReportPoint
 }
 
 export interface OutbreakFeed {

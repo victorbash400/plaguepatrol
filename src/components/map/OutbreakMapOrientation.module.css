@@ -1,0 +1,12 @@
+.controls { position: absolute; left: 50%; z-index: 2; display: flex; gap: 2px; padding: 3px; transform: translateX(-50%); border: 1px solid var(--surface-border); border-radius: 20px; background: var(--surface-raised); }
+.north { top: 10px; }
+.south { bottom: 32px; }
+.controls button { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 17px; }
+.controls button:hover { background: var(--accent-subtle); }
+.controls svg { width: 13px; height: 13px; stroke-width: 1.8; }
+@container workspace (max-width: 600px) {
+  .controls { left: 12px; transform: none; }
+}
+@container workspace (max-width: 360px) {
+  .south { bottom: 80px; }
+}

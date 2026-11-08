@@ -34,7 +34,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
   const search = query.trim().toLowerCase()
   const reports = workspace.filtered.filter(item =>
     (!following || followsReport(workspace.follows, item.id)) &&
-    (!search || item.title.toLowerCase().includes(search) || item.countries.some(place => place.name.toLowerCase().includes(search))),
+    (!search || item.title.toLowerCase().includes(search) || item.point?.name.toLowerCase().includes(search) || item.countries.some(place => place.name.toLowerCase().includes(search))),
   )
 
   function home() {
@@ -93,6 +93,10 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
         mapSurface={<OutbreakMap reports={workspace.reports} selected={report} onCountry={id => {
           setOrganizations(false)
           workspace.selectCountry(id)
+        }} onReport={id => {
+          setOrganizations(false)
+          workspace.clearCountry()
+          workspace.setSelectedId(id)
         }} />}
         mapDrawer={organizations && organizationRailOpen && <OrganizationRail
           query={query} onQuery={setQuery} onClose={() => setOrganizationRailOpen(false)}

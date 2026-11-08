@@ -17,8 +17,8 @@ export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFo
   return (
     <article className={styles.detail}>
       <header className={styles.heading}><h1>{report.title}</h1><button onClick={onClose} aria-label="Close report"><X size={16} /></button></header>
-      <p><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time> · {report.countries.length ? 'Country-level' : 'Unmapped'}</p>
-      {report.countries.length > 0 && <p>{report.countries.map(country => country.name).join(', ')}</p>}
+      <p><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time> · {report.point ? 'Point' : report.countries.length ? 'Country-level' : 'Unmapped'}</p>
+      {report.point ? <p>{report.point.name}</p> : report.countries.length > 0 && <p>{report.countries.map(country => country.name).join(', ')}</p>}
       <a href={report.url} target="_blank" rel="noreferrer">WHO · {report.id}<ExternalLink size={13} /></a>
       {fetchedAt && <p>Retrieved <time dateTime={fetchedAt}>{reportDate(fetchedAt)}</time></p>}
       <ReportObservations report={report} />

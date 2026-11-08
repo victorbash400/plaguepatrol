@@ -1,6 +1,6 @@
 # Plague Patrol
 
-Explore WHO outbreak reports on a world map, browse public-health organizations, save reports on this device, and ask a Bedrock assistant about report metadata. MapLibre uses OpenFreeMap Liberty and displays reviewed country areas. [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news/)
+Explore WHO outbreak reports on a world map, browse public-health organizations, save reports on this device, and ask a Bedrock assistant about report metadata. MapLibre uses OpenFreeMap Liberty with globe and flat views. The current WHO feed displays reviewed country areas. Point markers require source-supported coordinates. [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news/)
 
 ## Run locally
 
@@ -30,4 +30,4 @@ Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `C
 
 Open the outbreak-map feature in the Specs panel to review its requirements, design and task graph. The post-task hooks run project verification and check whether README setup instructions need updating. The `/readme` steering command provides an on-demand review. To use the provenance Power, import `.kiro/powers/outbreak-provenance` from a folder in the Powers panel.
 
-Plague Patrol is a separate project informed by BetterSide’s workspace and caching patterns. The data model is specific to outbreak reports. The feed does not establish current outbreak status or precise case locations. Report details show the feed retrieval date, link to applicable response resources, and display reviewed observations with their reporting date and geographic scope. Observations are tied to the reviewed source revision. Pin an individual report or follow a reviewed disease across its WHO reports. Both preferences are saved on the current device. Reports with no reviewed disease classification can still be pinned. Point-level source coverage remains in the feature spec.
+Plague Patrol is a separate project informed by BetterSide’s workspace and caching patterns. The data model is specific to outbreak reports. The feed does not establish current outbreak status or precise case locations. Report details show the feed retrieval date, link to applicable response resources, and display reviewed observations with their reporting date and geographic scope. Observations are tied to the reviewed source revision. Pin an individual report or follow a reviewed disease across its WHO reports. Both preferences are saved on the current device. Reports with no reviewed disease classification can still be pinned.

@@ -41,7 +41,7 @@ Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, inva
 
 Create point features exclusively from point records. Join country reports to country geometry by code. Reports sharing the same coordinates or country geometry remain separately selectable through the list or an associated chooser. A country centroid may orient the camera, while country reports remain attached to the country’s area. Unknown geography produces a list record and no map feature.
 
-The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Curated observations appear only for the reviewed source revision. Add point records only when the original source supplies a location at point precision. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
+The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Curated observations appear only for the reviewed source revision. The map accepts point records only with valid coordinates and keeps them in a separate layer. The current WHO feed supplies no reviewed point coordinates. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
 
 ## State and lifecycle
 
@@ -73,7 +73,7 @@ A failed snapshot displays Retry and leaves the workspace navigation available. 
 
 ## Testing Strategy
 
-Verify the normal demo route and deliberately exercise map failure, invalid feed data, superseded refreshes, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
+Check country and point geometry independently, including co-located points and unmapped reports. Verify the normal demo route and deliberately exercise map failure, invalid feed data, superseded refreshes, local storage failure and reduced motion. Test that changing follow state or clicking an action leaves the source data intact. Use keyboard navigation and a compact viewport to verify that the same route remains available.
 
 ## Account and chat
 
