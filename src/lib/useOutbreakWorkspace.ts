@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { OutbreakFeed } from './outbreaks'
+import type { Country, OutbreakFeed } from './outbreaks'
 import { readOutbreakFeed } from './readOutbreakFeed'
 
 const storageKey = 'plaguepatrol:follows:v1'
@@ -9,7 +9,7 @@ export function useOutbreakWorkspace() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string>()
   const [selectedId, setSelectedId] = useState<string>()
-  const [countryId, setCountryId] = useState<string>()
+  const [country, setCountry] = useState<Country>()
   const [followed, setFollowed] = useState<string[]>([])
   const [followError, setFollowError] = useState<string>()
   const request = useRef<AbortController | null>(null)
@@ -48,13 +48,13 @@ export function useOutbreakWorkspace() {
 
   const reports = feed?.reports ?? []
   const selection = reports.find(report => report.id === selectedId)
-  const filtered = countryId ? reports.filter(report => report.countries.some(country => country.id === countryId)) : reports
-  const country = filtered[0]?.countries.find(place => place.id === countryId)?.name
+  const filtered = country ? reports.filter(report => report.countries.some(place => place.id === country.id)) : reports
 
   function selectCountry(id: string) {
-    setCountryId(id)
-    const match = reports.find(report => report.countries.some(country => country.id === id))
-    if (match) setSelectedId(match.id)
+    const match = reports.find(report => report.countries.some(place => place.id === id))
+    if (!match) return
+    setCountry(match.countries.find(place => place.id === id))
+    setSelectedId(match.id)
   }
 
   function toggleFollow(id: string) {
@@ -69,8 +69,8 @@ export function useOutbreakWorkspace() {
   }
 
   return {
-    feed, reports, filtered, selection, country, selectedId, setSelectedId,
-    selectCountry, clearCountry: () => setCountryId(undefined),
+    feed, reports, filtered, selection, country: country?.name, selectedId, setSelectedId,
+    selectCountry, clearCountry: () => setCountry(undefined),
     followed, toggleFollow, followError, loading, error, reload,
   }
 }

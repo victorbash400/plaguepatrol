@@ -13,7 +13,7 @@ export function OutbreakList({ feed, reports, selectedId, country, onClearCountr
 }) {
   return (
     <>
-      {country && <button className={styles.country} onClick={onClearCountry}>{country}<X size={13} /></button>}
+      {country && <button className={styles.country} aria-label={`Clear ${country} filter`} onClick={onClearCountry}>{country}<X size={13} /></button>}
       {loading && !feed && <p role="status" className={styles.status}>Loading WHO reports</p>}
       {feed && <p className={styles.status}>WHO · {reportDate(feed.fetchedAt)}{feed.stale ? ' · Cached' : ''}</p>}
       <ul className={styles.list}>
