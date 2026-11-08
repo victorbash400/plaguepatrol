@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Country, OutbreakFeed } from './outbreaks'
 import { readOutbreakFeed } from './readOutbreakFeed'
-
-const storageKey = 'plaguepatrol:follows:v1'
+import { useFollows } from './useFollows'
 
 export function useOutbreakWorkspace() {
   const [feed, setFeed] = useState<OutbreakFeed>()
@@ -10,8 +9,7 @@ export function useOutbreakWorkspace() {
   const [error, setError] = useState<string>()
   const [selectedId, setSelectedId] = useState<string>()
   const [country, setCountry] = useState<Country>()
-  const [followed, setFollowed] = useState<string[]>([])
-  const [followError, setFollowError] = useState<string>()
+  const preferences = useFollows()
   const request = useRef<AbortController | null>(null)
 
   const reload = useCallback(async () => {
@@ -36,13 +34,6 @@ export function useOutbreakWorkspace() {
 
   useEffect(() => {
     void reload()
-    try {
-      const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-      if (!Array.isArray(saved) || !saved.every(id => typeof id === 'string')) throw new Error('Invalid follows')
-      setFollowed(saved)
-    } catch {
-      setFollowError('Could not load followed reports')
-    }
     return () => request.current?.abort()
   }, [reload])
 
@@ -57,20 +48,9 @@ export function useOutbreakWorkspace() {
     setSelectedId(match.id)
   }
 
-  function toggleFollow(id: string) {
-    const next = followed.includes(id) ? followed.filter(value => value !== id) : [...followed, id]
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-      setFollowed(next)
-      setFollowError(undefined)
-    } catch {
-      setFollowError('Could not save follow. Try again.')
-    }
-  }
-
   return {
     feed, reports, filtered, selection, country: country?.name, selectedId, setSelectedId,
     selectCountry, clearCountry: () => setCountry(undefined),
-    followed, toggleFollow, followError, loading, error, reload,
+    ...preferences, loading, error, reload,
   }
 }

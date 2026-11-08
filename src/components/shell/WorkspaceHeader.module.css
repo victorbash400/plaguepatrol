@@ -8,6 +8,7 @@
 .header button:hover { background: var(--surface-inset); }
 .header button[aria-pressed="true"] { background: #e3e4e4; }
 .header button:disabled { opacity: .45; }
+.followError { color: var(--text-secondary); font-size: 11px; }
 .header .back { border: 1px solid var(--surface-border); }
 .header .mobile { display: none; }
 @media (max-width: 760px) {
@@ -15,4 +16,5 @@
   .path, .actions { gap: 4px; }
   .header .mobile { display: flex; }
   .path > span { display: none; }
+  .followError { order: 2; flex-basis: 100%; text-align: right; }
 }

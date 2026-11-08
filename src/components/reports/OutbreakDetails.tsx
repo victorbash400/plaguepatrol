@@ -3,13 +3,15 @@ import { reportDate, type Outbreak } from '../../lib/outbreaks'
 import { ResponseLinks } from './ResponseLinks'
 import styles from './OutbreakDetails.module.css'
 
-export function OutbreakDetails({ report, followed, onFollow, onClose, error }: {
+export function OutbreakDetails({ report, diseaseName, followed, onFollow, onClose }: {
   report: Outbreak
   followed: boolean
   onFollow: () => void
   onClose: () => void
-  error?: string
+  diseaseName?: string
 }) {
+  const target = diseaseName ?? 'report'
+
   return (
     <article className={styles.detail}>
       <header className={styles.heading}><h1>{report.title}</h1><button onClick={onClose} aria-label="Close report"><X size={16} /></button></header>
@@ -18,9 +20,10 @@ export function OutbreakDetails({ report, followed, onFollow, onClose, error }: 
       <a href={report.url} target="_blank" rel="noreferrer">WHO · {report.id}<ExternalLink size={13} /></a>
       <ResponseLinks reportId={report.id} />
       <div className={styles.actions}>
-        <button aria-pressed={followed} onClick={onFollow}><Bookmark size={15} />{followed ? 'Unfollow' : 'Follow on device'}</button>
+        <button aria-pressed={followed} onClick={onFollow}>
+          <Bookmark size={15} />{followed ? `Unfollow ${target}` : `Follow ${target} on device`}
+        </button>
       </div>
-      {error && <p role="alert">{error}</p>}
     </article>
   )
 }

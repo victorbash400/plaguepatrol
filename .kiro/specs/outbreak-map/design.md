@@ -35,7 +35,7 @@ Keep each editable surface in its own component file with adjacent styles. Works
 | Observation | Source label, value, unit and reporting period. An absent observation has no value; zero remains a value. |
 | Action | Stable ID, applicable report IDs, organization name, category, official HTTPS URL, verification date and optional expiry |
 | Threat | Stable ID, display name  |
-| Local preferences | Storage version and set of followed threat IDs |
+| Local preferences | Versioned disease follows and individual report pins. Preserve older saved report IDs as pins. |
 
 Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, invalid coordinates and broken relationships. Omit an action that has expired as of the current date. Keep attribution visible on details and links usable in the report detail. Match revisions by the upstream ID where available and document any curated ID mapping.
 
@@ -50,7 +50,7 @@ The current WHO adapter provides report metadata, reviewed country areas and unm
 | Snapshot and load status | Snapshot loader | Load once on entry, replace on explicit retry |
 | Selected report ID | Workspace | Set from map or list events |
 | Camera | Map adapter | Keep the map instance mounted across view switches |
-| Followed reports | Preference store | Commit after local storage succeeds |
+| Disease follows and report pins | Preference store | Commit after local storage succeeds. React to storage events across tabs. |
 | Organization directory | Workspace | Open from the Organizations row and filter with sidebar search |
 
 ## Correctness Properties

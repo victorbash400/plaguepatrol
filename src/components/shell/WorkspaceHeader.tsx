@@ -2,7 +2,7 @@ import { ArrowLeft, Map, MessageCircle, PanelLeft, Pin, RefreshCw, Table2 } from
 import type { ReactNode } from 'react'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, feedStatus, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
   organizations: boolean
   listMode: boolean
   chatOpen: boolean
@@ -10,6 +10,7 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
   canPin: boolean
   pinned: boolean
   feedStatus: ReactNode
+  followError?: string
   onPin: () => void
   onHome: () => void
   onMenu: () => void
@@ -27,6 +28,7 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
         <span>{organizations ? 'Organizations' : listMode ? 'Table' : 'Map'}</span>
       </nav>
       {feedStatus}
+      {followError && <p className={styles.followError} role="alert">{followError}</p>}
       <div className={styles.actions}>
         <div className={styles.group}>
           <button aria-label="Chat" title="Chat" aria-pressed={chatOpen} onClick={onChat}><MessageCircle size={18} /></button>

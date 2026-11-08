@@ -73,7 +73,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
               {reports && !organizations && !following ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
             </button>
             <div className={styles.section}>Pinned</div>
-            <button className={styles.navigation} aria-pressed={following} onClick={onFollowing}><Bookmark size={20} /> Following</button>
+            <button className={styles.navigation} aria-pressed={following} title="Following on this device" onClick={onFollowing}><Bookmark size={20} /> Following</button>
             {pinnedItems}
             {children}
           </nav>

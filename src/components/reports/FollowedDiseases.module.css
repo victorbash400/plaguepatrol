@@ -1,0 +1,17 @@
+.diseases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  list-style: none;
+}
+.diseases button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--surface-base);
+  font-size: var(--text-xs);
+}
+.diseases button:hover { background: var(--surface-inset); }
