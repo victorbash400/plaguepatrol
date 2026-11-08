@@ -1,3 +1,4 @@
+import { Agent } from 'node:https'
 import { fromIni } from '@aws-sdk/credential-providers'
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb'
 import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb'
@@ -7,11 +8,21 @@ import { readWho } from './who'
 const freshMs = 30 * 60_000
 const failureCooldownMs = 2 * 60_000
 const retentionMs = 7 * 24 * 60 * 60_000
+const cacheTransport = new Agent({ family: 4, keepAlive: true })
 const key = { cacheKey: 'who-don:v1' }
 
 export function createFeed(table: string | undefined, region: string, profile?: string) {
   const credentials = profile ? fromIni({ profile, ignoreCache: true, clientConfig: { region } }) : undefined
-  const db = table ? DynamoDBDocumentClient.from(new DynamoDBClient({ region, credentials })) : undefined
+  const db = table ? DynamoDBDocumentClient.from(new DynamoDBClient({
+    region,
+    credentials,
+    requestHandler: {
+      httpsAgent: cacheTransport,
+      connectionTimeout: 5_000,
+      requestTimeout: 8_000,
+      throwOnRequestTimeout: true,
+    },
+  })) : undefined
   let local: OutbreakFeed | undefined
   let retryAfter = 0
   let pending: Promise<OutbreakFeed> | undefined
