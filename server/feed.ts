@@ -18,9 +18,9 @@ export function createFeed(table: string | undefined, region: string, profile?: 
 
   async function refresh() {
     const now = Date.now()
-    if (local && now < retryAfter) return { ...local, stale: true }
+    if (local && now < retryAfter && now - Date.parse(local.fetchedAt) < retentionMs) return { ...local, stale: true }
     const shared = db && (!local || now - Date.parse(local.fetchedAt) >= freshMs)
-      ? (await db.send(new GetCommand({ TableName: table, Key: key }))).Item?.feed as OutbreakFeed | undefined
+      ? (await db.send(new GetCommand({ TableName: table, Key: key, ConsistentRead: true }))).Item?.feed as OutbreakFeed | undefined
       : undefined
     const cached = shared && (!local || Date.parse(shared.fetchedAt) > Date.parse(local.fetchedAt)) ? shared : local
     if (cached && now - Date.parse(cached.fetchedAt) < freshMs) {
