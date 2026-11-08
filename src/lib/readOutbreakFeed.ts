@@ -1,4 +1,4 @@
-import type { Country, Outbreak, OutbreakFeed } from './outbreaks'
+import { whoReportUrl, type Country, type Outbreak, type OutbreakFeed } from './outbreaks'
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -17,7 +17,7 @@ function report(value: unknown): value is Outbreak {
   return record(value) && typeof value.id === 'string' && value.id.trim().length > 0 &&
     typeof value.title === 'string' && value.title.trim().length > 0 &&
     date(value.publishedAt) && date(value.updatedAt) &&
-    typeof value.url === 'string' && URL.parse(value.url)?.origin === 'https://www.who.int' &&
+    typeof value.url === 'string' && value.url === whoReportUrl(value.id) &&
     Array.isArray(value.countries) && value.countries.every(country)
 }
 

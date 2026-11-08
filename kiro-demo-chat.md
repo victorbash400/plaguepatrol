@@ -43,3 +43,7 @@ NODE_OPTIONS='--dns-result-order=ipv4first --no-network-family-autoselection' \
   kiro-cli chat --v3 --model glm-5 --no-interactive --trust-tools=read_file \
   'Read .kiro/specs/outbreak-map/requirements.md. Which criterion covers stale WHO data, and what must the workspace show? Do not edit files or run shell commands.'
 ```
+
+## Completed Kiro task
+
+Kiro CLI v3 ran the `report-source-links` bugfix spec. Kiro tightened the browser feed validator so each link matches its report ID, added regression checks, ran `pnpm verify`, and marked the task complete. Both post-task hooks fired. The README review found the setup instructions still applied. Codex reviewed the patch, reused the server URL builder in the validator, and checked the change against the running feed before merging it.

@@ -1,4 +1,4 @@
-import type { Country, Outbreak } from '../src/lib/outbreaks'
+import { whoReportUrl, type Country, type Outbreak } from '../src/lib/outbreaks'
 
 const who = 'https://www.who.int'
 const country = (id: string, name: string): Country => ({ id, name })
@@ -54,7 +54,7 @@ export async function readWho(): Promise<Outbreak[]> {
       title: Title.trim(),
       publishedAt,
       updatedAt: LastModified,
-      url: new URL('/emergencies/disease-outbreak-news/item/' + encodeURIComponent(DonId), who).href,
+      url: whoReportUrl(DonId),
       countries: geography[DonId] ?? [],
     })
   }
