@@ -59,12 +59,13 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 4_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 7.3_
 
-- [ ] 8. Verify the complete route and recovery behavior
+- [x] 8. Verify the complete route and recovery behavior
   - Walk through list and map selection, report source, directory navigation, follow persistence and an official action.
   - Test desktop, touch, keyboard and reduced motion. Exercise load failure, explicit retry and obsolete response handling.
   - Run build and type checks. Confirm task status matches actual changes and check results before recording.
   - Chrome kept the table and selected report available during a blocked basemap request. Retrying restored the map controls without clearing selection. Blocking the feed separately showed Retry, and the retry cleared the error after restoring access. Reduced-motion emulation disabled the drawer transition.
   - Chrome canceled the superseded feed request during development-mode remount and rendered reports from the succeeding request. A compact-width emulated touch tap opened the correct country report.
+  - A controlled Chrome test delivered the older response after the newer table rendered. The table kept the newer snapshot. The WHO Africa action opened its official destination in a separate tab and left the selected report visible.
   - _Dependencies: 5, 6, 7_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
 
