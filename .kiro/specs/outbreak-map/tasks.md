@@ -87,12 +87,13 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 2_
   - _Requirements: 9.1, 9.2, 9.3_
 
-- [ ] 12. Verify the Bedrock chat drawer with a real account
+- [x] 12. Verify the Bedrock chat drawer with a real account
   - Provision the Plague Patrol Mantle project, scope the runtime identity and test a grounded reply for a selected report.
   - Check session enforcement, failed replies, source links, and map selection while the drawer is open.
   - Ask a question that uses multiple tools and confirm that incremental text, each tool status, and the restored chat history preserve their order.
   - Verify dictation with audio, retry after provider failure, and cancellation without sending the draft.
   - A disposable Cognito account received a sourced Strands reply and lost access after sign-out. In Chrome with the local demo session, a live Nipah reply showed separate organization and report tool calls. Text appeared before generation ended, and reload preserved the completed sequence, source link, and selected report. A blocked chat request preserved the draft and succeeded on Retry after access was restored.
+  - Chrome recorded synthetic speech with its MediaRecorder. Blocking the transcription endpoint kept the recording and draft available. Retry sent the recording to live Bedrock and appended the transcript to the editable draft. Canceling both recording and in-flight transcription left the draft unsent.
   - _Dependencies: 4, 10, 11_
   - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5_
 
