@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibre, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
+import { Map as MapLibre, setWorkerUrl, type CameraOptions, type GeoJSONSource } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Outbreak } from '../../lib/outbreaks'
 import { emptyFeatures, outbreakFeatures } from './outbreakFeatures'
@@ -22,6 +22,7 @@ function duration(milliseconds: number) {
 export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, onCountry: (id: string) => void, onReport: (id: string) => void) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibre>()
+  const retryCamera = useRef<CameraOptions>()
   const pick = useRef({ onCountry, onReport })
   const [ready, setReady] = useState(false)
   const [error, setError] = useState(false)
@@ -35,7 +36,8 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     let map: MapLibre
     try {
       map = new MapLibre({
-        container: element, center, zoom: globeZoom(element), maxZoom: 17,
+        container: element, maxZoom: 17,
+        ...(retryCamera.current ?? { center, zoom: globeZoom(element) }),
         canvasContextAttributes: { antialias: true }, attributionControl: false,
       })
     } catch {
@@ -132,6 +134,15 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
       if (map) map.easeTo({ zoom: map.getZoom() + direction, duration: duration(300) })
     },
     retry: () => {
+      const map = instance.current
+      if (map) {
+        retryCamera.current = {
+          center: map.getCenter(),
+          zoom: map.getZoom(),
+          bearing: map.getBearing(),
+          pitch: map.getPitch(),
+        }
+      }
       setError(false)
       setReady(false)
       setAttempt(value => value + 1)
