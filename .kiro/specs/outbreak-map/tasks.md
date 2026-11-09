@@ -69,9 +69,10 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 1_
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
 
-- [ ] 11. Verify the live WHO feed and shared AWS cache
+- [x] 11. Verify the live WHO feed and shared AWS cache
   - Compare normalized metadata and curated country coverage against the original reports.
   - Verify cache reuse across processes, expiry and labeled stale behavior using the Plague Patrol DynamoDB table.
+  - Verified source dates and country scope for `2026-DON609` and `2026-DON625`. Two independent processes served the same 40-report snapshot without reaching WHO. A simulated upstream 503 exercised stale recovery and the seven-day cutoff against the live table. The rendered status retained the original retrieval date.
   - _Dependencies: 2_
   - _Requirements: 9.1, 9.2, 9.3_
 
