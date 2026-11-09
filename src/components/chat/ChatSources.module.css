@@ -4,4 +4,6 @@
 .results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .results li + li { margin-top: 8px; }
 .results a { color: var(--text-primary); }
-.results span { flex: none; color: var(--text-muted); font-size: 11px; }
+.results button { min-width: 0; text-align: left; }
+.results button:hover { text-decoration: underline; }
+.results .citation { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--text-muted); font-size: 11px; }

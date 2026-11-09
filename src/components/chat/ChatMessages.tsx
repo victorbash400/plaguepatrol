@@ -5,7 +5,12 @@ import { ChatMessageText } from './ChatMessageText'
 import { ChatSources } from './ChatSources'
 import styles from './ChatMessages.module.css'
 
-export function ChatMessages({ messages, pending }: { messages: ChatMessage[]; pending: boolean }) {
+export function ChatMessages({ messages, pending, reportIds, onOpenReport }: {
+  messages: ChatMessage[]
+  pending: boolean
+  reportIds: ReadonlySet<string>
+  onOpenReport: (id: string) => void
+}) {
   const host = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   useEffect(() => {
@@ -18,7 +23,10 @@ export function ChatMessages({ messages, pending }: { messages: ChatMessage[]; p
     }}>
       {messages.map((message, index) => (
         <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
-          {message.sources?.length ? <ChatSources label="WHO reports" sources={message.sources} /> : null}
+          {message.sources?.length ? <ChatSources label="WHO reports" sources={message.sources.map(source => ({
+            ...source,
+            onOpen: !pending && reportIds.has(source.id) ? () => onOpenReport(source.id) : undefined,
+          }))} /> : null}
           {message.resources?.length ? <ChatSources label="Organizations and resources" sources={message.resources} /> : null}
           {message.role === 'assistant' ? <ChatMessageText text={message.content} /> : <p>{message.content}</p>}
         </article>

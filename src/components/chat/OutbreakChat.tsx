@@ -18,6 +18,11 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
   const chat = useOutbreakChat(accountId, report?.id)
   const [historyOpen, setHistoryOpen] = useState(false)
 
+  function selectReport(next?: Outbreak) {
+    chat.setReportId(next?.id)
+    if (next) onOpenMap(next)
+  }
+
   function openThread(id?: number) {
     chat.switchThread(id)
     setHistoryOpen(false)
@@ -29,13 +34,14 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
         onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending} title={chat.thread.title}
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
-        <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending} />
+        <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending}
+          reportIds={new Set(reports.map(item => item.id))} onOpenReport={id => {
+            const item = reports.find(candidate => candidate.id === id)
+            if (item) selectReport(item)
+          }} />
         {chat.storageError && <p role="alert" className={styles.error}>{chat.storageError}</p>}
         <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
-          report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={next => {
-            chat.setReportId(next?.id)
-            if (next) onOpenMap(next)
-          }} />
+          report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={selectReport} />
         {historyOpen && <>
           <button className={styles.scrim} aria-label="Close chats" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
           <ChatHistory threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
