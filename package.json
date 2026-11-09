@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && pnpm build && git diff --check",
+    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-response-links.ts && pnpm build && git diff --check",
     "check:feed": "tsx scripts/check-feed.ts",
     "check:spec": "node scripts/check-spec.mjs"
   },

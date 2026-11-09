@@ -37,7 +37,7 @@ Keep each editable surface in its own component file with adjacent styles. Works
 | Threat | Stable ID, display name  |
 | Local preferences | Versioned disease follows and individual report pins. Preserve older saved report IDs as pins. |
 
-Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, invalid coordinates and broken relationships. Omit an action that has expired as of the current date. Keep attribution visible on details and links usable in the report detail. Match revisions by the upstream ID where available and document any curated ID mapping.
+Validate the snapshot at its boundary. Reject duplicate IDs, invalid dates, invalid coordinates and broken relationships. Omit actions outside their review window. The current response links use a 90-day review window and explicit WHO report IDs. Keep attribution visible on details and links usable in the report detail. Match revisions by the upstream ID where available and document any curated ID mapping.
 
 Create point features exclusively from point records. Join country reports to country geometry by code. Reports sharing the same coordinates or country geometry remain separately selectable through the list or an associated chooser. A country centroid may orient the camera, while country reports remain attached to the country’s area. Unknown geography produces a list record and no map feature.
 

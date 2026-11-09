@@ -1,5 +1,6 @@
 export const organizations = [
   { name: 'World Health Organization', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
+  { name: 'International Federation of Red Cross and Red Crescent Societies', area: 'Global', url: 'https://www.ifrc.org/' },
   { name: 'Africa Centres for Disease Control and Prevention', area: 'Africa', url: 'https://africacdc.org/' },
 ]
 
@@ -13,10 +14,25 @@ const bundibugyoReports = new Set([
   '2026-DON616', '2026-DON615', '2026-DON614', '2026-DON613', '2026-DON612',
 ])
 
-export function responseLinks(reportId: string) {
+const bundibugyoResponseLinks = [
+  {
+    label: 'WHO Africa · Response updates',
+    url: 'https://www.afro.who.int/health-topics/ebola-disease/outbreak-drc-26',
+    reviewedAt: '2026-11-09T00:00:00Z',
+    reviewDue: '2027-02-07T00:00:00Z',
+  },
+  {
+    label: 'IFRC · Emergency response',
+    url: 'https://www.ifrc.org/emergency/africa-ebola-virus-disease-outbreak-2026',
+    reviewedAt: '2026-11-09T00:00:00Z',
+    reviewDue: '2027-02-07T00:00:00Z',
+  },
+]
+
+export function responseLinks(reportId: string, now = Date.now()) {
   if (!bundibugyoReports.has(reportId)) return []
 
-  return [
-    { label: 'WHO response updates', url: 'https://www.afro.who.int/health-topics/ebola-disease/outbreak-drc-26' },
-  ]
+  return bundibugyoResponseLinks.filter(link =>
+    now >= Date.parse(link.reviewedAt) && now < Date.parse(link.reviewDue),
+  )
 }
