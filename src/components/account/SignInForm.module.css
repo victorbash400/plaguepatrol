@@ -2,15 +2,16 @@
 .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 28px; font-size: 24px; font-weight: 500; }
 .surface h1 { margin: 0 0 28px; font-size: 28px; font-weight: 500; letter-spacing: -.7px; }
 .surface form { display: flex; flex-direction: column; gap: 20px; }
-.links { display: flex; justify-content: space-between; gap: 12px; margin: -8px -10px 0; }
+.links { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: -8px -10px 0; }
 .links button, .recovery { padding: 7px 10px; border-radius: 6px; font-size: 12px; color: #737373; }
 .links button:hover, .recovery:hover { color: #262626; }
 .recovery { align-self: center; margin-top: -8px; }
 .submit, .back { height: 52px; border-radius: 999px; font-size: 14px; font-weight: 500; }
-.submit { background: #262626; color: white; }
+.submit { display: flex; align-items: center; justify-content: center; background: #262626; color: white; }
 .submit:hover { background: #444; }
 .submit:disabled { background: #e5e5e5; color: #737373; }
 .back { background: #f2f2f2; }
 .back:hover { background: #e8e8e8; }
 .error { color: #b73526; font-size: 12px; }
+.links button:disabled, .recovery:disabled, .back:disabled { opacity: .6; cursor: default; }
 .email { color: #737373; font-size: 13px; overflow-wrap: anywhere; }

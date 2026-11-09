@@ -1,6 +1,7 @@
 import { Bug, LockKeyhole, Mail, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { AccountError, accountRequest, type Account } from '../../lib/account'
+import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
+import { AccountSpinner } from './AccountSpinner'
 import { AccountField } from './AccountField'
 import { VerificationCodeInput } from './VerificationCodeInput'
 import styles from './SignInForm.module.css'
@@ -24,7 +25,7 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
   const [error, setError] = useState('')
   const [resent, setResent] = useState(false)
   const form = useRef<HTMLFormElement>(null)
-  useEffect(() => { form.current?.querySelector('input')?.focus() }, [step])
+  useEffect(() => { form.current?.querySelector<HTMLInputElement>('input:not(:disabled)')?.focus({ preventScroll: true }) }, [step])
 
   function change(next: Step) {
     setStep(next)
@@ -38,17 +39,31 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
     setBusy(true)
     setError('')
     try {
-      const payload = { email: email.trim(), name: name.trim(), password, code }
+      const address = email.trim()
+      const payloads = {
+        'sign-in': { email: address, password },
+        'sign-up': { email: address, name: name.trim(), password },
+        confirm: { email: address, code },
+        reset: { email: address },
+        'reset-confirm': { email: address, code, password },
+        resend: { email: address },
+        demo: {},
+      }
+      const result = await accountRequest(action, payloads[action])
       if (action === 'sign-in' || action === 'demo') {
-        const result = await accountRequest<{ user: Account }>(action, action === 'demo' ? {} : payload)
-        onSignedIn(result.user)
+        onSignedIn(readAccount(result.user))
       } else if (action === 'sign-up') {
-        const result = await accountRequest<{ confirmationRequired: boolean }>(action, payload)
+        if (typeof result.confirmationRequired !== 'boolean') throw new AccountError('Invalid sign-up response')
         change(result.confirmationRequired ? 'confirm' : 'sign-in')
+      } else if (action === 'resend' || action === 'reset') {
+        if (result.sent !== true) throw new AccountError('Code could not be sent')
+        if (action === 'resend' || step === 'reset-confirm') setResent(true)
+        else change('reset-confirm')
       } else {
-        await accountRequest(action, payload)
-        if (action === 'resend' || (action === 'reset' && step === 'reset-confirm')) setResent(true)
-        else change(action === 'reset' ? 'reset-confirm' : 'sign-in')
+        if (result[action === 'confirm' ? 'confirmed' : 'updated'] !== true) {
+          throw new AccountError('Account update failed')
+        }
+        change('sign-in')
       }
     } catch (failure) {
       if (failure instanceof AccountError && failure.code === 'UserNotConfirmedException') change('confirm')
@@ -85,7 +100,9 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
           <button type="button" disabled={busy} onClick={() => change(step === 'confirm' ? 'sign-up' : 'reset')}>Change email</button>
         </div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
-        <button className={styles.submit} disabled={busy || !ready} aria-busy={busy}>{busy ? 'Working' : labels[step]}</button>
+        <button className={styles.submit} disabled={busy || !ready} aria-busy={busy} aria-label={labels[step]}>
+          {busy ? <AccountSpinner label="Processing account request" /> : labels[step]}
+        </button>
         {step === 'sign-in' && <button type="button" className={styles.recovery} disabled={busy} onClick={() => change('reset')}>Forgot password</button>}
         <button type="button" className={styles.back} disabled={busy} onClick={() => step === 'sign-in' ? onBack() : change('sign-in')}>Back</button>
       </form>

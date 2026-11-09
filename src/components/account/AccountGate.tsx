@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { accountRequest, type Account } from '../../lib/account'
+import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
+import { AccountSpinner } from './AccountSpinner'
 import { SignInForm } from './SignInForm'
 import { SignInWelcome } from './SignInWelcome'
 import styles from './AccountGate.module.css'
@@ -11,7 +12,9 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
   const load = useCallback(async () => {
     setError('')
     try {
-      setState(await accountRequest<{ user: Account | null; demo: boolean }>('session'))
+      const { user, demo } = await accountRequest('session')
+      if (typeof demo !== 'boolean') throw new AccountError('Invalid account response')
+      setState({ user: user === null ? null : readAccount(user), demo })
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Account unavailable')
     }
@@ -19,7 +22,8 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
   useEffect(() => { void load() }, [load])
 
   async function signOut() {
-    await accountRequest('sign-out', {})
+    const result = await accountRequest('sign-out', {})
+    if (result.signedOut !== true) throw new AccountError('Sign out failed')
     setState(previous => previous && { ...previous, user: null })
     setForm(false)
   }
@@ -27,7 +31,7 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
   if (state?.user) return children(state.user, signOut)
   if (!state) return (
     <main className={styles.status}>
-      {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <p role="status">Loading account</p>}
+      {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <AccountSpinner label="Loading account" />}
     </main>
   )
   if (!form) return <SignInWelcome onSignIn={() => setForm(true)} />

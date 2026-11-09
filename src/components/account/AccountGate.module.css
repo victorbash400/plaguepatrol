@@ -1,5 +1,8 @@
 .position, .status { position: fixed; inset: 0; color: #262626; background: #fff; }
-.position { display: flex; padding: 48px 32px; overflow: auto; }
+.position { display: flex; padding: 48px 32px; overflow: auto; animation: enter 280ms ease both; }
 .status { display: grid; place-content: center; gap: 8px; font-size: 13px; }
 .status button { background: #f2f2f2; border-radius: 8px; padding: 7px 10px; }
 @media (max-width: 600px) { .position { padding: 32px 28px; } }
+@media (max-height: 650px) { .position { padding-block: 24px; } }
+@keyframes enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .position { animation: none; } }
