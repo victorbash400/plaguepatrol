@@ -16,6 +16,7 @@ export class AuthError extends Error {
 const cookieName = 'plague_session'
 const lifetime = 3600
 type Account = { id: string; name: string }
+type ProviderAccount = { user: Account; verified: boolean }
 
 export function createAuth(env: NodeJS.ProcessEnv, region: string) {
   const identity = new CognitoIdentityProviderClient({ region })
@@ -31,12 +32,22 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
     response.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? '; Secure' : ''}`)
   }
 
-  async function readAccount(request: IncomingMessage): Promise<Account | null> {
+  async function providerAccount(token: string): Promise<ProviderAccount | null> {
+    const { Username, UserAttributes } = await identity.send(new GetUserCommand({ AccessToken: token }))
+    if (!Username) return null
+    const attribute = (name: string) => UserAttributes?.find(field => field.Name === name)?.Value
+    return {
+      user: { id: attribute('sub') ?? Username, name: attribute('name') ?? attribute('email') ?? Username },
+      verified: attribute('email_verified') === 'true',
+    }
+  }
+
+  async function readAccount(request: IncomingMessage): Promise<ProviderAccount | null> {
     const token = cookie(request)
     if (!token) return null
     if (token.startsWith('demo-')) {
       const expires = demoSessions.get(token)
-      if (demo && expires && expires > Date.now()) return { id: 'local-demo', name: 'Demo' }
+      if (demo && expires && expires > Date.now()) return { user: { id: 'local-demo', name: 'Demo' }, verified: true }
       demoSessions.delete(token)
       return null
     }
@@ -49,10 +60,7 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
       return null
     }
     try {
-      const { Username, UserAttributes } = await identity.send(new GetUserCommand({ AccessToken: token }))
-      if (!Username) return null
-      const attribute = (name: string) => UserAttributes?.find(field => field.Name === name)?.Value
-      return { id: attribute('sub') ?? Username, name: attribute('name') ?? attribute('email') ?? Username }
+      return await providerAccount(token)
     } catch (error) {
       if (error instanceof Error && error.name === 'NotAuthorizedException') return null
       throw error
@@ -60,12 +68,12 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
   }
 
   async function account(request: IncomingMessage) {
-    const user = await readAccount(request)
+    const current = await readAccount(request)
     const expected = request.headers[accountScopeHeader]
-    if (user && expected !== undefined && expected !== user.id) {
+    if (current && expected !== undefined && expected !== current.user.id) {
       throw new AuthError('Account changed. Reload to continue.', 409)
     }
-    return user
+    return current?.verified ? current.user : null
   }
 
   return {
@@ -117,11 +125,11 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
             }))
             const token = AuthenticationResult?.AccessToken
             if (!token) throw new AuthError('This account requires another sign-in step', 403)
-            const { Username, UserAttributes } = await identity.send(new GetUserCommand({ AccessToken: token }))
-            if (!Username) throw new AuthError('Could not load account', 502)
-            const attribute = (name: string) => UserAttributes?.find(item => item.Name === name)?.Value
+            const current = await providerAccount(token)
+            if (!current) throw new AuthError('Could not load account', 502)
+            if (!current.verified) throw new AuthError('Verify your email to sign in', 403)
             save(response, token, AuthenticationResult.ExpiresIn ?? lifetime)
-            return { user: { id: attribute('sub') ?? Username, name: attribute('name') ?? email } }
+            return { user: current.user }
           }
           case 'sign-up': {
             const result = await identity.send(new SignUpCommand({

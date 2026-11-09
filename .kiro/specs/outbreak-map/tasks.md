@@ -79,6 +79,7 @@ Review the requirements and design before running a task. Leave a task open unti
   - Verify sign-up, email confirmation, sign-in, session restore, reset, and sign-out against that pool.
   - Verify that a tab opened under a different account cannot send chat or audio or sign out the current session.
   - The live pool allows self-sign-up, verifies email automatically, and uses verified email for recovery. The app client enables password sign-in and token revocation. A disposable account verified sign-in, session restore, and sign-out. Sign-up and recovery code delivery and confirmation still require a test inbox.
+  - A second disposable account verified the email gate against live Cognito. Sign-in was refused before verification, worked after verification, and session restoration was refused when the email was marked unverified again. The account was removed after testing.
   - _Dependencies: 1_
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
 
