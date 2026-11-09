@@ -4,8 +4,11 @@ Explore WHO outbreak reports on a world map, browse public-health organizations,
 
 ## Run locally
 
+Use Node.js 22.19 or newer and pnpm 10.24 or newer in the pnpm 10 series.
+
 ```sh
-pnpm install
+pnpm install --frozen-lockfile
+cp .env.example .env.local
 pnpm dev --host 127.0.0.1
 ```
 
@@ -13,16 +16,43 @@ Open the URL printed by Vite. To exercise the workspace locally without Cognito,
 
 ## AWS
 
-Use a project-scoped AWS identity with permissions to read and write the cache and call Bedrock inference on the Plague Patrol project. Provision with a separate identity that can deploy the stack and manage Mantle projects.
+Run these commands with an AWS CLI profile that can deploy CloudFormation stacks and manage Bedrock Mantle projects. Replace `your-provisioning-profile` with that profile name.
 
 ```sh
+export AWS_PROFILE=your-provisioning-profile
 aws cloudformation deploy --region us-east-1 --stack-name plaguepatrol-dev --template-file infra/cache.yml
-AWS_REGION=us-east-1 node scripts/bedrock-project.mjs --create
+aws cloudformation describe-stacks --region us-east-1 --stack-name plaguepatrol-dev \
+  --query 'Stacks[0].Outputs[*].[OutputKey,OutputValue]' --output table
+project_id=$(AWS_REGION=us-east-1 node scripts/bedrock-project.mjs --create)
 ```
 
-The optional [runtime role template](infra/runtime.yml) grants access to this stack’s cache table and Bedrock project. Set `RuntimePrincipal` to the intended local AWS identity. Configure an AWS CLI profile that assumes the resulting role and set `AWS_PROFILE` to that profile.
+The [runtime role template](infra/runtime.yml) grants access to this stack’s cache table and Bedrock project. Replace `your-runtime-principal-arn` with the ARN of the IAM user or role that will assume it.
 
-Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `CognitoClientId` output. Use `PLAGUE_SECURE_COOKIES=1` behind HTTPS. Set `BEDROCK_PROJECT_ID` to the returned project ID and `OUTBREAK_CACHE_TABLE` to `plaguepatrol-dev-outbreak-cache`. The server uses the AWS credential chain to sign short-lived Mantle tokens for `zai.glm-5`. Keep AWS credentials out of the Vite client. Chat requires a session. The Strands Agents TypeScript SDK runs the workspace assistant with tools for opening reports, searching outbreaks, and finding organizations. The app renders report and organization links returned by those tools. The local demo is intended for development on loopback.
+```sh
+runtime_principal_arn=your-runtime-principal-arn
+cache_table_arn=$(aws cloudformation describe-stacks --region us-east-1 --stack-name plaguepatrol-dev \
+  --query 'Stacks[0].Outputs[?OutputKey==`CacheTableArn`].OutputValue | [0]' --output text)
+aws cloudformation deploy --region us-east-1 --stack-name plaguepatrol-dev-access \
+  --template-file infra/runtime.yml --capabilities CAPABILITY_NAMED_IAM \
+  --parameter-overrides "RuntimePrincipal=$runtime_principal_arn" \
+  "CacheTableArn=$cache_table_arn" "BedrockProjectId=$project_id"
+aws cloudformation describe-stacks --region us-east-1 --stack-name plaguepatrol-dev-access \
+  --query 'Stacks[0].Outputs[?OutputKey==`RuntimeRoleArn`].OutputValue | [0]' --output text
+unset AWS_PROFILE
+```
+
+Configure an [AWS CLI role profile](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-role.html) with that `RuntimeRoleArn` and a `source_profile` for the runtime principal. Set the following values in `.env.local` before starting Vite.
+
+| Variable | Value |
+| --- | --- |
+| `AWS_PROFILE` | Name of the scoped runtime profile |
+| `AWS_REGION` | `us-east-1` |
+| `COGNITO_CLIENT_ID` | `CognitoClientId` stack output |
+| `OUTBREAK_CACHE_TABLE` | `CacheTable` stack output |
+| `BEDROCK_PROJECT_ID` | Value of `project_id` |
+| `PLAGUE_SECURE_COOKIES` | Set to `1` behind HTTPS |
+
+Chat requires a session. The Strands Agents TypeScript SDK runs the workspace assistant on `zai.glm-5` through short-lived Bedrock Mantle tokens. Replies stream text and individual tool calls, with report and organization links from tool results.
 
 `pnpm verify` checks spec references and task order, builds the app, and checks the current diff. `pnpm check:feed` exercises the WHO feed and checks cache reuse.
 
