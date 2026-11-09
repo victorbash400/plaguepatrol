@@ -75,12 +75,13 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 5_
   - _Requirements: 3.1, 3.2_
 
-- [ ] 10. Verify isolated Cognito account access
+- [x] 10. Verify isolated Cognito account access
   - Provision the Plague Patrol user pool and app client, then configure the application with its client ID.
   - Verify sign-up, email confirmation, sign-in, session restore, reset, and sign-out against that pool.
   - Verify that a tab opened under a different account cannot send chat or audio or sign out the current session.
-  - The live pool allows self-sign-up, verifies email automatically, and uses verified email for recovery. The app client enables password sign-in and token revocation. A disposable account verified sign-in, session restore, and sign-out. Sign-up and recovery code delivery and confirmation still require a test inbox.
+  - The live pool allows self-sign-up, verifies email, and uses verified email for recovery. The app client enables password sign-in and token revocation.
   - A second disposable account verified the email gate against live Cognito. Sign-in was refused before verification, worked after verification, and session restoration was refused when the email was marked unverified again. The account was removed after testing.
+  - A live self-sign-up delivered its confirmation email and rejected sign-in until the code was entered. The password-reset email also arrived and its code worked. The old password was rejected, the replacement password restored the session, and sign-out revoked it. The disposable account was removed.
   - _Dependencies: 1_
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
 
