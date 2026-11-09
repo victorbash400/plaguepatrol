@@ -70,4 +70,6 @@ Install FFmpeg on the server and put `ffmpeg` on its PATH. Dictation uses `BEDRO
 
 Open the outbreak-map feature in the Specs panel to review its requirements, design and task graph. The post-task hooks run project verification and check whether README setup instructions need updating. The `/readme` steering command provides an on-demand review. To use the provenance Power, import `.kiro/powers/outbreak-provenance` from a folder in the Powers panel.
 
+The [Kiro demo notes](kiro-demo-chat.md) record the completed source-link bugfix, both hook results, and the steps to show them in the IDE.
+
 Plague Patrol is a separate project informed by BetterSide’s workspace and caching patterns. The data model is specific to outbreak reports. The feed does not establish current outbreak status or precise case locations. Report details show the feed retrieval date, link to applicable response resources, and display reviewed observations with their reporting date and geographic scope. Observations are tied to the reviewed source revision. Pin an individual report or follow a reviewed disease across its WHO reports. Both preferences are saved on the current device. Reports with no reviewed disease classification can still be pinned.

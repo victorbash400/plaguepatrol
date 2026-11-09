@@ -28,9 +28,11 @@ The sample replies below are scripted. Use Kiro’s actual replies and task resu
 
 ## Recording cues
 
-1. Open the spec in Kiro and review the requirements, design, and task graph.
-2. Open Organizations and a WHO report in Chrome.
-3. Show the two post-task hooks and the provenance Power. Report which checks actually ran.
+1. In the Kiro IDE, open **Specs → outbreak-map**. Show criterion 1.3 for country-level geography, then switch to Design and Task list using the spec toolbar. Task 11 records the live DynamoDB and stale-cache checks.
+2. Open **Specs → report-source-links → Task list**. Show the completed task and its regression cases. In **Agent Hooks**, show **Verify spec task** and **Check README after spec tasks**. Both ran when Kiro CLI v3 completed this bugfix. Open **Powers → Installed** to show `outbreak-provenance`.
+3. In Plague Patrol, open Organizations, then search for Nipah. Open the India report `2026-DON609` and its original WHO link. Ask chat to find the selected report and look up WHO in the organization directory. Show the individual tool calls, streamed reply, and source links.
+
+The IDE recognizes both specs, the post-task hooks, the steering files, and the installed Power. For a live Kiro prompt, use the CLI command below if IDE chat times out.
 
 ## Verified Kiro review
 
@@ -46,4 +48,8 @@ NODE_OPTIONS='--dns-result-order=ipv4first --no-network-family-autoselection' \
 
 ## Completed Kiro task
 
-Kiro CLI v3 ran the `report-source-links` bugfix spec. Kiro tightened the browser feed validator so each link matches its report ID, added regression checks, ran `pnpm verify`, and marked the task complete. Both post-task hooks fired. The README review found the setup instructions still applied. Codex reviewed the patch, reused the server URL builder in the validator, and checked the change against the running feed before merging it.
+Kiro CLI v3 ran the `report-source-links` bugfix spec. Kiro tightened the browser feed validator so each link matches its report ID, added regression checks, ran `pnpm verify`, and marked the task complete. Both post-task hooks fired. The README review found the setup instructions still applied. Codex reviewed the patch, reused the server URL builder in the validator, and checked the change against the running feed before merging it in commit `70e87f9`.
+
+## Provenance review
+
+The IDE shows `outbreak-provenance` under Installed. In a separate read-only CLI session, Kiro read the Power’s checked-in checklist and traced two rules to code. A source link must match its own WHO report ID, and unreviewed geography remains searchable without a map feature. The CLI session allowed file reads. Power activation required separate approval, so this review used the checklist file directly.
