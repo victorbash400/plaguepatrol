@@ -1,0 +1,14 @@
+.text { min-width: 0; }
+.text p { margin: 0 0 8px; white-space: pre-wrap; }
+.text > :last-child { margin-bottom: 0; }
+.text ul, .text ol { margin: 8px 0; padding-left: 20px; }
+.text li { margin: 4px 0; }
+.text li > p { margin: 0; }
+.text h1, .text h2, .text h3, .text h4, .text h5, .text h6 { margin: 12px 0 6px; font-size: 1em; font-weight: 600; }
+.text pre { max-width: 100%; overflow-x: auto; padding: 8px; border-radius: 6px; background: var(--surface-raised); }
+.text code { font-size: .9em; }
+.text blockquote { margin: 8px 0; padding-left: 12px; color: var(--text-muted); }
+.text hr { display: none; }
+.table { margin: 10px 0; overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; }
+.table th, .table td { padding: 6px 8px; border-bottom: 1px solid var(--surface-border); text-align: left; }

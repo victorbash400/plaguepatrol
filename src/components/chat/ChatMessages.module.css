@@ -1,7 +1,5 @@
 .messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 20px 16px; font-size: 13px; line-height: 1.55; }
-.user, .assistant { overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.user, .assistant { overflow-wrap: anywhere; user-select: text; }
 .user { align-self: flex-end; max-width: 82%; padding: 10px 14px; border-radius: 20px; background: color-mix(in srgb, var(--text-primary) 4%, var(--surface-raised)); }
 .assistant { align-self: flex-start; width: 100%; }
-.assistant details { margin-top: 8px; color: var(--text-secondary); font-size: 12px; }
-.assistant summary { cursor: pointer; }
-.assistant ul { margin-top: 4px; padding-left: 18px; }
+.user p { white-space: pre-wrap; }
