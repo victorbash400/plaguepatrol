@@ -25,7 +25,7 @@ Review the requirements and design before running a task. Leave a task open unti
   - Create the map adapter with lifecycle management, camera snapshots and callbacks for selected features.
   - Render point and area layers separately. Keep a stable mapping between map features and report IDs.
   - Verify multiple reports in the same area remain independently reachable. Expose map failures to the workspace.
-  - Chrome opened three reports from the Kenya area. The map-feature checks cover overlapping point reports and keep country areas separate from point markers.
+  - Chrome listed three reports from the Kenya area and opened two of them. The map-feature checks cover overlapping point reports and keep country areas separate from point markers.
   - _Dependencies: 1_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 6.2_
 
