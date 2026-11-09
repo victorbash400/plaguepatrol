@@ -6,10 +6,11 @@ Review the requirements and design before running a task. Leave a task open unti
 
 ## Tasks
 
-- [ ] 1. Establish the browser workspace
+- [x] 1. Establish the browser workspace
   - Set up pnpm, Vite, React and TypeScript with minimal entry points.
   - Define the light shell and responsive layout from the reviewed BetterSide reference. Create independent surfaces for map, list and detail.
   - Verify the shell stays fixed with long list content at desktop and compact widths.
+  - Chrome kept the page fixed with the long outbreak table contained in its scroll region at 1590 px and 390 px widths.
   - _Requirements: 7.1, 7.2, 7.4_
 
 - [x] 2. Define and validate the outbreak snapshot
@@ -34,15 +35,17 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 2, 3_
   - _Requirements: 1.1, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 6.2, 6.4, 7.2, 7.3_
 
-- [ ] 5. Verify workspace navigation and organization discovery
+- [x] 5. Verify workspace navigation and organization discovery
   - Compare the left rail hierarchy, account placement, and globe against BetterSide.
   - Verify directory search, official organization links, map and table switching, and keyboard focus in the mobile drawer.
+  - Chrome verified the Organizations drawer and WHO search at compact width. Opening navigation moved focus to its close control, Escape restored focus to the trigger, and the Outbreaks row retained the selected report across views.
   - _Dependencies: 4_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 7.3_
 
-- [ ] 6. Add device-local follows
+- [x] 6. Add device-local follows
   - Implement Follow and Unfollow against stable threat IDs and show the followed view.
   - Verify reload persistence and failed saves. Ensure follow changes leave source observations intact.
+  - Chrome retained a Nipah disease follow after reload and showed its matching reports. Unfollowing removed them from the Following view. The automated checks cover a failed save and legacy pins.
   - _Dependencies: 4_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 5.4_
 
@@ -57,6 +60,7 @@ Review the requirements and design before running a task. Leave a task open unti
   - Walk through list and map selection, report source, directory navigation, follow persistence and an official action.
   - Test desktop, touch, keyboard and reduced motion. Exercise load failure, explicit retry and obsolete response handling.
   - Run build and type checks. Confirm task status matches actual changes and check results before recording.
+  - Chrome kept the table and selected report available during a blocked basemap request. Retrying restored the map controls without clearing selection. Blocking the feed separately showed Retry, and the retry cleared the error after restoring access. Reduced-motion emulation disabled the drawer transition.
   - _Dependencies: 5, 6, 7_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
 
