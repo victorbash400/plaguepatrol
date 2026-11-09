@@ -22,7 +22,7 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
   useEffect(() => { void load() }, [load])
 
   async function signOut() {
-    const result = await accountRequest('sign-out', {})
+    const result = await accountRequest('sign-out', {}, state?.user?.id)
     if (result.signedOut !== true) throw new AccountError('Sign out failed')
     setState(previous => previous && { ...previous, user: null })
     setForm(false)

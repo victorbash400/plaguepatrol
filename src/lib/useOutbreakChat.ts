@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { accountScopeHeader } from './account'
 import type { ChatMessage } from './outbreaks'
 
 import { chatStreamType, readChatStream } from './chatEvents'
@@ -73,7 +74,7 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: chatStreamType },
+        headers: { 'Content-Type': 'application/json', Accept: chatStreamType, [accountScopeHeader]: accountId },
         body: JSON.stringify({ messages: messages.slice(-13).map(({ role, content }) => ({ role, content })), selectedId: reportId }),
         signal: controller.signal,
       })

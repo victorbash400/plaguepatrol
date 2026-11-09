@@ -1,3 +1,5 @@
+export const accountScopeHeader = 'x-plaguepatrol-account'
+
 export interface Account {
   id: string
   name: string
@@ -15,10 +17,12 @@ export function readAccount(value: unknown): Account {
   return { id: value.id, name: value.name }
 }
 
-export async function accountRequest(action: string, payload?: object): Promise<Record<string, unknown>> {
+export async function accountRequest(action: string, payload?: object, accountId?: string): Promise<Record<string, unknown>> {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  if (accountId) headers.set(accountScopeHeader, accountId)
   const response = await fetch('/api/auth/' + action, payload ? {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(payload),
   } : undefined)
   const result: unknown = await response.json().catch(() => undefined)

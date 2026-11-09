@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { accountScopeHeader } from "../../lib/account";
 type Phase = "idle" | "requesting" | "recording" | "transcribing";
-export function useVoiceDraft(onTranscript: (text: string) => void) {
+export function useVoiceDraft(accountId: string, onTranscript: (text: string) => void) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [analyser, setAnalyser] = useState<AnalyserNode>();
   const [error, setError] = useState<string>();
@@ -47,7 +48,7 @@ export function useVoiceDraft(onTranscript: (text: string) => void) {
     setPhase("transcribing");
     try {
       const response = await fetch('/api/audio/transcribe', {
-        method: 'POST', headers: { 'Content-Type': blob.type }, body: blob, signal: controller.signal,
+        method: 'POST', headers: { 'Content-Type': blob.type, [accountScopeHeader]: accountId }, body: blob, signal: controller.signal,
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'Transcription failed. Try again.')

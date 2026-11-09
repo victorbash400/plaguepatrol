@@ -83,7 +83,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
                 <span>{accountName}</span>
                 <button onClick={() => {
                   setError('')
-                  void onSignOut().catch(() => setError('Sign out failed'))
+                  void onSignOut().catch(error => setError(error instanceof Error ? error.message : 'Sign out failed'))
                 }}><LogOut size={15} /> Sign out</button>
               </div>
             )}

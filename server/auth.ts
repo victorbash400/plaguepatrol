@@ -5,6 +5,7 @@ import {
   ResendConfirmationCodeCommand, ForgotPasswordCommand, ConfirmForgotPasswordCommand,
   GetUserCommand, GlobalSignOutCommand,
 } from '@aws-sdk/client-cognito-identity-provider'
+import { accountScopeHeader } from '../src/lib/account'
 
 export class AuthError extends Error {
   constructor(message: string, public status = 400, public code?: string) {
@@ -30,7 +31,7 @@ export function createAuth(env: Record<string, string>, region: string) {
     response.setHeader('Set-Cookie', `${cookieName}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure ? '; Secure' : ''}`)
   }
 
-  async function account(request: IncomingMessage): Promise<Account | null> {
+  async function readAccount(request: IncomingMessage): Promise<Account | null> {
     const token = cookie(request)
     if (!token) return null
     if (token.startsWith('demo-')) {
@@ -58,6 +59,15 @@ export function createAuth(env: Record<string, string>, region: string) {
     }
   }
 
+  async function account(request: IncomingMessage) {
+    const user = await readAccount(request)
+    const expected = request.headers[accountScopeHeader]
+    if (user && expected !== undefined && expected !== user.id) {
+      throw new AuthError('Account changed. Reload to continue.', 409)
+    }
+    return user
+  }
+
   return {
     account,
     async route(action: string, body: unknown, request: IncomingMessage, response: ServerResponse) {
@@ -65,6 +75,7 @@ export function createAuth(env: Record<string, string>, region: string) {
       const localDemo = demo && (host === '127.0.0.1' || host === 'localhost')
       if (action === 'session') return { user: await account(request), demo: localDemo }
       if (action === 'sign-out') {
+        if (request.headers[accountScopeHeader] !== undefined) await account(request)
         const token = cookie(request)
         if (token?.startsWith('demo-')) demoSessions.delete(token)
         else if (token) {

@@ -40,7 +40,7 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
             if (item) selectReport(item)
           }} />
         {chat.storageError && <p role="alert" className={styles.error}>{chat.storageError}</p>}
-        <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
+        <ChatComposer key={chat.thread.id} accountId={accountId} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
           report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={selectReport} />
         {historyOpen && <>
           <button className={styles.scrim} aria-label="Close chats" tabIndex={-1} onClick={() => setHistoryOpen(false)} />

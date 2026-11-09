@@ -6,7 +6,8 @@ import { VoiceRecording } from './VoiceRecording'
 import { ChatReferencePicker } from './ChatReferencePicker'
 import styles from './ChatComposer.module.css'
 
-export function ChatComposer({ onSend, onCancel, pending, error, open, report, reports, onSelect, onOpenMap }: {
+export function ChatComposer({ accountId, onSend, onCancel, pending, error, open, report, reports, onSelect, onOpenMap }: {
+  accountId: string
   onSend: (value: string) => Promise<boolean>
   onCancel: () => void
   pending: boolean
@@ -21,7 +22,7 @@ export function ChatComposer({ onSend, onCancel, pending, error, open, report, r
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
-  const voice = useVoiceDraft(text => {
+  const voice = useVoiceDraft(accountId, text => {
     setDraft(current => (current.trimEnd() + (current.trim() ? ' ' : '') + text).slice(0, 1200))
     input.current?.focus()
   })

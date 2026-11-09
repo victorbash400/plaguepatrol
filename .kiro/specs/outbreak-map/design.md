@@ -77,7 +77,7 @@ Check country and point geometry independently, including co-located points and 
 
 ## Account and chat
 
-Use a Plague Patrol Cognito user pool and public app client for email sign-up, confirmation, sign-in and password recovery. The server checks access tokens against Cognito and keeps them in HTTP-only cookies. The workspace exposes sign-out through the account footer. Local development can enable an explicit demo session on loopback.
+Use a Plague Patrol Cognito user pool and public app client for email sign-up, confirmation, sign-in and password recovery. The server checks access tokens against Cognito and keeps them in HTTP-only cookies. Chat, dictation, and sign-out also check that the tab's account matches the authenticated session. The workspace exposes sign-out through the account footer. Local development can enable an explicit demo session on loopback.
 
 Query the WHO Disease Outbreak News API on demand and coalesce concurrent requests in each server process. DynamoDB holds the shared cache with TTL. Expose the retrieval date and whether a retained entry was served during an upstream outage. Use IAM permissions scoped to the project resources.
 

@@ -66,6 +66,7 @@ Review the requirements and design before running a task. Leave a task open unti
 - [ ] 10. Verify isolated Cognito account access
   - Provision the Plague Patrol user pool and app client, then configure the application with its client ID.
   - Verify sign-up, email confirmation, sign-in, session restore, reset, and sign-out against that pool.
+  - Verify that a tab opened under a different account cannot send chat or audio or sign out the current session.
   - _Dependencies: 1_
   - _Requirements: 8.1, 8.2, 8.3, 8.4_
 
