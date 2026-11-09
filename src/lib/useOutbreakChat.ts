@@ -91,7 +91,7 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
   }
 
   return {
-    thread, history, error: error || storageError, pending, reportId, send, switchThread, deleteThread,
+    thread, history, error, storageError, pending, reportId, send, switchThread, deleteThread,
     setReportId: (id?: string) => setThread(current => ({ ...current, reportId: id ?? null })),
     rename: (title: string) => setThread(current => ({ ...current, title })),
     cancel: () => active.current?.abort(),

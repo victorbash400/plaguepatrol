@@ -42,3 +42,7 @@
 .mic + .send { margin-left: 2px; }
 .voiceError { padding-top: 8px; color: #a53820; font-size: 12px; }
 .voiceError button { margin-left: 8px; text-decoration: underline; }
+
+.chatError { margin: 0 16px 4px; color: #a53820; font-size: 12px; }
+.chatError button { margin-left: 8px; padding: 4px 8px; color: var(--text-primary); }
+.chatError button:hover { background: var(--accent-subtle); border-radius: 6px; }

@@ -6,16 +6,18 @@ import { VoiceRecording } from './VoiceRecording'
 import { ChatReferencePicker } from './ChatReferencePicker'
 import styles from './ChatComposer.module.css'
 
-export function ChatComposer({ onSend, onCancel, pending, open, report, reports, onSelect, onOpenMap }: {
+export function ChatComposer({ onSend, onCancel, pending, error, open, report, reports, onSelect, onOpenMap }: {
   onSend: (value: string) => Promise<boolean>
   onCancel: () => void
   pending: boolean
+  error: string
   open: boolean
   report?: Outbreak
   reports: Outbreak[]
   onSelect: (report?: Outbreak) => void
   onOpenMap: (report: Outbreak) => void
 }) {
+  const [failedDraft, setFailedDraft] = useState<{ text: string; reportId?: string }>()
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -43,13 +45,21 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   async function send() {
     const message = draft.trim()
     if (pending || dictating || !message) return
+    setFailedDraft(undefined)
     setDraft('')
     input.current?.focus()
-    if (!await onSend(message)) setDraft(current => current || message)
+    if (!await onSend(message)) {
+      setFailedDraft({ text: message, reportId: report?.id })
+      setDraft(current => current || message)
+    }
   }
 
   return (
     <>
+      {error && <div className={styles.chatError} role="alert">
+        {error}
+        {!dictating && !pending && failedDraft?.text === draft.trim() && failedDraft?.reportId === report?.id && <button type="button" onClick={() => void send()}>Retry</button>}
+      </div>}
       <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
         <textarea readOnly={dictating} ref={input} rows={1} value={draft} onChange={event => {
           const value = event.target.value

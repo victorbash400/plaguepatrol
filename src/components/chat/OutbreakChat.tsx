@@ -30,8 +30,8 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
         <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending} />
-        {chat.error && <p role="alert" className={styles.error}>{chat.error}</p>}
-        <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} onSend={chat.send} onCancel={chat.cancel}
+        {chat.storageError && <p role="alert" className={styles.error}>{chat.storageError}</p>}
+        <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
           report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={next => {
             chat.setReportId(next?.id)
             if (next) onOpenMap(next)
