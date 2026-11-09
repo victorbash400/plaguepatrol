@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const api = createApi(env)
   const previewApi = createApi({ ...env, PLAGUE_LOCAL_DEMO: '0' })
   return {
+    build: { outDir: 'dist/client' },
     plugins: [
       react(),
       {

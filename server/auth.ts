@@ -17,7 +17,7 @@ const cookieName = 'plague_session'
 const lifetime = 3600
 type Account = { id: string; name: string }
 
-export function createAuth(env: Record<string, string>, region: string) {
+export function createAuth(env: NodeJS.ProcessEnv, region: string) {
   const identity = new CognitoIdentityProviderClient({ region })
   const demo = env.PLAGUE_LOCAL_DEMO === '1'
   const secure = env.PLAGUE_SECURE_COOKIES === '1'

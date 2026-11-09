@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --ssr server/production.ts --outDir dist/server",
+    "start": "node dist/server/production.js",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-response-links.ts && tsx scripts/check-chat-events.ts && tsx scripts/check-account-scope.ts && pnpm build && git diff --check",
@@ -31,6 +32,7 @@
     "react-dom": "18.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "sirv": "^3.0.2",
     "topojson-client": "^3.1.0",
     "undici": "^8.12.4",
     "world-atlas": "^2.0.2",

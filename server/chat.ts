@@ -21,7 +21,7 @@ class BedrockError extends Error {
   }
 }
 
-export function createChat(env: Record<string, string>, region: string) {
+export function createChat(env: NodeJS.ProcessEnv, region: string) {
   const model = env.BEDROCK_MODEL_ID || 'zai.glm-5'
   const baseUrl = env.BEDROCK_BASE_URL || `https://bedrock-mantle.${region}.api.aws/v1`
   const profile = env.AWS_PROFILE

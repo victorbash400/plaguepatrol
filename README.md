@@ -54,6 +54,12 @@ Configure an [AWS CLI role profile](https://docs.aws.amazon.com/cli/latest/userg
 
 Chat requires a session. The Strands Agents TypeScript SDK runs the workspace assistant on `zai.glm-5` through short-lived Bedrock Mantle tokens. Replies stream text and individual tool calls, with report and organization links from tool results.
 
+## Production build
+
+`pnpm build` creates the browser bundle in `dist/client` and the Node entry point in `dist/server`. Install production dependencies and run `pnpm start` with the AWS variables above set in the process environment. The runtime uses the AWS credential chain. Set `AWS_PROFILE` only when the host uses a named profile.
+
+Serve the Node process behind HTTPS with response buffering disabled for `/api/chat`. It binds to `127.0.0.1:3000` by default. Set `HOST` and `PORT` as required by the host. Production cookies require HTTPS and the local demo is disabled.
+
 `pnpm verify` checks spec references and task order, builds the app, and checks the current diff. `pnpm check:feed` exercises the WHO feed and checks cache reuse.
 
 ## Chat dictation
