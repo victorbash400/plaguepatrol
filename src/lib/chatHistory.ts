@@ -1,4 +1,5 @@
 import { whoReportUrl, type ChatMessage } from './outbreaks'
+import { isFinishedChatPart } from './chatParts'
 
 export type Thread = {
   id: number
@@ -15,6 +16,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 function message(value: unknown, role: ChatMessage['role']): value is ChatMessage {
   return record(value) && value.role === role && typeof value.content === 'string' &&
+    (value.parts === undefined || (role === 'assistant' && Array.isArray(value.parts) && value.parts.every(isFinishedChatPart))) &&
     (value.sources === undefined || (Array.isArray(value.sources) && value.sources.every(source =>
       record(source) && typeof source.id === 'string' && typeof source.title === 'string' &&
       source.url === whoReportUrl(source.id),

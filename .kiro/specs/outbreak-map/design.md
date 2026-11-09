@@ -81,7 +81,7 @@ Use a Plague Patrol Cognito user pool and public app client for email sign-up, c
 
 Query the WHO Disease Outbreak News API on demand and coalesce concurrent requests in each server process. DynamoDB holds the shared cache with TTL. Expose the retrieval date and whether a retained entry was served during an upstream outage. Use IAM permissions scoped to the project resources.
 
-The chat endpoint checks the account session and creates a request-scoped Strands TypeScript agent. The agent opens and searches outbreak records and searches the organization directory through read-only tools. It uses Amazon Bedrock Mantle with `zai.glm-5` and a project-specific ID. The endpoint streams tool names as Strands invokes them so the drawer can show the latest tool activity while the answer is pending. The final reply carries source links from tool results. The drawer keeps model output separate from verified observations.
+The chat endpoint checks the account session and creates a request-scoped Strands TypeScript agent. The agent opens and searches outbreak records and searches the organization directory through read-only tools. It uses Amazon Bedrock Mantle with `zai.glm-5` and a project-specific ID. The endpoint streams public text deltas and individual tool calls with their outcomes. The drawer renders them in arrival order and saves that sequence with the completed reply. The final reply carries source links from tool results. The drawer keeps model output separate from verified observations.
 
 ## Later service boundary
 

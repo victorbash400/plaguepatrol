@@ -164,6 +164,8 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 10.4. WHEN the reader stops a voice recording, THE SYSTEM SHALL place a successful transcription in the editable draft. IF transcription fails, THEN THE SYSTEM SHALL preserve the draft and offer retry for the retained recording.
 
+10.5. WHILE a reply is generating, THE SYSTEM SHALL display public reply text as it arrives and show each workspace tool call at its position in the conversation. WHEN the reply completes, THE SYSTEM SHALL preserve the text and tool call sequence in chat history.
+
 ## Future releases
 
 Additional live sources, shared patrols, community participation and longitudinal reporting will have their own specs. The first release covers map and table exploration, source provenance, and organization discovery.

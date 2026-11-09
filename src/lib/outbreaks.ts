@@ -1,3 +1,5 @@
+import type { ChatPart } from './chatParts'
+
 export interface Country {
   id: string
   name: string
@@ -26,6 +28,7 @@ export interface OutbreakFeed {
 }
 
 export interface ChatMessage {
+  parts?: ChatPart[]
   role: 'user' | 'assistant'
   content: string
   sources?: Pick<Outbreak, 'id' | 'title' | 'url'>[]

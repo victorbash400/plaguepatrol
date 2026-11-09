@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from './outbreaks'
 
-import { chatStreamType, readChatStream, type ChatTool } from './chatEvents'
+import { chatStreamType, readChatStream } from './chatEvents'
+import type { ChatPart } from './chatParts'
 import { readChatHistory, type Thread } from './chatHistory'
 
 function newThread(id: number): Thread {
@@ -22,7 +23,7 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
   const [history, setHistory] = useState(initial.history)
   const [error, setError] = useState('')
   const [storageError, setStorageError] = useState(initial.error)
-  const [tool, setTool] = useState<ChatTool>()
+  const [parts, setParts] = useState<ChatPart[]>([])
   const [pending, setPending] = useState(false)
   const saved = useRef(initial.raw)
   const nextId = useRef(Math.max(initial.thread.id, ...initial.history.map(item => item.id)) + 1)
@@ -80,7 +81,7 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
         const result = await response.json()
         throw new Error(result.error || 'Chat request failed')
       }
-      const reply = await readChatStream(response, setTool)
+      const reply = await readChatStream(response, setParts)
       controller.signal.throwIfAborted()
       setThread(current => ({ ...current, messages: [...messages, reply] }))
       return true
@@ -90,13 +91,13 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
       return false
     } finally {
       active.current = null
-      setTool(undefined)
+      setParts([])
       setPending(false)
     }
   }
 
   return {
-    thread, history, error, storageError, pending, tool, reportId, send, switchThread, deleteThread,
+    thread, history, error, storageError, pending, parts, reportId, send, switchThread, deleteThread,
     setReportId: (id?: string) => setThread(current => ({ ...current, reportId: id ?? null })),
     rename: (title: string) => setThread(current => ({ ...current, title })),
     cancel: () => active.current?.abort(),

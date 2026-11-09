@@ -1,14 +1,15 @@
-import { Agent, BeforeToolCallEvent, Message, TextBlock, tool } from '@strands-agents/sdk'
+import { Agent, AfterToolCallEvent, BeforeToolCallEvent, Message, ModelStreamUpdateEvent, TextBlock, tool } from '@strands-agents/sdk'
 import type { OpenAIModel } from '@strands-agents/sdk/models/openai'
 import { z } from 'zod'
 import type { ChatMessage, Outbreak } from '../src/lib/outbreaks'
-import { isChatTool, type ChatTool } from '../src/lib/chatEvents'
+import type { ChatProgress } from '../src/lib/chatEvents'
+import { isChatTool } from '../src/lib/chatParts'
 import { responseLinks, searchOrganizations } from '../src/lib/organizations'
 import { reportObservations } from '../src/lib/reportObservations'
 
 export async function answerWorkspace(
   model: OpenAIModel, messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal,
-  onTool?: (name: ChatTool) => void,
+  onProgress?: (event: ChatProgress) => void,
 ): Promise<ChatMessage> {
   const sources = new Map<string, Pick<Outbreak, 'id' | 'title' | 'url'>>()
   const directory = new Map<string, { title: string; url: string }>()
@@ -22,6 +23,7 @@ export async function answerWorkspace(
   const agent = new Agent({
     model,
     printer: false,
+    retryStrategy: onProgress ? null : undefined,
     systemPrompt: [
       'You are Plague Patrol’s workspace assistant. Help users explore outbreaks, reports, and public-health organizations.',
       'Use workspace tools for factual questions about records or organizations. Greet users and explain the workspace naturally.',
@@ -66,9 +68,19 @@ export async function answerWorkspace(
       }),
     ],
   })
-  if (onTool) agent.addHook(BeforeToolCallEvent, ({ toolUse }) => {
-    if (isChatTool(toolUse.name)) onTool(toolUse.name)
-  })
+  if (onProgress) {
+    agent.addHook(ModelStreamUpdateEvent, ({ event }) => {
+      if (event.type === 'modelContentBlockDeltaEvent' && event.delta.type === 'textDelta' && event.delta.text) {
+        onProgress({ type: 'text', text: event.delta.text })
+      }
+    })
+    agent.addHook(BeforeToolCallEvent, ({ toolUse }) => {
+      if (isChatTool(toolUse.name)) onProgress({ type: 'tool', id: toolUse.toolUseId, name: toolUse.name })
+    })
+    agent.addHook(AfterToolCallEvent, ({ toolUse, result }) => {
+      if (isChatTool(toolUse.name)) onProgress({ type: 'tool-result', id: toolUse.toolUseId, status: result.status })
+    })
+  }
   const result = await agent.invoke(messages.at(-1)?.content ?? '', { cancelSignal: signal, limits: { turns: 6 } })
   signal.throwIfAborted()
   const content = result.lastMessage.content.flatMap(block => block.type === 'textBlock' ? [block.text] : []).join('\n').trim()

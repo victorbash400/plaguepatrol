@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { chatStreamType } from '../src/lib/chatEvents'
+import { chatStreamType, type ChatEvent } from '../src/lib/chatEvents'
 import type { ChatMessage } from '../src/lib/outbreaks'
 import { createFeed } from './feed'
 import { AuthError, createAuth } from './auth'
@@ -93,11 +93,10 @@ export function createApi(env: Record<string, string>) {
           }
           response.writeHead(200, { 'Content-Type': chatStreamType, 'Cache-Control': 'no-store' })
           response.flushHeaders()
-          function emit(event: object) {
+          function emit(event: ChatEvent) {
             if (!response.destroyed) response.write(JSON.stringify(event) + '\n')
           }
-          const reply = await chat.answer(messages, reports, selectedId, controller.signal,
-            name => emit({ type: 'tool', name }))
+          const reply = await chat.answer(messages, reports, selectedId, controller.signal, emit)
           emit({ type: 'reply', message: reply })
           response.end()
           return

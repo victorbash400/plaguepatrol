@@ -1,4 +1,5 @@
 .tool {
+  position: relative;
   display: flex;
   width: fit-content;
   max-width: 100%;
@@ -7,7 +8,23 @@
   gap: 6px;
   color: var(--text-muted);
   font-size: 12px;
+  overflow: hidden;
 }
 
 .tool > svg { flex-shrink: 0; }
 .tool strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tool[data-status="error"] { color: #a53820; }
+.tool[data-status="running"]::after {
+  position: absolute;
+  inset: -4px auto -4px -45%;
+  width: 42%;
+  background: linear-gradient(100deg, transparent, var(--surface-raised), transparent);
+  content: "";
+  pointer-events: none;
+  animation: shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes shimmer { to { transform: translateX(350%); } }
+@media (prefers-reduced-motion: reduce) {
+  .tool[data-status="running"]::after { animation: none; content: none; }
+}

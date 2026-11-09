@@ -1,12 +1,13 @@
 export const organizations = [
-  { name: 'World Health Organization', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
-  { name: 'International Federation of Red Cross and Red Crescent Societies', area: 'Global', url: 'https://go.ifrc.org/' },
-  { name: 'Africa Centres for Disease Control and Prevention', area: 'Africa', url: 'https://africacdc.org/' },
+  { name: 'World Health Organization', acronym: 'WHO', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
+  { name: 'International Federation of Red Cross and Red Crescent Societies', acronym: 'IFRC', area: 'Global', url: 'https://go.ifrc.org/' },
+  { name: 'Africa Centres for Disease Control and Prevention', acronym: 'Africa CDC', area: 'Africa', url: 'https://africacdc.org/' },
 ]
 
 export function searchOrganizations(query: string) {
   const search = query.trim().toLowerCase()
-  return organizations.filter(item => (item.name + ' ' + item.area).toLowerCase().includes(search))
+  return organizations.filter(item => (item.name + ' ' + item.area).toLowerCase().includes(search) ||
+    item.acronym.toLowerCase().includes(search))
 }
 
 const bundibugyoReports = new Set([
