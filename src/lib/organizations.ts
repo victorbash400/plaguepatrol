@@ -1,3 +1,5 @@
+import type { ChatMessage } from './outbreaks'
+
 export const organizations = [
   { name: 'World Health Organization', acronym: 'WHO', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
   { name: 'International Federation of Red Cross and Red Crescent Societies', acronym: 'IFRC', area: 'Global', url: 'https://go.ifrc.org/' },
@@ -36,4 +38,15 @@ export function responseLinks(reportId: string, now = Date.now()) {
   return bundibugyoResponseLinks.filter(link =>
     now >= Date.parse(link.reviewedAt) && now < Date.parse(link.reviewDue),
   )
+}
+
+export function reviewedChatResources(message: ChatMessage, now = Date.now()) {
+  const titles = new Map(organizations.map(item => [item.url, item.name]))
+  for (const source of message.sources ?? []) {
+    for (const link of responseLinks(source.id, now)) titles.set(link.url, link.label)
+  }
+  return (message.resources ?? []).flatMap(({ url }) => {
+    const title = titles.get(url)
+    return title ? [{ title, url }] : []
+  })
 }

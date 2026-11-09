@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ChatPart } from '../../lib/chatParts'
 import type { ChatMessage } from '../../lib/outbreaks'
+import { reviewedChatResources } from '../../lib/organizations'
 import { ChatLoadingIndicator } from './ChatLoadingIndicator'
 import { ChatMessageParts } from './ChatMessageParts'
 import { ChatMessageText } from './ChatMessageText'
@@ -27,18 +28,19 @@ export function ChatMessages({ messages, pending, parts, reportIds, onOpenReport
       const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
       following.current = scrollHeight - scrollTop - clientHeight < 80
     }}>
-      {visibleMessages.map((message, index) => (
-        <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
+      {visibleMessages.map((message, index) => {
+        const resources = message.resources?.length ? reviewedChatResources(message) : []
+        return <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
           {message.parts ? <ChatMessageParts parts={message.parts} /> : null}
           {message.sources?.length ? <ChatSources label="WHO reports" sources={message.sources.map(source => ({
             ...source,
             onOpen: !pending && reportIds.has(source.id) ? () => onOpenReport(source.id) : undefined,
           }))} /> : null}
-          {message.resources?.length ? <ChatSources label="Organizations and resources" sources={message.resources} /> : null}
+          {resources.length ? <ChatSources label="Organizations and resources" sources={resources} /> : null}
           {message.role === 'user' ? <p>{message.content}</p>
             : message.parts ? null : <ChatMessageText text={message.content} />}
         </article>
-      ))}
+      })}
       {pending && parts.length === 0 ? <ChatLoadingIndicator /> : null}
     </div>
   )

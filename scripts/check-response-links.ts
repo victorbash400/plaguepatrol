@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { responseLinks, searchOrganizations } from '../src/lib/organizations'
+import { responseLinks, reviewedChatResources, searchOrganizations } from '../src/lib/organizations'
+import { whoReportUrl, type ChatMessage } from '../src/lib/outbreaks'
 
 const inReview = Date.parse('2026-11-09T00:00:00Z')
 const reviewDue = Date.parse('2027-02-07T00:00:00Z')
@@ -14,4 +15,21 @@ assert.deepEqual(responseLinks('2026-DON623', inReview), [])
 assert.deepEqual(searchOrganizations('Red Cross').map(organization => organization.url), ['https://go.ifrc.org/'])
 assert.deepEqual(searchOrganizations('WHO').map(organization => organization.name), ['World Health Organization'])
 assert.deepEqual(searchOrganizations('Africa CDC').map(organization => organization.url), ['https://africacdc.org/'])
+
+const directoryUrl = 'https://go.ifrc.org/'
+const responseUrl = 'https://go.ifrc.org/emergencies/7937/overview'
+const message: ChatMessage = {
+  role: 'assistant',
+  content: 'Response resources',
+  sources: [{ id: report, title: 'Ebola report', url: whoReportUrl(report) }],
+  resources: [
+    { title: 'IFRC', url: directoryUrl },
+    { title: 'IFRC emergency', url: responseUrl },
+    { title: 'Unreviewed link', url: 'https://go.ifrc.org/emergencies/7938/overview' },
+  ],
+}
+assert.deepEqual(reviewedChatResources(message, inReview).map(link => link.url), [directoryUrl, responseUrl])
+assert.deepEqual(reviewedChatResources(message, reviewDue).map(link => link.url), [directoryUrl])
+assert.deepEqual(reviewedChatResources({ ...message, sources: [] }, inReview).map(link => link.url), [directoryUrl])
+assert.equal(message.resources?.length, 3)
 console.log('Verified official response links, report scope and review expiry')
