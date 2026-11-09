@@ -16,7 +16,8 @@ import { WorkspaceHeader } from './WorkspaceHeader'
 import { WorkspaceShell } from './WorkspaceShell'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
 
-export function OutbreakWorkspace({ accountName, onSignOut }: {
+export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
+  accountId: string
   accountName: string
   onSignOut: () => Promise<void>
 }) {
@@ -120,7 +121,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
           onClose={() => workspace.setSelectedId(undefined)}
         />}
-        chatSurface={<OutbreakChat open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => setChatOpen(false)} />}
+        chatSurface={<OutbreakChat accountId={accountId} open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => setChatOpen(false)} />}
       />
     </>
   )

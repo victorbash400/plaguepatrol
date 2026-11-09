@@ -1,25 +1,46 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from './outbreaks'
 
-type Thread = {
-  id: number
-  title: string
-  messages: ChatMessage[]
-  reportId?: string | null
-}
+import { readChatHistory, readChatReply, type Thread } from './chatHistory'
 
 function newThread(id: number): Thread {
   return { id, title: '', messages: [] }
 }
 
-export function useOutbreakChat(selectedId?: string) {
-  const [thread, setThread] = useState(() => newThread(0))
-  const [history, setHistory] = useState<Thread[]>([])
+export function useOutbreakChat(accountId: string, selectedId?: string) {
+  const key = 'plaguepatrol:chat:v1:' + accountId
+  const [initial] = useState(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return { ...readChatHistory(raw), raw, error: '' }
+    } catch {
+      return { ...readChatHistory(null), raw: null, error: 'Could not load chat history' }
+    }
+  })
+  const [thread, setThread] = useState(initial.thread)
+  const [history, setHistory] = useState(initial.history)
   const [error, setError] = useState('')
+  const [storageError, setStorageError] = useState(initial.error)
   const [pending, setPending] = useState(false)
-  const nextId = useRef(1)
+  const saved = useRef(initial.raw)
+  const nextId = useRef(Math.max(initial.thread.id, ...initial.history.map(item => item.id)) + 1)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
+  useEffect(() => {
+    if (pending || initial.error || (thread === initial.thread && history === initial.history && saved.current === initial.raw)) return
+    try {
+      const raw = JSON.stringify({ thread, history })
+      if (localStorage.getItem(key) !== saved.current) {
+        setStorageError('Chat history changed in another tab. Reload to sync.')
+        return
+      }
+      localStorage.setItem(key, raw)
+      saved.current = raw
+      setStorageError('')
+    } catch {
+      setStorageError('Could not save chat history')
+    }
+  }, [key, pending, thread, history, initial])
 
   const reportId = thread.reportId === undefined ? selectedId : thread.reportId ?? undefined
 
@@ -55,7 +76,9 @@ export function useOutbreakChat(selectedId?: string) {
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || 'Chat request failed')
-      setThread(current => ({ ...current, messages: [...messages, result] }))
+      const reply = readChatReply(result)
+      controller.signal.throwIfAborted()
+      setThread(current => ({ ...current, messages: [...messages, reply] }))
       return true
     } catch (error) {
       setThread(thread)
@@ -68,7 +91,7 @@ export function useOutbreakChat(selectedId?: string) {
   }
 
   return {
-    thread, history, error, pending, reportId, send, switchThread, deleteThread,
+    thread, history, error: error || storageError, pending, reportId, send, switchThread, deleteThread,
     setReportId: (id?: string) => setThread(current => ({ ...current, reportId: id ?? null })),
     rename: (title: string) => setThread(current => ({ ...current, title })),
     cancel: () => active.current?.abort(),

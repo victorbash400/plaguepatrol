@@ -7,14 +7,15 @@ import { ChatHistory } from './ChatHistory'
 import { ChatMessages } from './ChatMessages'
 import styles from './OutbreakChat.module.css'
 
-export function OutbreakChat({ open, report, reports, onClose, onOpenMap }: {
+export function OutbreakChat({ accountId, open, report, reports, onClose, onOpenMap }: {
+  accountId: string
   open: boolean
   report?: Outbreak
   reports: Outbreak[]
   onClose: () => void
   onOpenMap: (report: Outbreak) => void
 }) {
-  const chat = useOutbreakChat(report?.id)
+  const chat = useOutbreakChat(accountId, report?.id)
   const [historyOpen, setHistoryOpen] = useState(false)
 
   function openThread(id?: number) {
