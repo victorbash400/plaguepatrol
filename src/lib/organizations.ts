@@ -1,6 +1,6 @@
 export const organizations = [
   { name: 'World Health Organization', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
-  { name: 'International Federation of Red Cross and Red Crescent Societies', area: 'Global', url: 'https://www.ifrc.org/' },
+  { name: 'International Federation of Red Cross and Red Crescent Societies', area: 'Global', url: 'https://go.ifrc.org/' },
   { name: 'Africa Centres for Disease Control and Prevention', area: 'Africa', url: 'https://africacdc.org/' },
 ]
 
@@ -23,7 +23,7 @@ const bundibugyoResponseLinks = [
   },
   {
     label: 'IFRC · Emergency response',
-    url: 'https://www.ifrc.org/emergency/africa-ebola-virus-disease-outbreak-2026',
+    url: 'https://go.ifrc.org/emergencies/7937/overview',
     reviewedAt: '2026-11-09T00:00:00Z',
     reviewDue: '2027-02-07T00:00:00Z',
   },
