@@ -15,6 +15,9 @@ assert.deepEqual(responseLinks('2026-DON623', inReview), [])
 assert.deepEqual(searchOrganizations('Red Cross').map(organization => organization.url), ['https://go.ifrc.org/'])
 assert.deepEqual(searchOrganizations('WHO').map(organization => organization.name), ['World Health Organization'])
 assert.deepEqual(searchOrganizations('Africa CDC').map(organization => organization.url), ['https://africacdc.org/'])
+assert.deepEqual(searchOrganizations('Americas').map(organization => organization.acronym), ['PAHO'])
+assert.deepEqual(searchOrganizations('EU/EEA').map(organization => organization.acronym), ['ECDC'])
+assert.deepEqual(searchOrganizations('U.S. CDC').map(organization => organization.url), ['https://www.cdc.gov/global-health/about/'])
 
 const directoryUrl = 'https://go.ifrc.org/'
 const responseUrl = 'https://go.ifrc.org/emergencies/7937/overview'

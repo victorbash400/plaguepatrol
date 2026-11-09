@@ -69,8 +69,9 @@ Review the requirements and design before running a task. Leave a task open unti
   - _Dependencies: 5, 6, 7_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
 
-- [ ]* 9. Expand organization coverage
+- [x]* 9. Expand organization coverage
   - Add official public-health organizations with documented coverage. Verify destination links.
+  - Verified the agencies’ official pages for PAHO (Americas), ECDC (EU/EEA), and U.S. CDC (United States and global). Live chat retrieved the official ECDC link through the directory tool.
   - _Dependencies: 5_
   - _Requirements: 3.1, 3.2_
 

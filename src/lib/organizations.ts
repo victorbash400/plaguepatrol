@@ -4,6 +4,9 @@ export const organizations = [
   { name: 'World Health Organization', acronym: 'WHO', area: 'Global', url: 'https://www.who.int/emergencies/disease-outbreak-news/' },
   { name: 'International Federation of Red Cross and Red Crescent Societies', acronym: 'IFRC', area: 'Global', url: 'https://go.ifrc.org/' },
   { name: 'Africa Centres for Disease Control and Prevention', acronym: 'Africa CDC', area: 'Africa', url: 'https://africacdc.org/' },
+  { name: 'Pan American Health Organization', acronym: 'PAHO', area: 'Americas', url: 'https://www.paho.org/en/who-we-are' },
+  { name: 'European Centre for Disease Prevention and Control', acronym: 'ECDC', area: 'EU/EEA', url: 'https://www.ecdc.europa.eu/en/about-us' },
+  { name: 'U.S. Centers for Disease Control and Prevention', acronym: 'U.S. CDC', area: 'United States and global', url: 'https://www.cdc.gov/global-health/about/' },
 ]
 
 export function searchOrganizations(query: string) {
