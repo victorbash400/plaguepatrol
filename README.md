@@ -26,6 +26,10 @@ Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `C
 
 `pnpm verify` checks spec references and task order, builds the app, and checks the current diff. `pnpm check:feed` exercises the WHO feed and checks cache reuse.
 
+## Chat dictation
+
+Install FFmpeg on the server and put `ffmpeg` on its PATH. Dictation uses `BEDROCK_AUDIO_MODEL_ID` (default `google.gemma-4-e2b`) in the same Mantle project as chat. The composer records up to one minute and places the transcript in the editable draft.
+
 ## Kiro
 
 Open the outbreak-map feature in the Specs panel to review its requirements, design and task graph. The post-task hooks run project verification and check whether README setup instructions need updating. The `/readme` steering command provides an on-demand review. To use the provenance Power, import `.kiro/powers/outbreak-provenance` from a folder in the Powers panel.

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { ChatMessage } from '../src/lib/outbreaks'
 import { createFeed } from './feed'
 import { AuthError, createAuth } from './auth'
+import { decodeRecording } from './transcription'
 import { ChatUnavailable, createChat } from './chat'
 
 class InvalidRequest extends Error {}
@@ -48,7 +49,8 @@ export function createApi(env: Record<string, string>) {
   return async (request: IncomingMessage, response: ServerResponse, next: () => void) => {
     const path = request.url?.split('?')[0]
     const authAction = path?.startsWith('/api/auth/') ? path.slice('/api/auth/'.length) : undefined
-    if (!authAction && path !== '/api/outbreaks' && path !== '/api/chat') return next()
+    const transcription = path === '/api/audio/transcribe'
+    if (!transcription && !authAction && path !== '/api/outbreaks' && path !== '/api/chat') return next()
 
     function send(status: number, data: unknown) {
       if (response.destroyed) return
@@ -66,7 +68,8 @@ export function createApi(env: Record<string, string>) {
         return send(200, await auth.route(authAction, method === 'POST' ? await readBody(request) : {}, request, response))
       }
       if (path === '/api/outbreaks' && request.method === 'GET') return send(200, await readFeed())
-      if (path === '/api/chat' && request.method === 'POST') {
+      if ((path === '/api/chat' || transcription) && request.method === 'POST') {
+        if (transcription && request.headers['sec-fetch-site'] === 'cross-site') return send(403, { error: 'Cross-site request rejected' })
         if (!await auth.account(request)) return send(401, { error: 'Sign in to use chat' })
         if (activeChats >= 2) return send(429, { error: 'Chat is busy. Try again.' })
         const controller = new AbortController()
@@ -74,6 +77,10 @@ export function createApi(env: Record<string, string>) {
         response.once('close', disconnect)
         activeChats++
         try {
+          if (transcription) {
+            const audio = await decodeRecording(request, controller.signal)
+            return send(200, { text: await chat.transcribe(audio, controller.signal) })
+          }
           const { messages, selectedId } = readMessages(await readBody(request))
           const { reports } = await readFeed()
           if (selectedId && !reports.some(report => report.id === selectedId)) {
@@ -94,7 +101,7 @@ export function createApi(env: Record<string, string>) {
       if (error instanceof ChatUnavailable) return send(503, { error: message })
       if (error instanceof InvalidRequest) return send(400, { error: message })
       console.error(message)
-      return send(502, { error: authAction ? 'Account service unavailable. Try again.' : path === '/api/chat' ? 'Chat unavailable. Try again.' : 'WHO reports unavailable. Try again.' })
+      return send(502, { error: authAction ? 'Account service unavailable. Try again.' : transcription ? 'Transcription unavailable. Try again.' : path === '/api/chat' ? 'Chat unavailable. Try again.' : 'WHO reports unavailable. Try again.' })
     }
   }
 }

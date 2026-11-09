@@ -37,3 +37,8 @@
 .send { background: var(--text-primary); color: var(--surface-raised); }
 .send:disabled { background: #c0c0be; cursor: default; }
 .stop:hover { background: var(--surface-inset); }
+.mic { display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; border-radius: 8px; }
+.mic:hover { background: var(--accent-subtle); }
+.mic + .send { margin-left: 2px; }
+.voiceError { padding-top: 8px; color: #a53820; font-size: 12px; }
+.voiceError button { margin-left: 8px; text-decoration: underline; }

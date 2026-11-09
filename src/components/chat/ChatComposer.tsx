@@ -1,6 +1,8 @@
-import { ArrowUp, MapPin, Plus, Square } from 'lucide-react'
+import { ArrowUp, MapPin, Mic, Plus, Square } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Outbreak } from '../../lib/outbreaks'
+import { useVoiceDraft } from './useVoiceDraft'
+import { VoiceRecording } from './VoiceRecording'
 import { ChatReferencePicker } from './ChatReferencePicker'
 import styles from './ChatComposer.module.css'
 
@@ -17,6 +19,13 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const voice = useVoiceDraft(text => {
+    setDraft(current => (current.trimEnd() + (current.trim() ? ' ' : '') + text).slice(0, 1200))
+  })
+  const cancelVoice = useRef(voice.cancel)
+  cancelVoice.current = voice.cancel
+  useEffect(() => { if (!open) cancelVoice.current() }, [open])
+  const dictating = voice.phase !== 'idle'
   const location = report?.point?.name || report?.countries.map(country => country.name).join(', ') || report?.title || 'Worldwide'
 
   useLayoutEffect(() => {
@@ -32,7 +41,7 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
 
   async function send() {
     const message = draft.trim()
-    if (pending || !message) return
+    if (pending || dictating || !message) return
     setDraft('')
     input.current?.focus()
     if (!await onSend(message)) setDraft(current => current || message)
@@ -41,7 +50,7 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   return (
     <>
       <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
-        <textarea ref={input} rows={1} value={draft} onChange={event => {
+        <textarea readOnly={dictating} ref={input} rows={1} value={draft} onChange={event => {
           const value = event.target.value
           setDraft(value)
           if (!pending && value.endsWith('@') && (value.length === 1 || !value.at(-2)?.trim())) setPicking(true)
@@ -53,15 +62,22 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
             }
           }}
         />
+        {voice.phase !== 'idle' ? <VoiceRecording phase={voice.phase} analyser={voice.analyser} onStop={voice.stop} onCancel={voice.cancel} /> :
         <div className={styles.row}>
           <button type="button" disabled={pending} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
           <button type="button" disabled={pending} className={styles.location} title={`Location of interest: ${location}`}
             aria-label={`Location of interest: ${location}. ${report ? 'Open map.' : 'Select report.'}`}
             aria-haspopup={report ? undefined : 'dialog'} onClick={() => report ? onOpenMap(report) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
+          {!pending && <button className={styles.mic} type="button" aria-label="Dictate message" title="Dictate message" onClick={voice.start}><Mic size={17} /></button>}
           {pending
             ? <button className={styles.stop} type="button" onClick={onCancel} aria-label="Stop response"><Square size={16} /></button>
             : <button className={styles.send} type="submit" disabled={!draft.trim()} aria-label="Send message"><ArrowUp size={16} /></button>}
-        </div>
+        </div>}
+        {voice.error && <div className={styles.voiceError} role="alert">
+          {voice.error}
+          {voice.retry && <button type="button" onClick={voice.retry}>Retry</button>}
+          <button type="button" onClick={voice.dismissError}>Dismiss</button>
+        </div>}
       </form>
       {picking && <ChatReferencePicker reports={reports} onClose={() => setPicking(false)} onSelect={next => {
         onSelect(next)
