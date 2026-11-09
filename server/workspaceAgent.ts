@@ -1,12 +1,14 @@
-import { Agent, Message, TextBlock, tool } from '@strands-agents/sdk'
+import { Agent, BeforeToolCallEvent, Message, TextBlock, tool } from '@strands-agents/sdk'
 import type { OpenAIModel } from '@strands-agents/sdk/models/openai'
 import { z } from 'zod'
 import type { ChatMessage, Outbreak } from '../src/lib/outbreaks'
+import { isChatTool, type ChatTool } from '../src/lib/chatEvents'
 import { responseLinks, searchOrganizations } from '../src/lib/organizations'
 import { reportObservations } from '../src/lib/reportObservations'
 
 export async function answerWorkspace(
   model: OpenAIModel, messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal,
+  onTool?: (name: ChatTool) => void,
 ): Promise<ChatMessage> {
   const sources = new Map<string, Pick<Outbreak, 'id' | 'title' | 'url'>>()
   const directory = new Map<string, { title: string; url: string }>()
@@ -63,6 +65,9 @@ export async function answerWorkspace(
         },
       }),
     ],
+  })
+  if (onTool) agent.addHook(BeforeToolCallEvent, ({ toolUse }) => {
+    if (isChatTool(toolUse.name)) onTool(toolUse.name)
   })
   const result = await agent.invoke(messages.at(-1)?.content ?? '', { cancelSignal: signal, limits: { turns: 6 } })
   signal.throwIfAborted()

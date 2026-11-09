@@ -1,6 +1,6 @@
 # Plague Patrol
 
-Explore WHO outbreak reports on a world map, browse public-health organizations, save reports on this device, and ask a Bedrock assistant about report metadata. MapLibre uses OpenFreeMap Liberty with globe and flat views. The current WHO feed displays reviewed country areas. Point markers require source-supported coordinates. [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news/)
+Explore WHO outbreak reports on a world map, browse public-health organizations, save reports on this device, and use the workspace assistant to search reports and organizations. MapLibre uses OpenFreeMap Liberty with globe and flat views. The current WHO feed displays reviewed country areas. Point markers require source-supported coordinates. [WHO Disease Outbreak News](https://www.who.int/emergencies/disease-outbreak-news/)
 
 ## Run locally
 

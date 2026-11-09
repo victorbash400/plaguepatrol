@@ -3,6 +3,7 @@ import { getTokenProvider } from '@aws/bedrock-token-generator'
 import { Agent, fetch, type RequestInit } from 'undici'
 import type { ClientOptions } from 'openai'
 import { OpenAIModel } from '@strands-agents/sdk/models/openai'
+import type { ChatTool } from '../src/lib/chatEvents'
 import { answerWorkspace } from './workspaceAgent'
 import type { ChatMessage, Outbreak } from '../src/lib/outbreaks'
 
@@ -75,7 +76,7 @@ export function createChat(env: Record<string, string>, region: string) {
       if (!parsed.text.trim()) throw new ChatUnavailable('No words detected. Record again.')
       return parsed.text.trim()
     },
-    async answer(messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal) {
+    async answer(messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal, onTool?: (name: ChatTool) => void) {
       const project = env.BEDROCK_PROJECT_ID
       if (!project) throw new ChatUnavailable('Chat needs a Plague Patrol Bedrock project')
       const provider = new OpenAIModel({
@@ -88,7 +89,7 @@ export function createChat(env: Record<string, string>, region: string) {
           fetchOptions: { dispatcher: mantleTransport },
         },
       })
-      return answerWorkspace(provider, messages, reports, selectedId, AbortSignal.any([signal, AbortSignal.timeout(75_000)]))
+      return answerWorkspace(provider, messages, reports, selectedId, AbortSignal.any([signal, AbortSignal.timeout(75_000)]), onTool)
     },
   }
 }

@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react'
+import type { ChatTool } from '../../lib/chatEvents'
 import type { ChatMessage } from '../../lib/outbreaks'
 import { ChatLoadingIndicator } from './ChatLoadingIndicator'
 import { ChatMessageText } from './ChatMessageText'
 import { ChatSources } from './ChatSources'
+import { ChatToolIndicator } from './ChatToolIndicator'
 import styles from './ChatMessages.module.css'
 
-export function ChatMessages({ messages, pending, reportIds, onOpenReport }: {
+export function ChatMessages({ messages, pending, tool, reportIds, onOpenReport }: {
   messages: ChatMessage[]
   pending: boolean
+  tool?: ChatTool
   reportIds: ReadonlySet<string>
   onOpenReport: (id: string) => void
 }) {
@@ -15,7 +18,7 @@ export function ChatMessages({ messages, pending, reportIds, onOpenReport }: {
   const following = useRef(true)
   useEffect(() => {
     if (following.current && host.current) host.current.scrollTop = host.current.scrollHeight
-  }, [messages, pending])
+  }, [messages, pending, tool])
   return (
     <div className={styles.messages} role="log" aria-label="Conversation" ref={host} onScroll={event => {
       const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
@@ -31,7 +34,9 @@ export function ChatMessages({ messages, pending, reportIds, onOpenReport }: {
           {message.role === 'assistant' ? <ChatMessageText text={message.content} /> : <p>{message.content}</p>}
         </article>
       ))}
-      {pending && <ChatLoadingIndicator />}
+      {pending && (tool
+        ? <ChatToolIndicator tool={tool} />
+        : <ChatLoadingIndicator />)}
     </div>
   )
 }

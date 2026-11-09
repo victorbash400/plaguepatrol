@@ -34,7 +34,7 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
         onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending} title={chat.thread.title}
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
-        <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending}
+        <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending} tool={chat.tool}
           reportIds={new Set(reports.map(item => item.id))} onOpenReport={id => {
             const item = reports.find(candidate => candidate.id === id)
             if (item) selectReport(item)

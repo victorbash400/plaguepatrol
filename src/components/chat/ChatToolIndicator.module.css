@@ -1,0 +1,13 @@
+.tool {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin: 7px 0;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.tool > svg { flex-shrink: 0; }
+.tool strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }

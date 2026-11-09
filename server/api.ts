@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { chatStreamType } from '../src/lib/chatEvents'
 import type { ChatMessage } from '../src/lib/outbreaks'
 import { createFeed } from './feed'
 import { AuthError, createAuth } from './auth'
@@ -87,7 +88,19 @@ export function createApi(env: Record<string, string>) {
             throw new InvalidRequest('The selected report is unavailable')
           }
           controller.signal.throwIfAborted()
-          return send(200, await chat.answer(messages, reports, selectedId, controller.signal))
+          if (request.headers.accept !== chatStreamType) {
+            return send(200, await chat.answer(messages, reports, selectedId, controller.signal))
+          }
+          response.writeHead(200, { 'Content-Type': chatStreamType, 'Cache-Control': 'no-store' })
+          response.flushHeaders()
+          function emit(event: object) {
+            if (!response.destroyed) response.write(JSON.stringify(event) + '\n')
+          }
+          const reply = await chat.answer(messages, reports, selectedId, controller.signal,
+            name => emit({ type: 'tool', name }))
+          emit({ type: 'reply', message: reply })
+          response.end()
+          return
         } finally {
           response.off('close', disconnect)
           activeChats--
@@ -97,6 +110,13 @@ export function createApi(env: Record<string, string>) {
     } catch (error) {
       if (response.destroyed) return
       const message = error instanceof Error ? error.message : 'Request failed'
+      if (response.headersSent) {
+        if (!(error instanceof ChatUnavailable)) console.error(message)
+        response.end(JSON.stringify({
+          type: 'error', message: error instanceof ChatUnavailable ? message : 'Chat unavailable. Try again.',
+        }) + '\n')
+        return
+      }
       if (error instanceof AuthError) return send(error.status, { error: message, code: error.code })
       if (error instanceof ChatUnavailable) return send(503, { error: message })
       if (error instanceof InvalidRequest) return send(400, { error: message })
