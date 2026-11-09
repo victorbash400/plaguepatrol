@@ -52,4 +52,6 @@ Kiro CLI v3 ran the `report-source-links` bugfix spec. Kiro tightened the browse
 
 ## Provenance review
 
-The IDE shows `outbreak-provenance` under Installed. In a separate read-only CLI session, Kiro read the Power’s checked-in checklist and traced two rules to code. A source link must match its own WHO report ID, and unreviewed geography remains searchable without a map feature. The CLI session allowed file reads. Power activation required separate approval, so this review used the checklist file directly.
+The IDE shows `outbreak-provenance` under Installed. Its **Try power** action opened a chat with an activation prompt. In the CLI, a read-only session with `--trust-tools=kiro_powers,read_file` successfully activated the Power and loaded the `review-outbreaks` skill. Kiro confirmed that curated map locations must preserve the geographic precision supported by the original WHO report.
+
+In a separate file-only review, Kiro traced two rules to the implementation. A source link must match its own WHO report ID, and unreviewed geography remains searchable without a map feature.
