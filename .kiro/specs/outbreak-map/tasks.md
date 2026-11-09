@@ -25,13 +25,15 @@ Review the requirements and design before running a task. Leave a task open unti
   - Create the map adapter with lifecycle management, camera snapshots and callbacks for selected features.
   - Render point and area layers separately. Keep a stable mapping between map features and report IDs.
   - Verify multiple reports in the same area remain independently reachable. Expose map failures to the workspace.
+  - Chrome opened three reports from the Kenya area. The map-feature checks cover overlapping point reports and keep country areas separate from point markers.
   - _Dependencies: 1_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 6.2_
 
-- [ ] 4. Connect outbreak list and source detail
+- [x] 4. Connect outbreak list and source detail
   - Build the keyboard-operable list and details with one shared selection ID.
   - Show publication date, snapshot date, geography precision and original source. Display only observations actually supplied.
   - Verify that map selection, list selection and compact layout changes retain the correct report.
+  - Clicking Kenya selected the November 6 report. Keyboard selection opened the October 8 report in the same country list. Switching to the table preserved that report and its WHO link, and an emulated tap selected the November 6 report at compact width.
   - _Dependencies: 2, 3_
   - _Requirements: 1.1, 1.4, 1.5, 1.6, 2.1, 2.2, 2.3, 2.4, 6.2, 6.4, 7.2, 7.3_
 
@@ -61,6 +63,7 @@ Review the requirements and design before running a task. Leave a task open unti
   - Test desktop, touch, keyboard and reduced motion. Exercise load failure, explicit retry and obsolete response handling.
   - Run build and type checks. Confirm task status matches actual changes and check results before recording.
   - Chrome kept the table and selected report available during a blocked basemap request. Retrying restored the map controls without clearing selection. Blocking the feed separately showed Retry, and the retry cleared the error after restoring access. Reduced-motion emulation disabled the drawer transition.
+  - Chrome canceled the superseded feed request during development-mode remount and rendered reports from the succeeding request. A compact-width emulated touch tap opened the correct country report.
   - _Dependencies: 5, 6, 7_
   - _Requirements: 3.3, 3.4, 3.5, 3.6, 6.1, 6.2, 6.3, 6.4, 7.1, 7.2, 7.3, 7.4_
 
