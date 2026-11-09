@@ -21,6 +21,7 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   const input = useRef<HTMLTextAreaElement>(null)
   const voice = useVoiceDraft(text => {
     setDraft(current => (current.trimEnd() + (current.trim() ? ' ' : '') + text).slice(0, 1200))
+    input.current?.focus()
   })
   const cancelVoice = useRef(voice.cancel)
   cancelVoice.current = voice.cancel
@@ -75,7 +76,7 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
         </div>}
         {voice.error && <div className={styles.voiceError} role="alert">
           {voice.error}
-          {voice.retry && <button type="button" onClick={voice.retry}>Retry</button>}
+          {voice.retry && <button type="button" disabled={pending} onClick={voice.retry}>Retry</button>}
           <button type="button" onClick={voice.dismissError}>Dismiss</button>
         </div>}
       </form>

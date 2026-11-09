@@ -162,6 +162,8 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 10.3. IF the reader is signed out or Bedrock cannot return a reply, THEN THE SYSTEM SHALL show an actionable error.
 
+10.4. WHEN the reader stops a voice recording, THE SYSTEM SHALL place a successful transcription in the editable draft. IF transcription fails, THEN THE SYSTEM SHALL preserve the draft and offer retry for the retained recording.
+
 ## Future releases
 
 Additional live sources, shared patrols, community participation and longitudinal reporting will have their own specs. The first release covers map and table exploration, source provenance, and organization discovery.

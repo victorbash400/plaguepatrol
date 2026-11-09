@@ -180,6 +180,9 @@ export function useVoiceDraft(onTranscript: (text: string) => void) {
     stop,
     cancel,
     retry: recording.current ? retry : undefined,
-    dismissError: () => setError(undefined),
+    dismissError: () => {
+      recording.current = null;
+      setError(undefined);
+    },
   };
 }

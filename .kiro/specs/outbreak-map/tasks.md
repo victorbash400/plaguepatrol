@@ -78,8 +78,9 @@ Review the requirements and design before running a task. Leave a task open unti
 - [ ] 12. Verify the Bedrock chat drawer with a real account
   - Provision the Plague Patrol Mantle project, scope the runtime identity and test a grounded reply for a selected report.
   - Check session enforcement, failed replies, source links, and map selection while the drawer is open.
+  - Verify dictation with audio, retry after provider failure, and cancellation without sending the draft.
   - _Dependencies: 4, 10, 11_
-  - _Requirements: 10.1, 10.2, 10.3_
+  - _Requirements: 10.1, 10.2, 10.3, 10.4_
 
 ## Notes
 
