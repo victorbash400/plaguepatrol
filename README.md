@@ -22,7 +22,7 @@ AWS_REGION=us-east-1 node scripts/bedrock-project.mjs --create
 
 The optional [runtime role template](infra/runtime.yml) grants access to this stack’s cache table and Bedrock project. Set `RuntimePrincipal` to the intended local AWS identity. Configure an AWS CLI profile that assumes the resulting role and set `AWS_PROFILE` to that profile.
 
-Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `CognitoClientId` output. Use `PLAGUE_SECURE_COOKIES=1` behind HTTPS. Set `BEDROCK_PROJECT_ID` to the returned project ID and `OUTBREAK_CACHE_TABLE` to `plaguepatrol-dev-outbreak-cache`. The server uses the AWS credential chain to sign short-lived Mantle tokens for `zai.glm-5`. Keep AWS credentials out of the Vite client. Chat requires a session. The local demo is intended for development on loopback.
+Copy `.env.example` to `.env.local`. Set `COGNITO_CLIENT_ID` to the stack’s `CognitoClientId` output. Use `PLAGUE_SECURE_COOKIES=1` behind HTTPS. Set `BEDROCK_PROJECT_ID` to the returned project ID and `OUTBREAK_CACHE_TABLE` to `plaguepatrol-dev-outbreak-cache`. The server uses the AWS credential chain to sign short-lived Mantle tokens for `zai.glm-5`. Keep AWS credentials out of the Vite client. Chat requires a session. The Strands Agents TypeScript SDK runs the workspace assistant with tools for opening reports, searching outbreaks, and finding organizations. The app renders report and organization links returned by those tools. The local demo is intended for development on loopback.
 
 `pnpm verify` checks spec references and task order, builds the app, and checks the current diff. `pnpm check:feed` exercises the WHO feed and checks cache reuse.
 

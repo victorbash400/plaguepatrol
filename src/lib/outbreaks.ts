@@ -29,6 +29,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
   sources?: Pick<Outbreak, 'id' | 'title' | 'url'>[]
+  resources?: { title: string; url: string }[]
 }
 
 export function whoReportUrl(id: string) {

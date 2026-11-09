@@ -18,7 +18,8 @@ export function ChatMessages({ messages, pending }: { messages: ChatMessage[]; p
     }}>
       {messages.map((message, index) => (
         <article key={index} className={message.role === 'user' ? styles.user : styles.assistant}>
-          {message.sources?.length ? <ChatSources sources={message.sources} /> : null}
+          {message.sources?.length ? <ChatSources label="WHO reports" sources={message.sources} /> : null}
+          {message.resources?.length ? <ChatSources label="Organizations and resources" sources={message.resources} /> : null}
           {message.role === 'assistant' ? <ChatMessageText text={message.content} /> : <p>{message.content}</p>}
         </article>
       ))}

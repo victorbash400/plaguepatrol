@@ -158,7 +158,7 @@ Plague Patrol is a public-health workspace for exploring outbreak reports, follo
 
 10.1. WHEN the reader opens Chat from the workspace toolbar, THE SYSTEM SHALL open a separate drawer and retain the current map selection.
 
-10.2. WHEN the reader asks a question, THE SYSTEM SHALL supply selected WHO report context to the Plague Patrol Bedrock project and show the source links supplied to the model.
+10.2. WHEN the reader asks a question, THE SYSTEM SHALL run a Strands agent on the Plague Patrol Bedrock project with tools to open the selected report, search workspace reports, and find organizations. THE SYSTEM SHALL show source links returned by the tools.
 
 10.3. IF the reader is signed out or Bedrock cannot return a reply, THEN THE SYSTEM SHALL show an actionable error.
 

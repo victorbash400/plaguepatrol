@@ -18,6 +18,10 @@ function message(value: unknown, role: ChatMessage['role']): value is ChatMessag
     (value.sources === undefined || (Array.isArray(value.sources) && value.sources.every(source =>
       record(source) && typeof source.id === 'string' && typeof source.title === 'string' &&
       source.url === whoReportUrl(source.id),
+    ))) &&
+    (value.resources === undefined || (Array.isArray(value.resources) && value.resources.every(resource =>
+      record(resource) && typeof resource.title === 'string' && typeof resource.url === 'string' &&
+      URL.parse(resource.url)?.protocol === 'https:',
     )))
 }
 
