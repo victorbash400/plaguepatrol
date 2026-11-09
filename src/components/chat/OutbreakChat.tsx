@@ -7,11 +7,12 @@ import { ChatHistory } from './ChatHistory'
 import { ChatMessages } from './ChatMessages'
 import styles from './OutbreakChat.module.css'
 
-export function OutbreakChat({ open, report, reports, onClose }: {
+export function OutbreakChat({ open, report, reports, onClose, onOpenMap }: {
   open: boolean
   report?: Outbreak
   reports: Outbreak[]
   onClose: () => void
+  onOpenMap: (report: Outbreak) => void
 }) {
   const chat = useOutbreakChat(report?.id)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -30,7 +31,10 @@ export function OutbreakChat({ open, report, reports, onClose }: {
         <ChatMessages key={chat.thread.id} messages={chat.thread.messages} pending={chat.pending} />
         {chat.error && <p role="alert" className={styles.error}>{chat.error}</p>}
         <ChatComposer key={chat.thread.id} open={open} pending={chat.pending} onSend={chat.send} onCancel={chat.cancel}
-          report={reports.find(item => item.id === chat.reportId)} reports={reports} onSelect={next => chat.setReportId(next?.id)} />
+          report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={next => {
+            chat.setReportId(next?.id)
+            if (next) onOpenMap(next)
+          }} />
         {historyOpen && <>
           <button className={styles.scrim} aria-label="Close chats" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
           <ChatHistory threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}

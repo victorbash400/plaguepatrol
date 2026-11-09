@@ -4,7 +4,7 @@ import type { Outbreak } from '../../lib/outbreaks'
 import { ChatReferencePicker } from './ChatReferencePicker'
 import styles from './ChatComposer.module.css'
 
-export function ChatComposer({ onSend, onCancel, pending, open, report, reports, onSelect }: {
+export function ChatComposer({ onSend, onCancel, pending, open, report, reports, onSelect, onOpenMap }: {
   onSend: (value: string) => Promise<boolean>
   onCancel: () => void
   pending: boolean
@@ -12,11 +12,12 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   report?: Outbreak
   reports: Outbreak[]
   onSelect: (report?: Outbreak) => void
+  onOpenMap: (report: Outbreak) => void
 }) {
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
-  const location = report?.countries.map(country => country.name).join(', ') || report?.title || 'Worldwide'
+  const location = report?.point?.name || report?.countries.map(country => country.name).join(', ') || report?.title || 'Worldwide'
 
   useLayoutEffect(() => {
     const field = input.current
@@ -40,7 +41,11 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
   return (
     <>
       <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
-        <textarea ref={input} rows={1} value={draft} onChange={event => setDraft(event.target.value)} maxLength={1200}
+        <textarea ref={input} rows={1} value={draft} onChange={event => {
+          const value = event.target.value
+          setDraft(value)
+          if (!pending && value.endsWith('@') && (value.length === 1 || !value.at(-2)?.trim())) setPicking(true)
+        }} maxLength={1200}
           placeholder="Message" aria-label="Message" onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -50,8 +55,9 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
         />
         <div className={styles.row}>
           <button type="button" disabled={pending} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
-          <button type="button" disabled={pending} className={styles.location} title={report?.title ?? location} aria-label={`Location of interest: ${location}`}
-            aria-haspopup="dialog" onClick={() => setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
+          <button type="button" disabled={pending} className={styles.location} title={`Location of interest: ${location}`}
+            aria-label={`Location of interest: ${location}. ${report ? 'Open map.' : 'Select report.'}`}
+            aria-haspopup={report ? undefined : 'dialog'} onClick={() => report ? onOpenMap(report) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
           {pending
             ? <button className={styles.stop} type="button" onClick={onCancel} aria-label="Stop response"><Square size={16} /></button>
             : <button className={styles.send} type="submit" disabled={!draft.trim()} aria-label="Send message"><ArrowUp size={16} /></button>}
@@ -59,6 +65,7 @@ export function ChatComposer({ onSend, onCancel, pending, open, report, reports,
       </form>
       {picking && <ChatReferencePicker reports={reports} onClose={() => setPicking(false)} onSelect={next => {
         onSelect(next)
+        setDraft(current => current.endsWith('@') ? current.slice(0, -1) : current)
         setPicking(false)
         requestAnimationFrame(() => input.current?.focus())
       }} />}

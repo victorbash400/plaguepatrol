@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Outbreak } from '../../lib/outbreaks'
 import { OutbreakChat } from '../chat/OutbreakChat'
 import { OutbreakMap } from '../map/OutbreakMap'
 import { FollowedDiseases } from '../reports/FollowedDiseases'
@@ -36,6 +37,15 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
     (!following || followsReport(workspace.follows, item.id)) &&
     (!search || item.title.toLowerCase().includes(search) || item.point?.name.toLowerCase().includes(search) || item.countries.some(place => place.name.toLowerCase().includes(search))),
   )
+
+  function openChatReport(item: Outbreak) {
+    setOrganizations(false)
+    setOrganizationRailOpen(false)
+    setFollowing(false)
+    setListMode(false)
+    workspace.clearCountry()
+    workspace.setSelectedId(item.id)
+  }
 
   function home() {
     setOrganizations(false)
@@ -110,7 +120,7 @@ export function OutbreakWorkspace({ accountName, onSignOut }: {
           onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
           onClose={() => workspace.setSelectedId(undefined)}
         />}
-        chatSurface={<OutbreakChat open={chatOpen} report={report} reports={workspace.reports} onClose={() => setChatOpen(false)} />}
+        chatSurface={<OutbreakChat open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => setChatOpen(false)} />}
       />
     </>
   )
