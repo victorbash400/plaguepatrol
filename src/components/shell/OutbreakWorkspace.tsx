@@ -72,7 +72,8 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
         sidebar={<WorkspaceSidebar
           open={navigationOpen} onClose={() => setNavigationOpen(false)} onHome={home}
           query={query} onQuery={setQuery}
-          organizations={organizations && (organizationRailOpen || listMode)} reports={listMode}
+          organizations={organizations} organizationDrawerOpen={organizations && !listMode && organizationRailOpen}
+          reports={listMode} selected={!!report}
           onOrganizations={() => {
             if (organizations && !listMode) {
               setOrganizationRailOpen(!organizationRailOpen)
@@ -82,7 +83,13 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
               setOrganizationRailOpen(true)
             }
           }}
-          onReports={() => { home(); setListMode(!listMode || following || organizations) }}
+          onReports={() => {
+            if (organizations) setQuery('')
+            setOrganizations(false)
+            setOrganizationRailOpen(false)
+            setFollowing(false)
+            setListMode(!listMode || following || organizations)
+          }}
           onFollowing={() => { setOrganizations(false); setFollowing(!following); setListMode(!following); setNavigationOpen(false); workspace.clearCountry(); workspace.setSelectedId(undefined) }}
           pinnedItems={!search && !workspace.country && !following && !organizations && <OutbreakList
             reports={workspace.reports.filter(item => workspace.follows.reportIds.includes(item.id))}

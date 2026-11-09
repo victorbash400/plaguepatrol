@@ -20,7 +20,7 @@ export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportS
         <div className={styles.workspace}>
           <div className={styles.surface}>
             <section className={styles.mapSurface} hidden={listMode} aria-label="Outbreak map">{mapSurface}{mapDrawer}</section>
-            {listMode && <section className={styles.reports} aria-label="Report view">{reportSurface}</section>}
+            {listMode && <section id="workspace-report-view" className={styles.reports} aria-label="Report view">{reportSurface}</section>}
             {detailSurface && <section className={styles.detail} aria-label="Report detail">{detailSurface}</section>}
           </div>
           <aside className={styles.chat} hidden={!chatOpen} aria-label="Chat">{chatSurface}</aside>

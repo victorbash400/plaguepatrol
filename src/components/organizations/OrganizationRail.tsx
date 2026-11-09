@@ -10,7 +10,7 @@ export function OrganizationRail({ query, onQuery, onClose }: {
   onClose: () => void
 }) {
   return (
-    <aside className={styles.rail} aria-label="Map organizations">
+    <aside id="map-organizations-drawer" className={styles.rail} aria-label="Map organizations">
       <header className={styles.heading}>
         <span>Organizations</span>
         <small>{searchOrganizations(query).length}</small>

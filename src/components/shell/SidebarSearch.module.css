@@ -2,6 +2,7 @@
 .search:focus-within { border-color: var(--text-muted); }
 .search svg { flex-shrink: 0; }
 .search input { width: 100%; min-width: 0; padding: 0; border: 0; color: var(--text-primary); font: inherit; font-size: 13px; background: transparent; appearance: none; box-shadow: none; }
+.search input::placeholder { color: var(--text-muted); opacity: 1; }
 .search input::-webkit-search-cancel-button { display: none; }
 .search button { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; }
-.search button:hover { background: var(--surface-inset); }
+.search button:hover { background: var(--accent-subtle); }
