@@ -35,8 +35,25 @@ export interface ChatMessage {
   resources?: { title: string; url: string }[]
 }
 
-export function whoReportUrl(id: string) {
+const mersReportId = '2026-DON618'
+const mersReportSlug = 'middle-east-respiratory-syndrome-coronavirus---kingdom-of-saudi-arabia'
+
+function whoReportItemUrl(id: string) {
   return new URL('/emergencies/disease-outbreak-news/item/' + encodeURIComponent(id), 'https://www.who.int').href
+}
+
+export function whoReportUrl(id: string) {
+  // WHO redirects this ID route to a different report. Its published article slug still resolves correctly.
+  return whoReportItemUrl(id === mersReportId ? mersReportSlug : id)
+}
+
+export function matchesWhoReportUrl(id: string, url: unknown) {
+  return url === whoReportUrl(id) || (id === mersReportId && url === whoReportItemUrl(id))
+}
+
+export function normalizeWhoSource<T extends { id: string; url: string }>(source: T): T {
+  const url = whoReportUrl(source.id)
+  return source.url === url ? source : { ...source, url }
 }
 
 export function reportDate(value: string) {

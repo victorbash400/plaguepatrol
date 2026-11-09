@@ -12,10 +12,11 @@ Review the requirements and design before running a task. Leave a task open unti
   - Verify the shell stays fixed with long list content at desktop and compact widths.
   - _Requirements: 7.1, 7.2, 7.4_
 
-- [ ] 2. Define and validate the outbreak snapshot
+- [x] 2. Define and validate the outbreak snapshot
   - Add typed reports, stable disease identifiers, observations and action metadata.
   - Select and attribute a small curated set of public reports. Document the identity and geography decisions for each.
   - Validate unique IDs, dates, point ranges, country codes and relationship integrity. Verify absent and zero values independently.
+  - Audited all 14 mapped reports against WHO and verified their country codes resolve to map geometry. Checked that all 40 live report URLs resolve directly and that the corrected MERS link survives saved chats and shared snapshots.
   - _Dependencies: 1_
   - _Requirements: 1.2, 1.3, 1.6, 2.1, 2.2, 2.3, 2.4, 2.5, 5.3, 6.1_
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readChatHistory, readChatReply } from '../src/lib/chatHistory'
 import { readOutbreakFeed } from '../src/lib/readOutbreakFeed'
 
 const base = 'https://www.who.int/emergencies/disease-outbreak-news/item/'
@@ -51,5 +52,22 @@ assert.throws(
   'Unrelated WHO page must be rejected',
 )
 console.log('Unrelated WHO page rejected')
+
+const mersId = '2026-DON618'
+const legacyMersUrl = base + mersId
+const correctMersUrl = base + 'middle-east-respiratory-syndrome-coronavirus---kingdom-of-saudi-arabia'
+for (const url of [legacyMersUrl, correctMersUrl]) {
+  const feed = readOutbreakFeed({ fetchedAt, stale, reports: [makeReport(mersId, url)] })
+  assert.equal(feed.reports[0].url, correctMersUrl)
+}
+assert.throws(() => readOutbreakFeed({ fetchedAt, stale, reports: [makeReport(currentId, correctMersUrl)] }),
+  { message: 'Invalid WHO report feed' })
+const reply = { role: 'assistant', content: 'Report found.', sources: [{ id: mersId, title: 'MERS', url: legacyMersUrl }] }
+assert.equal(readChatReply(reply).sources?.[0].url, correctMersUrl)
+const thread = { id: 0, title: 'MERS', messages: [{ role: 'user', content: 'Find MERS' }, reply] }
+const saved = readChatHistory(JSON.stringify({ thread, history: [{ ...thread, id: 1 }] }))
+assert.equal(saved.thread.messages[1].sources?.[0].url, correctMersUrl)
+assert.equal(saved.history[0].messages[1].sources?.[0].url, correctMersUrl)
+console.log('Verified the corrected WHO article URL in incoming feeds and saved chats')
 
 console.log('All report source link checks passed')

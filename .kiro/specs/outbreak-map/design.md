@@ -43,6 +43,10 @@ Create point features exclusively from point records. Join country reports to co
 
 The current WHO adapter provides report metadata, reviewed country areas and unmapped reports. Curated observations appear only for the reviewed source revision. The map accepts point records only with valid coordinates and keeps them in a separate layer. The current WHO feed supplies no reviewed point coordinates. Keep synthetic boundary cases in test data. Before recording, verify the official links and confirm the intended record still appears after the filters are applied.
 
+Country overlays include countries with confirmed cases covered by the report, including imported cases. Transit, contact tracing alone, and medical evacuation do not establish a country overlay. The 8 October Bundibugyo report therefore includes the Democratic Republic of the Congo and Kenya. [WHO report](https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON619)
+
+The Saudi Arabia MERS report retains ID `2026-DON618` and links to the WHO article slug because the ID route redirects to a different report. Shared snapshots and saved chat links are normalized on read. [WHO report](https://www.who.int/emergencies/disease-outbreak-news/item/middle-east-respiratory-syndrome-coronavirus---kingdom-of-saudi-arabia)
+
 ## State and lifecycle
 
 | State | Owner | Transition |

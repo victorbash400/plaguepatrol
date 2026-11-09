@@ -1,4 +1,4 @@
-import { whoReportUrl, type Country, type Outbreak, type OutbreakFeed, type ReportPoint } from './outbreaks'
+import { matchesWhoReportUrl, normalizeWhoSource, type Country, type Outbreak, type OutbreakFeed, type ReportPoint } from './outbreaks'
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -23,7 +23,7 @@ function report(value: unknown): value is Outbreak {
   return record(value) && typeof value.id === 'string' && value.id.trim().length > 0 &&
     typeof value.title === 'string' && value.title.trim().length > 0 &&
     date(value.publishedAt) && date(value.updatedAt) &&
-    typeof value.url === 'string' && value.url === whoReportUrl(value.id) &&
+    matchesWhoReportUrl(value.id, value.url) &&
     Array.isArray(value.countries) && value.countries.every(country) &&
     (value.point === undefined || point(value.point))
 }
@@ -34,5 +34,5 @@ export function readOutbreakFeed(value: unknown): OutbreakFeed {
       new Set(value.reports.map(item => item.id)).size !== value.reports.length) {
     throw new Error('Invalid WHO report feed')
   }
-  return { fetchedAt: value.fetchedAt, stale: value.stale, reports: value.reports }
+  return { fetchedAt: value.fetchedAt, stale: value.stale, reports: value.reports.map(normalizeWhoSource) }
 }

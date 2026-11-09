@@ -15,7 +15,7 @@ const geography: Record<string, Country[]> = {
   '2026-DON620': [country('643', 'Russian Federation')],
   '2026-DON618': [country('682', 'Saudi Arabia')],
   '2026-DON621': [congo],
-  '2026-DON619': [congo],
+  '2026-DON619': [congo, kenya],
   '2026-DON617': [congo],
   '2026-DON616': [congo],
   '2026-DON615': [congo],
@@ -23,6 +23,10 @@ const geography: Record<string, Country[]> = {
   '2026-DON613': [congo, uganda],
   '2026-DON612': [congo, uganda],
   '2026-DON609': [country('356', 'India')],
+}
+
+export function withReviewedCountries(report: Outbreak): Outbreak {
+  return Object.hasOwn(geography, report.id) ? { ...report, countries: geography[report.id] } : report
 }
 
 function validDate(value: unknown): value is string {
@@ -49,14 +53,14 @@ export async function readWho(): Promise<Outbreak[]> {
         !validDate(publishedAt) || !validDate(LastModified)) {
       throw new Error('Invalid WHO report fields')
     }
-    reports.set(DonId, {
+    reports.set(DonId, withReviewedCountries({
       id: DonId,
       title: Title.trim(),
       publishedAt,
       updatedAt: LastModified,
       url: whoReportUrl(DonId),
-      countries: geography[DonId] ?? [],
-    })
+      countries: [],
+    }))
   }
   return [...reports.values()].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
 }
