@@ -1,5 +1,5 @@
 import { Bug } from '../icons'
-import { playMenuSound } from './menuSound'
+import { playMenuSound } from '../ui/menuSound'
 import styles from './SignInWelcome.module.css'
 
 export type WelcomeAction = 'sign-in' | 'sign-up' | 'learn-more'

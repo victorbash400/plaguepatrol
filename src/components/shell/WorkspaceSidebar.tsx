@@ -3,6 +3,7 @@ import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import { SidebarSearch } from './SidebarSearch'
 import { WorkspaceAccount } from './WorkspaceAccount'
+import { WorkspaceAmbience } from './WorkspaceAmbience'
 import { WorkspaceBrand } from './WorkspaceBrand'
 import styles from './WorkspaceSidebar.module.css'
 
@@ -86,6 +87,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
             <button className={`${skin.rail} ${styles.navigation}`} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
             {pinnedItems}
           </nav>
+          <WorkspaceAmbience />
           <WorkspaceAccount name={accountName} onSignOut={onSignOut} />
         </div>
       </aside>

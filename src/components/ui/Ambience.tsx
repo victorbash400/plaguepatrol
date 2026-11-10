@@ -1,18 +1,15 @@
 import { Volume2, VolumeX } from '../icons'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import track from '../../../sounds/universfield-scary-music-box-165983.mp3'
 import { getMenuAudioContext } from './menuSound'
-import styles from './MenuAmbience.module.css'
+import skin from './patrol.module.css'
+import styles from './Ambience.module.css'
 
-const preferenceKey = 'plaguepatrol:menu-ambience'
-const volumeKey = 'plaguepatrol:menu-volume'
-
-function initialPreference() {
+function initialPreference(preferenceKey: string) {
   try { return localStorage.getItem(preferenceKey) !== 'off' }
   catch { return true }
 }
 
-function initialVolume() {
+function initialVolume(volumeKey: string) {
   try {
     const saved = localStorage.getItem(volumeKey)
     if (saved !== null) {
@@ -23,9 +20,11 @@ function initialVolume() {
   return 50
 }
 
-export function MenuAmbience() {
-  const [enabled, setEnabled] = useState(initialPreference)
-  const [volume, setVolume] = useState(initialVolume)
+export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'workspace' }) {
+  const preferenceKey = `plaguepatrol:${scope}-ambience`
+  const volumeKey = `plaguepatrol:${scope}-volume`
+  const [enabled, setEnabled] = useState(() => initialPreference(preferenceKey))
+  const [volume, setVolume] = useState(() => initialVolume(volumeKey))
   const [failed, setFailed] = useState(false)
   const [awaitingGesture, setAwaitingGesture] = useState(false)
   const audio = useRef<HTMLAudioElement>(null)
@@ -131,17 +130,18 @@ export function MenuAmbience() {
   }
 
   const playing = enabled && !awaitingGesture && !failed
-  const label = failed ? 'Retry menu ambience' : playing ? 'Mute menu ambience' : 'Play menu ambience'
+  const label = `${failed ? 'Retry' : playing ? 'Mute' : 'Play'} ${scope} ambience`
 
   return (
     <>
       <audio ref={audio} src={track} loop preload="none" onError={() => setFailed(true)}
         onPlaying={() => setAwaitingGesture(false)} />
       <input className={styles.level} ref={level} type="range" min={0} max={100} value={volume}
-        aria-label="Music volume" aria-valuetext={volume + '%'}
+        aria-label={scope === 'menu' ? 'Music volume' : 'Workspace music volume'} aria-valuetext={volume + '%'}
         style={{ '--music-level': volume + '%' } as CSSProperties}
         onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
-      <button ref={toggle} type="button" aria-label={label} title={label} onClick={changePreference} data-inactive={!playing}>
+      <button ref={toggle} className={`${skin.iconButton} ${styles.toggle}`} type="button"
+        aria-label={label} title={label} onClick={changePreference} data-inactive={!playing}>
         {playing && volume > 0 ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
       </button>
     </>

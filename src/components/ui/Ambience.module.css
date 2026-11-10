@@ -43,3 +43,12 @@
 
 .level:hover::-webkit-slider-thumb { background: #db935e; }
 .level:hover::-moz-range-thumb { background: #db935e; }
+.toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+
+.toggle[data-inactive='true'] { color: var(--text-muted); }
