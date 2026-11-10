@@ -6,7 +6,7 @@ const reportsByDisease = [
     id: 'bundibugyo',
     name: 'Bundibugyo virus disease',
     reports: [
-      '2026-DON625', '2026-DON622', '2026-DON621', '2026-DON619', '2026-DON617', '2026-DON616',
+      'africa-cdc-bundibugyo-2026-09', '2026-DON625', '2026-DON622', '2026-DON621', '2026-DON619', '2026-DON617', '2026-DON616',
       '2026-DON615', '2026-DON614', '2026-DON613', '2026-DON612', '2026-DON608', '2026-DON607',
       '2026-DON606', '2026-DON605', '2026-DON603', '2026-DON602',
     ],
@@ -22,6 +22,10 @@ const reportsByDisease = [
   { id: 'mpox', name: 'Mpox', reports: ['2026-DON595', '2025-DON587'] },
   { id: 'marburg', name: 'Marburg virus disease', reports: ['2026-DON592'] },
   { id: 'seasonal-influenza', name: 'Seasonal influenza', reports: ['2025-DON586'] },
+  { id: 'sleeping-sickness', name: 'Sleeping sickness', reports: ['who-sleeping-sickness-chad-2024'] },
+  { id: 'salmonella', name: 'Salmonella', reports: ['cdc-salmonella-oysters-2026-10'] },
+  { id: 'dengue', name: 'Dengue', reports: ['paho-dengue-2026-02'] },
+  { id: 'chikungunya', name: 'Chikungunya', reports: ['paho-chikungunya-2026-02'] },
   { id: 'diphtheria', name: 'Diphtheria', reports: ['DON588'] },
 ]
 

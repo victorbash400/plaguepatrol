@@ -23,7 +23,7 @@ export function ChatMessage({ message, pending, reportIds, onOpenReport }: {
       <div className={styles.content}>
         <div className={styles.sender}>{user ? 'You' : 'Dispatch'}</div>
         {message.parts ? <ChatMessageParts parts={message.parts} /> : null}
-        {message.sources?.length ? <ChatSources label="WHO reports" sources={message.sources.map(source => ({
+        {message.sources?.length ? <ChatSources label="Reports" sources={message.sources.map(source => ({
           ...source,
           onOpen: !pending && reportIds.has(source.id) ? () => onOpenReport(source.id) : undefined,
         }))} /> : null}

@@ -1,4 +1,5 @@
 import { ExternalLink, SquareTerminal } from '../icons'
+import { reportPublisher } from '../../lib/outbreaks'
 import styles from './ChatSources.module.css'
 
 export function ChatSources({ label, sources }: { label: string; sources: { id?: string; title: string; url: string; onOpen?: () => void }[] }) {
@@ -12,7 +13,7 @@ export function ChatSources({ label, sources }: { label: string; sources: { id?:
               ? <button type="button" onClick={source.onOpen}>{source.title}</button>
               : <a href={source.url} target="_blank" rel="noreferrer">{source.title}</a>}
             {source.id && <a className={styles.citation} href={source.url} target="_blank" rel="noreferrer"
-              aria-label={`Open WHO source ${source.id}`}>{source.id}<ExternalLink size={12} aria-hidden="true" /></a>}
+              aria-label={`Open ${reportPublisher(source.id)} source ${source.id}`}>{source.id}<ExternalLink size={12} aria-hidden="true" /></a>}
           </li>
         ))}
       </ul>

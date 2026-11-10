@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { chatStreamType, type ChatEvent } from '../src/lib/chatEvents'
 import type { ChatMessage } from '../src/lib/outbreaks'
+import { reviewedReports } from '../src/lib/reviewedReports'
 import { createFeed } from './feed'
 import { AuthError, createAuth } from './auth'
 import { decodeRecording } from './transcription'
@@ -42,7 +43,13 @@ function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: st
 
 export function createApi(env: NodeJS.ProcessEnv) {
   const region = env.AWS_REGION || 'us-east-1'
-  const readFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region, env.AWS_PROFILE || undefined)
+  const readWhoFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region, env.AWS_PROFILE || undefined)
+  async function readFeed() {
+    const feed = await readWhoFeed()
+    const reports = [...feed.reports, ...reviewedReports]
+    reports.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    return { ...feed, reports }
+  }
   const chat = createChat(env, region)
   const auth = createAuth(env, region)
   let activeChats = 0

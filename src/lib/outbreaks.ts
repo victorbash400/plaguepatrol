@@ -1,3 +1,4 @@
+import { reviewedReportById } from './reviewedReports'
 import type { ChatPart } from './chatParts'
 
 export interface Country {
@@ -54,6 +55,23 @@ export function matchesWhoReportUrl(id: string, url: unknown) {
 export function normalizeWhoSource<T extends { id: string; url: string }>(source: T): T {
   const url = whoReportUrl(source.id)
   return source.url === url ? source : { ...source, url }
+}
+
+export function matchesReportUrl(id: string, url: unknown) {
+  const reviewed = reviewedReportById.get(id)
+  return reviewed ? url === reviewed.url : matchesWhoReportUrl(id, url)
+}
+
+export function normalizeReportSource<T extends { id: string; url: string }>(source: T): T {
+  return reviewedReportById.has(source.id) ? source : normalizeWhoSource(source)
+}
+
+export function reportPublisher(id: string) {
+  return reviewedReportById.get(id)?.publisher ?? 'WHO'
+}
+
+export function reportScope(id: string) {
+  return reviewedReportById.get(id)?.scope
 }
 
 export function reportDate(value: string) {

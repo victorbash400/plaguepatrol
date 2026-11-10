@@ -23,6 +23,19 @@ const geography: Record<string, Country[]> = {
   '2026-DON613': [congo, uganda],
   '2026-DON612': [congo, uganda],
   '2026-DON609': [country('356', 'India')],
+  '2026-DON608': [congo, uganda],
+  '2026-DON607': [congo, uganda],
+  '2026-DON606': [congo, uganda],
+  '2026-DON605': [congo, uganda],
+  '2026-DON603': [congo],
+  '2026-DON602': [congo, uganda],
+  '2026-DON598': [country('050', 'Bangladesh')],
+  '2026-DON597': [country('380', 'Italy')],
+  '2026-DON594': [country('050', 'Bangladesh')],
+  '2026-DON593': [country('356', 'India')],
+  '2026-DON592': [country('231', 'Ethiopia')],
+  '2025-DON590': [country('840', 'United States of America')],
+  '2025-DON589': [congo],
 }
 
 export function withReviewedCountries(report: Outbreak): Outbreak {

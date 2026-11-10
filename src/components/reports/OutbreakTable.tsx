@@ -1,4 +1,4 @@
-import { reportDate, type Outbreak } from '../../lib/outbreaks'
+import { reportDate, reportPublisher, reportScope, type Outbreak } from '../../lib/outbreaks'
 import { DiseaseIcon } from '../icons/DiseaseIcon'
 import table from '../ui/WorkspaceTable.module.css'
 import styles from './OutbreakTable.module.css'
@@ -19,9 +19,9 @@ export function OutbreakTable({ reports, selectedId, onSelect }: {
             <th scope="row"><button aria-pressed={selectedId === report.id} onClick={() => onSelect(report.id)}>
               <DiseaseIcon reportId={report.id} /><span>{report.title}</span>
             </button></th>
-            <td>{report.point?.name || report.countries.map(country => country.name).join(', ') || 'Unmapped'}</td>
+            <td>{report.point?.name || report.countries.map(country => country.name).join(', ') || reportScope(report.id) || 'Location not mapped'}</td>
             <td><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time></td>
-            <td><a href={report.url} target="_blank" rel="noreferrer">WHO</a></td>
+            <td><a href={report.url} target="_blank" rel="noreferrer">{reportPublisher(report.id)}</a></td>
           </tr>
         ))}
       </tbody>

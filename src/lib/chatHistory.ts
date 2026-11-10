@@ -1,4 +1,4 @@
-import { matchesWhoReportUrl, normalizeWhoSource, type ChatMessage } from './outbreaks'
+import { matchesReportUrl, normalizeReportSource, type ChatMessage } from './outbreaks'
 import { isFinishedChatPart } from './chatParts'
 
 export type Thread = {
@@ -19,7 +19,7 @@ function message(value: unknown, role: ChatMessage['role']): value is ChatMessag
     (value.parts === undefined || (role === 'assistant' && Array.isArray(value.parts) && value.parts.every(isFinishedChatPart))) &&
     (value.sources === undefined || (Array.isArray(value.sources) && value.sources.every(source =>
       record(source) && typeof source.id === 'string' && typeof source.title === 'string' &&
-      matchesWhoReportUrl(source.id, source.url),
+      matchesReportUrl(source.id, source.url),
     ))) &&
     (value.resources === undefined || (Array.isArray(value.resources) && value.resources.every(resource =>
       record(resource) && typeof resource.title === 'string' && typeof resource.url === 'string' &&
@@ -36,7 +36,7 @@ function thread(value: unknown): value is Thread {
 }
 
 function normalizeSources(message: ChatMessage): ChatMessage {
-  return message.sources ? { ...message, sources: message.sources.map(normalizeWhoSource) } : message
+  return message.sources ? { ...message, sources: message.sources.map(normalizeReportSource) } : message
 }
 
 function normalizeThread(thread: Thread): Thread {
