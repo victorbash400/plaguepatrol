@@ -5,6 +5,10 @@ import type { GeometryCollection, Topology } from 'topojson-specification'
 
 export const basemapUrl = 'https://tiles.openfreemap.org/styles/liberty'
 
+export function mapInk(globe: string, parchment: string): ['case', ['boolean', ['global-state', string], boolean], string, string] {
+  return ['case', ['boolean', ['global-state', 'patrol-flat'], false], parchment, globe]
+}
+
 const land = feature(topology as unknown as Topology, topology.objects.land as unknown as GeometryCollection)
 type Features = Extract<GeoJSONSourceSpecification['data'], { type: 'FeatureCollection' }>
 
@@ -34,26 +38,39 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
   const layers = style.layers.map(layer => {
     const source = 'source-layer' in layer ? layer['source-layer'] : undefined
     if (layer.type === 'background') {
-      return { ...layer, paint: { ...layer.paint, 'background-color': '#a96540' } }
+      return { ...layer, paint: { ...layer.paint, 'background-color': mapInk('#a96540', '#e5bd79') } }
     }
     if (layer.type === 'raster') {
       return {
         ...layer,
-        paint: { ...layer.paint, 'raster-saturation': -1, 'raster-contrast': .72, 'raster-brightness-max': .88, 'raster-opacity': .94 },
+        paint: {
+          ...layer.paint,
+          'raster-saturation': -1,
+          'raster-contrast': .16,
+          'raster-brightness-max': .80,
+          'raster-opacity': ['case', ['boolean', ['global-state', 'patrol-flat'], false], .30, .94] as const,
+        },
       }
     }
     if (layer.type === 'fill') {
-      const color = source === 'water' ? '#351823' : source === 'park' || source === 'landcover' ? '#ba783f' : '#c78a54'
-      return { ...layer, paint: { ...layer.paint, 'fill-color': color } }
+      const color = source === 'water' ? mapInk('#351823', '#e5cc9c')
+        : source === 'park' || source === 'landcover' ? mapInk('#ba783f', '#cba06a')
+        : mapInk('#c78a54', '#dab783')
+      return {
+        ...layer,
+        paint: { ...layer.paint, 'fill-color': color, ...(source === 'water' ? { 'fill-outline-color': mapInk('#351823', '#a58053') } : {}) },
+      }
     }
     if (layer.type === 'fill-extrusion') {
       return { ...layer, paint: { ...layer.paint, 'fill-extrusion-color': '#a76547', 'fill-extrusion-opacity': 1 } }
     }
     if (layer.type === 'line' && source === 'boundary') {
-      return { ...layer, layout: { ...layer.layout, visibility: 'visible' as const }, paint: { ...layer.paint, 'line-color': '#56301f' } }
+      return { ...layer, layout: { ...layer.layout, visibility: 'visible' as const }, paint: { ...layer.paint, 'line-color': mapInk('#56301f', '#734928') } }
     }
     if (layer.type === 'line' && (source === 'transportation' || source === 'waterway')) {
-      const color = source === 'waterway' ? '#654151' : layer.id.endsWith('casing') ? '#986347' : '#edbd7f'
+      const color = source === 'waterway' ? mapInk('#654151', '#9d875d')
+        : layer.id.endsWith('casing') ? mapInk('#986347', '#b58957')
+        : mapInk('#edbd7f', '#eac996')
       return { ...layer, paint: { ...layer.paint, 'line-color': color } }
     }
     if (layer.type === 'symbol') {
@@ -69,7 +86,7 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
             'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']] as const,
             ...(country ? { 'text-padding': 10, 'text-size': ['interpolate', ['linear'], ['zoom'], 0, 11, 3, 16, 8, 23] as const } : {}),
           },
-          paint: { ...layer.paint, 'text-color': '#ffebc1', 'text-halo-color': '#42221c', 'text-halo-width': 1.3 },
+          paint: { ...layer.paint, 'text-color': mapInk('#ffebc1', '#4d2c1a'), 'text-halo-color': mapInk('#42221c', '#eed1a1'), 'text-halo-width': 1.3 },
         }
       }
       return { ...layer, layout }
@@ -80,17 +97,18 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
   const relief = layers.findIndex(layer => layer.type === 'raster')
   layers.splice(relief < 0 ? 1 : relief + 1, 0, {
     id: 'patrol-land-tint', type: 'fill', source: 'patrol-land', maxzoom: 7,
-    paint: { 'fill-color': '#e68a38', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, .62, 5, .66, 7, .35] },
+    paint: { 'fill-color': mapInk('#e68a38', '#b98952'), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, .62, 5, .66, 7, .35] },
   })
   const labels = layers.findIndex(layer => layer.type === 'symbol')
   layers.splice(labels < 0 ? layers.length : labels, 0, {
     id: 'patrol-graticule', type: 'line', source: 'patrol-graticule', maxzoom: 5,
-    paint: { 'line-color': '#cd7848', 'line-width': .55, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 0, .26, 3, .32, 5, 0] },
+    paint: { 'line-color': mapInk('#cd7848', '#8e6746'), 'line-width': .55, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 0, .26, 3, .32, 5, 0] },
   })
 
   return {
     ...style,
     projection: { type: 'globe' },
+    state: { ...style.state, 'patrol-flat': { default: false } },
     sky: { 'sky-color': 'transparent', 'horizon-color': 'transparent', 'atmosphere-blend': 0 },
     sources: {
       ...style.sources,

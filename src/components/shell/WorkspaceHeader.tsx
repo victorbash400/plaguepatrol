@@ -36,7 +36,7 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
         </div>
       </div>
       <div className={styles.actions}>
-        <button className={skin.iconButton} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
+        <button className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
         <button className={skin.iconButton} aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin /></button>
         <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
       </div>

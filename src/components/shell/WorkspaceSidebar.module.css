@@ -11,6 +11,16 @@
 
 .panel { display: flex; flex: 1; min-height: 0; flex-direction: column; }
 .list { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 4px; overflow: auto; padding: 4px 2px; }
+.results {
+  flex: 0 1 auto;
+  min-height: 45px;
+  max-height: min(31dvh, 275px);
+  margin: 0 3px;
+  padding-block: 6px;
+  overflow: auto;
+  border-radius: 6px;
+  background: #250f19ef;
+}
 
 .navigation {
   display: flex;

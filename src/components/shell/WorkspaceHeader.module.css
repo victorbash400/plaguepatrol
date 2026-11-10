@@ -35,7 +35,12 @@
 .path .mobile { display: none; }
 .actions { gap: clamp(3px, .52vw, 9px); }
 .actions button { width: clamp(38px, 5.2vw, 75px); height: clamp(40px, 6.5dvh, 64px); }
-.actions button > span { width: 36px; }
+.actions .chatToggle > span {
+  width: clamp(43px, 4.4vw, 72px);
+  transform: translateY(-2px);
+  filter: drop-shadow(0 2px 2px #180a12);
+}
+.actions .chatToggle[aria-pressed='true'] { filter: brightness(1.22); }
 .actions button svg { width: clamp(16px, 2vw, 28px); height: auto; }
 
 .status { position: absolute; top: 100%; right: 12px; display: flex; align-items: center; gap: 5px; color: var(--text-secondary); }
@@ -48,9 +53,11 @@
   .path { gap: 3px; }
   .path .mobile { display: flex; }
   .path .back, .path > span { display: none; }
-  .views button { gap: 4px; padding-inline: 7px; }
+  .views { flex: 1; }
+  .views button { flex: 1; gap: 4px; padding-inline: 7px; }
   .views button span { font-size: 16px; }
-  .actions button > span { width: 28px; }
+  .actions button { width: 42px; }
+  .actions .chatToggle > span { width: 43px; }
 }
 
 @media (max-width: 380px) {

@@ -34,3 +34,7 @@
   .sky { background-position: 42% center; }
   .sky::before, .sky::after { width: 140%; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .sky::before, .sky::after { animation: none; opacity: .36; }
+}

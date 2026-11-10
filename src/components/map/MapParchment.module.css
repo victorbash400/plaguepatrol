@@ -1,0 +1,51 @@
+.stage, .sheet { position: absolute; inset: 0; }
+
+.stage[data-flat='true'] {
+  inset: clamp(50px, 6.2dvh, 70px) clamp(16px, 2.4vw, 44px) clamp(71px, 9dvh, 91px);
+  filter: drop-shadow(0 9px 10px #1a0912bd);
+}
+
+.stage[data-flat='true'] .sheet {
+  overflow: hidden;
+  background: #e5ba76;
+  clip-path: polygon(
+    0 1.6%, 6% 1.2%, 8% 2.5%, 14% 1.2%, 20% 0, 25% .8%, 29% 0,
+    36% 1.4%, 43% .4%, 51% 1.2%, 56% 0, 61% .7%, 65% 2%, 73% .6%,
+    82% 1.7%, 87% .2%, 92% 1.1%, 100% 0, 100% 99.1%, 93% 97.9%,
+    87% 99.4%, 81% 98.6%, 76% 100%, 68% 99%, 60% 99.8%, 54% 98.4%,
+    50% 99.2%, 43% 98.6%, 35% 99.8%, 29% 99%, 23% 97.7%, 17% 99.6%,
+    11% 98.5%, 5% 99.3%, 0 98%
+  );
+}
+
+.stage[data-flat='true'] .sheet::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, #6c341b70, transparent 11%, transparent 89%, #6b331c70),
+    radial-gradient(ellipse at 43% 37%, #fff4ca20 25%, transparent 54%, #8f492443 100%),
+    url('./assets/parchment-grain.svg') 0 0 / 145px 145px repeat;
+  opacity: .52;
+  mix-blend-mode: multiply;
+  content: '';
+}
+
+.stage[data-flat='true']::before, .stage[data-flat='true']::after {
+  position: absolute;
+  z-index: 2;
+  top: -2%;
+  bottom: -3%;
+  width: clamp(19px, 3.5vw, 58px);
+  pointer-events: none;
+  background: url('./assets/parchment-roll.svg') center / 100% 100% no-repeat;
+  content: '';
+}
+
+.stage[data-flat='true']::before { left: -2%; }
+.stage[data-flat='true']::after { right: -2%; transform: scaleX(-1); }
+
+@media (max-width: 760px) {
+  .stage[data-flat='true'] { inset: 54px 13px 91px; }
+}

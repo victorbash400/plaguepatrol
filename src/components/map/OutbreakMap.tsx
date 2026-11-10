@@ -1,5 +1,6 @@
 import type { Outbreak } from '../../lib/outbreaks'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { MapParchment } from './MapParchment'
 import { OutbreakMapControls } from './OutbreakMapControls'
 import { OutbreakMapOrientation } from './OutbreakMapOrientation'
 import { useOutbreakMap } from './useOutbreakMap'
@@ -15,7 +16,9 @@ export function OutbreakMap({ reports, selected, onCountry, onReport }: {
   const map = useOutbreakMap(reports, selected, onCountry, onReport)
   return (
     <div className={styles.surface}>
-      <div ref={map.host} className={styles.canvas} data-projection={map.globe ? 'globe' : 'flat'} role="region" aria-label="Interactive outbreak map" />
+      <MapParchment flat={!map.globe}>
+        <div ref={map.host} className={styles.canvas} data-projection={map.globe ? 'globe' : 'flat'} role="region" aria-label="Interactive outbreak map" />
+      </MapParchment>
       {map.error && <div className={`${skin.frame} ${styles.error}`} role="alert">
         Map unavailable
         <button className={skin.rail} type="button" onClick={map.retry}>Retry</button>

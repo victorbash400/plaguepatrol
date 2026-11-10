@@ -3,7 +3,7 @@ import { Map as MapLibre, setWorkerUrl, type CameraOptions, type GeoJSONSource }
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Outbreak } from '../../lib/outbreaks'
 import { emptyFeatures, outbreakFeatures } from './outbreakFeatures'
-import { basemapUrl, outbreakMapStyle } from './outbreakMapStyle'
+import { basemapUrl, mapInk, outbreakMapStyle } from './outbreakMapStyle'
 
 setWorkerUrl(workerUrl)
 
@@ -56,8 +56,8 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
       map.addLayer({
         id: areasLayer, type: 'fill', source: areasLayer,
         paint: {
-          'fill-color': ['case', ['boolean', ['get', 'selected'], false], '#ffc46c', '#a33336'],
-          'fill-outline-color': '#f9a450', 'fill-opacity': .45,
+          'fill-color': ['case', ['boolean', ['get', 'selected'], false], mapInk('#ffc46c', '#ae602e'), mapInk('#a33336', '#994832')],
+          'fill-outline-color': mapInk('#f9a450', '#8a462a'), 'fill-opacity': .45,
         },
       }, labels?.id)
       map.addLayer({
@@ -109,7 +109,9 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   }, [ready, reports, selected])
 
   useEffect(() => {
-    if (ready) instance.current?.setProjection({ type: globe ? 'globe' : 'mercator' })
+    if (!ready) return
+    instance.current?.setProjection({ type: globe ? 'globe' : 'mercator' })
+    instance.current?.setGlobalStateProperty('patrol-flat', !globe)
   }, [ready, globe])
 
   function reset() {

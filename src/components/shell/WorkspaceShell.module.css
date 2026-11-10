@@ -15,10 +15,10 @@
 .mapSurface[hidden], .chat[hidden] { display: none; }
 .reports { margin: 5px 0 14px; padding: 0 2px; overflow: auto; }
 .detail { position: absolute; top: 18px; right: 8px; width: min(360px, 46%); max-height: calc(100% - 36px); overflow: auto; }
-.chat { z-index: 4; flex: 0 0 clamp(315px, 33%, 458px); margin: clamp(45px, 11dvh, 110px) 0 clamp(44px, 13dvh, 125px); }
+.chat { z-index: 4; flex: 0 0 clamp(315px, 33%, 458px); margin: clamp(45px, 9dvh, 90px) 0 clamp(21px, 5.3dvh, 57px); }
 
 @container workspace (max-width: 860px) {
-  .chat { position: absolute; inset: 0 7px 0 auto; width: min(410px, calc(100% - 14px)); margin-block: 42px 50px; }
+  .chat { position: absolute; inset: 0 7px 0 auto; width: min(410px, calc(100% - 14px)); margin-block: 42px 23px; }
 }
 
 @media (max-width: 760px) {

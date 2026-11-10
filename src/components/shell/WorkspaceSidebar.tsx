@@ -71,6 +71,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
           <button className={`${skin.rail} ${styles.navigation} ${styles.home}`} aria-pressed={!following && !organizations && !reports && !selected}
             onClick={() => { onHome(); onClose() }}><PatrolIcon name="outpost" /> Home</button>
           <SidebarSearch query={query} onQuery={onQuery} label={organizations ? 'Search organizations' : 'Search outbreaks'} />
+          {children && <section className={styles.results} aria-label="Matching outbreak reports">{children}</section>}
           <nav className={styles.list} aria-label="Workspace">
             <div className={styles.section}>Workspace</div>
             <button className={`${skin.rail} ${styles.navigation}`} aria-expanded={organizationDrawerOpen} aria-label={organizationDrawerOpen ? 'Close organizations' : 'Open organizations'}
@@ -84,7 +85,6 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
             <div className={styles.section}>Pinned</div>
             <button className={`${skin.rail} ${styles.navigation}`} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
             {pinnedItems}
-            {children}
           </nav>
           <WorkspaceAccount name={accountName} onSignOut={onSignOut} />
         </div>
