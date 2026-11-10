@@ -1,0 +1,21 @@
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 2.5em;
+  aspect-ratio: 1;
+  background: url('./assets/field-icons.webp') no-repeat;
+  background-size: 300% 200%;
+}
+
+.outpost { background-position: 0 0; }
+.spyglass { background-position: 50% 0; }
+.watchtower { background-position: 100% 0; }
+.pathogen { background-position: 0 100%; }
+.flag { background-position: 50% 100%; }
+.radio { background-position: 100% 100%; }
+
+.responder {
+  background-image: url('./assets/patrol-avatar.webp');
+  background-size: cover;
+  background-position: center;
+}

@@ -1,0 +1,39 @@
+.footer {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-height: clamp(64px, 14dvh, 142px);
+  padding-top: 10px;
+}
+
+.avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(54px, 12dvh, 112px);
+  aspect-ratio: 1;
+  padding: 5px;
+  border: 3px solid #d08751;
+  border-radius: 50%;
+  background: #592d2a;
+  box-shadow: 0 0 0 2px #260e16, inset 0 0 0 2px #2a121c, 0 4px 9px #1c0a12b0;
+}
+
+.avatar:hover, .avatar[aria-expanded='true'] { border-color: #ffc382; }
+.avatar span { width: 100%; border-radius: 50%; }
+
+.account {
+  position: absolute;
+  z-index: 5;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 8px;
+  padding: 3px 6px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+
+.account button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; }
+.account [role='alert'] { color: var(--patrol-danger); }

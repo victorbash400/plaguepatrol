@@ -22,7 +22,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   onSignOut: () => Promise<void>
 }) {
   const workspace = useOutbreakWorkspace()
-  const [chatOpen, setChatOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(() => window.matchMedia('(min-width: 1150px) and (min-height: 580px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [listMode, setListMode] = useState(false)
   const [following, setFollowing] = useState(false)
@@ -123,7 +123,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           {following && <FollowedDiseases ids={workspace.follows.diseaseIds} onUnfollow={id => workspace.changeFollow('diseaseIds', id, false)} />}
           <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={workspace.setSelectedId} />
         </>}
-        detailSurface={report && !chatOpen && !organizations && <OutbreakDetails
+        detailSurface={report && !organizations && <OutbreakDetails
           report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed}
           onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
           onClose={() => workspace.setSelectedId(undefined)}

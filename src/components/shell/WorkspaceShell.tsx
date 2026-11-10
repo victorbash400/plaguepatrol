@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import skin from '../ui/patrol.module.css'
+import { WorkspaceAtmosphere } from './WorkspaceAtmosphere'
 import styles from './WorkspaceShell.module.css'
 
 export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportSurface, detailSurface, chatSurface, listMode, chatOpen }: {
@@ -13,17 +15,18 @@ export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportS
   chatOpen: boolean
 }) {
   return (
-    <main className={styles.shell}>
+    <main className={`${skin.theme} ${styles.shell}`}>
+      <WorkspaceAtmosphere />
       {sidebar}
       <div className={styles.main}>
         {header}
         <div className={styles.workspace}>
           <div className={styles.surface}>
             <section className={styles.mapSurface} hidden={listMode} aria-label="Outbreak map">{mapSurface}{mapDrawer}</section>
-            {listMode && <section id="workspace-report-view" className={styles.reports} aria-label="Report view">{reportSurface}</section>}
-            {detailSurface && <section className={styles.detail} aria-label="Report detail">{detailSurface}</section>}
+            {listMode && <section id="workspace-report-view" className={`${skin.frame} ${styles.reports}`} aria-label="Report view">{reportSurface}</section>}
+            {detailSurface && <section className={`${skin.frame} ${styles.detail}`} aria-label="Report detail">{detailSurface}</section>}
           </div>
-          <aside className={styles.chat} hidden={!chatOpen} aria-label="Chat">{chatSurface}</aside>
+          <aside className={`${skin.frame} ${styles.chat}`} hidden={!chatOpen} aria-label="Field Chat">{chatSurface}</aside>
         </div>
       </div>
     </main>

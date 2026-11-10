@@ -1,4 +1,4 @@
-import { Bug } from 'lucide-react'
+import { Bug } from '../icons'
 import { playMenuSound } from './menuSound'
 import styles from './SignInWelcome.module.css'
 

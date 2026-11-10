@@ -1,4 +1,4 @@
-import { ExternalLink, SquareTerminal } from 'lucide-react'
+import { ExternalLink, SquareTerminal } from '../icons'
 import styles from './ChatSources.module.css'
 
 export function ChatSources({ label, sources }: { label: string; sources: { id?: string; title: string; url: string; onOpen?: () => void }[] }) {

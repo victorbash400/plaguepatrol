@@ -13,7 +13,7 @@
 
 .tool > svg { flex-shrink: 0; }
 .tool strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.tool[data-status="error"] { color: #a53820; }
+.tool[data-status="error"] { color: var(--patrol-danger); }
 .tool[data-status="running"]::after {
   position: absolute;
   inset: -4px auto -4px -45%;

@@ -1,4 +1,5 @@
-import { ArrowUp, MapPin, Mic, Plus, Square } from 'lucide-react'
+import { MapPin, Mic, Plus, Send, Square } from '../icons'
+import skin from '../ui/patrol.module.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Outbreak } from '../../lib/outbreaks'
 import { useVoiceDraft } from './useVoiceDraft'
@@ -22,6 +23,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const wasOpen = useRef(open)
   const voice = useVoiceDraft(accountId, text => {
     setDraft(current => (current.trimEnd() + (current.trim() ? ' ' : '') + text).slice(0, 1200))
     input.current?.focus()
@@ -40,7 +42,8 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
   }, [draft])
 
   useEffect(() => {
-    if (open) input.current?.focus()
+    if (open && !wasOpen.current) input.current?.focus({ preventScroll: true })
+    wasOpen.current = open
   }, [open])
 
   async function send() {
@@ -62,18 +65,6 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
         {!dictating && !pending && failedDraft?.text === draft.trim() && failedDraft?.reportId === report?.id && <button type="button" onClick={() => void send()}>Retry</button>}
       </div>}
       <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
-        <textarea readOnly={dictating} ref={input} rows={1} value={draft} onChange={event => {
-          const value = event.target.value
-          setDraft(value)
-          if (!pending && value.endsWith('@') && (value.length === 1 || !value.at(-2)?.trim())) setPicking(true)
-        }} maxLength={1200}
-          placeholder="Message" aria-label="Message" onKeyDown={event => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              send()
-            }
-          }}
-        />
         {voice.phase !== 'idle' ? <VoiceRecording phase={voice.phase} analyser={voice.analyser} onStop={voice.stop} onCancel={voice.cancel} /> :
         <div className={styles.row}>
           <button type="button" disabled={pending} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
@@ -81,10 +72,24 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
             aria-label={`Location of interest: ${location}. ${report ? 'Open map.' : 'Select report.'}`}
             aria-haspopup={report ? undefined : 'dialog'} onClick={() => report ? onOpenMap(report) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
           {!pending && <button className={styles.mic} type="button" aria-label="Dictate message" title="Dictate message" onClick={voice.start}><Mic size={17} /></button>}
-          {pending
-            ? <button className={styles.stop} type="button" onClick={onCancel} aria-label="Stop response"><Square size={16} /></button>
-            : <button className={styles.send} type="submit" disabled={!draft.trim()} aria-label="Send message"><ArrowUp size={16} /></button>}
         </div>}
+        <div className={styles.dispatch}>
+          <textarea readOnly={dictating} ref={input} rows={1} value={draft} onChange={event => {
+            const value = event.target.value
+            setDraft(value)
+            if (!pending && value.endsWith('@') && (value.length === 1 || !value.at(-2)?.trim())) setPicking(true)
+          }} maxLength={1200}
+            placeholder="Write a dispatch…" aria-label="Message" onKeyDown={event => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                send()
+              }
+            }}
+          />
+          {pending
+            ? <button className={skin.iconButton} type="button" onClick={onCancel} aria-label="Stop response"><Square size={19} /></button>
+            : <button className={skin.iconButton} type="submit" disabled={dictating || !draft.trim()} aria-label="Send message"><Send size={21} /></button>}
+        </div>
         {voice.error && <div className={styles.voiceError} role="alert">
           {voice.error}
           {voice.retry && <button type="button" disabled={pending} onClick={voice.retry}>Retry</button>}

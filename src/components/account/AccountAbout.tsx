@@ -1,4 +1,4 @@
-import { ArrowLeft, Building2, Map, MessageSquare } from 'lucide-react'
+import { ArrowLeft, Building2, Map, MessageSquare } from '../icons'
 import { AccountPanel } from './AccountPanel'
 import styles from './AccountAbout.module.css'
 import panelStyles from './AccountPanel.module.css'

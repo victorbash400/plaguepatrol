@@ -1,6 +1,32 @@
 .surface, .canvas { position: absolute; inset: 0; }
-.surface { background: #eef0f1; }
-.credit { position: absolute; right: 12px; bottom: 8px; z-index: 2; padding: 2px 4px; border-radius: 6px; background: var(--surface-raised); color: var(--text-muted); font-size: 9px; }
+
+.canvas[data-projection='globe'] :global(.maplibregl-canvas) {
+  filter: drop-shadow(-2px -1px 0 #ffab63) drop-shadow(-4px -3px 9px #ff6d35b0);
+}
+
+.credit {
+  position: absolute;
+  z-index: 2;
+  right: 4px;
+  bottom: 6px;
+  padding: 5px 14px;
+  color: var(--text-primary);
+  font: 400 10px / 1.35 var(--patrol-reading);
+}
+
 .credit a { color: inherit; }
-.error { position: absolute; left: 50%; top: 50%; z-index: 5; display: grid; gap: 8px; min-width: 200px; padding: 12px 16px; transform: translate(-50%, -50%); border-radius: 10px; background: var(--surface-raised); font-size: 12px; }
-.error button { justify-self: start; padding: 6px 10px; border-radius: 6px; background: var(--accent-subtle); }
+
+.error {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  min-width: 200px;
+  gap: 8px;
+  padding: 12px 16px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.error button { justify-self: center; min-width: 74px; padding: 6px 13px; }

@@ -1,4 +1,6 @@
-import { PanelLeft, PanelLeftClose, SquarePen, X } from 'lucide-react'
+import { PanelLeft, PanelLeftClose, SquarePen, X } from '../icons'
+import { PatrolIcon } from '../icons/PatrolIcon'
+import skin from '../ui/patrol.module.css'
 import { ChatActions } from './ChatActions'
 import styles from './ChatHeader.module.css'
 
@@ -16,11 +18,16 @@ export function ChatHeader({ historyOpen, onHistory, onNew, onClose, actions, pe
   const HistoryIcon = historyOpen ? PanelLeftClose : PanelLeft
   return (
     <header className={styles.header}>
-      <button aria-label={historyOpen ? 'Close chats' : 'Chats'} aria-expanded={historyOpen} onClick={onHistory}><HistoryIcon /></button>
-      <span>Chat</span>
-      <button aria-label="New chat" title="New chat" disabled={pending} onClick={onNew}><SquarePen /></button>
-      <ChatActions disabled={!actions || pending} title={title} onRename={onRename} onDelete={onDelete} />
-      <button aria-label="Close chat" title="Close chat" onClick={onClose}><X /></button>
+      <div className={`${skin.rail} ${styles.title}`}>
+        <PatrolIcon name="radio" className={styles.radio} />
+        <h2>Field Chat</h2>
+        <button className={skin.iconButton} aria-label="Close chat" title="Close chat" onClick={onClose}><X /></button>
+      </div>
+      <div className={styles.tools}>
+        <button aria-label={historyOpen ? 'Close chats' : 'Chats'} aria-expanded={historyOpen} onClick={onHistory}><HistoryIcon /></button>
+        <button aria-label="New chat" title="New chat" disabled={pending} onClick={onNew}><SquarePen /></button>
+        <ChatActions disabled={!actions || pending} title={title} onRename={onRename} onDelete={onDelete} />
+      </div>
     </header>
   )
 }

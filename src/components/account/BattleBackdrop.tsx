@@ -1,4 +1,4 @@
-import { Pause, Play } from 'lucide-react'
+import { Pause, Play } from '../icons'
 import { useState } from 'react'
 import { BattleStreams } from './BattleStreams'
 import { MenuAmbience } from './MenuAmbience'

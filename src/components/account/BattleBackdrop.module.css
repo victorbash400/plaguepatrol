@@ -27,7 +27,7 @@
 }
 
 .skySmoke, .groundSmoke {
-  background: url('./assets/patrol-smoke.webp') center / contain no-repeat;
+  background: url('../ui/assets/patrol-smoke.webp') center / contain no-repeat;
 }
 
 .skySmoke {
@@ -88,7 +88,7 @@
   width: 44px;
   height: 44px;
   place-items: center;
-  background: url('./assets/patrol-icon-button.svg') center / contain no-repeat;
+  background: url('../ui/assets/patrol-icon-button.svg') center / contain no-repeat;
   color: var(--account-ink);
   transition: filter 140ms ease, transform 140ms ease;
 }

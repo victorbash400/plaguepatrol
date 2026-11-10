@@ -1,4 +1,4 @@
-import { SquareTerminal } from 'lucide-react'
+import { SquareTerminal } from '../icons'
 import { chatTools, type ChatPart } from '../../lib/chatParts'
 import styles from './ChatToolIndicator.module.css'
 

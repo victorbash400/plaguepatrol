@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X } from '../icons'
 import { reportDate, type Outbreak, type OutbreakFeed } from '../../lib/outbreaks'
 import styles from './OutbreakList.module.css'
 

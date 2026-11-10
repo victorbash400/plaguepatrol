@@ -1,4 +1,5 @@
-import { Plus } from 'lucide-react'
+import { Plus } from '../icons'
+import skin from '../ui/patrol.module.css'
 import styles from './ChatHistory.module.css'
 
 export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
@@ -9,8 +10,8 @@ export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
   onNew: () => void
 }) {
   return (
-    <nav className={styles.history} aria-label="Chats">
-      <button className={styles.create} disabled={pending} onClick={onNew}><Plus size={16} /> New chat</button>
+    <nav className={`${skin.frame} ${styles.history}`} aria-label="Chats">
+      <button className={`${skin.rail} ${styles.create}`} disabled={pending} onClick={onNew}><Plus size={16} /> New chat</button>
       <div className={styles.items}>
         {threads.map(thread => (
           <button key={thread.id} disabled={pending} aria-current={thread.id === currentId ? 'true' : undefined}

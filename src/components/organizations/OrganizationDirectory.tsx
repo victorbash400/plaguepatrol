@@ -1,4 +1,4 @@
-import { Building2, ExternalLink } from 'lucide-react'
+import { Building2, ExternalLink } from '../icons'
 import { searchOrganizations } from '../../lib/organizations'
 import styles from './OrganizationDirectory.module.css'
 

@@ -1,5 +1,7 @@
-import { ArrowLeft, Map, MessageCircle, PanelLeft, Pin, RefreshCw, Table2 } from 'lucide-react'
+import { ArrowLeft, Map, PanelLeft, Pin, RefreshCw, Table2 } from '../icons'
 import type { ReactNode } from 'react'
+import { PatrolIcon } from '../icons/PatrolIcon'
+import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
 export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
@@ -20,27 +22,27 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
 }) {
   return (
     <header className={styles.header}>
-      <nav className={styles.path} aria-label="Workspace">
-        <button className={styles.mobile} onClick={onMenu} aria-label="Open navigation"><PanelLeft size={17} /></button>
-        <button className={styles.back} onClick={onHome} aria-label="Home"><ArrowLeft size={16} /></button>
-        <span>Home</span>
-        <span className={styles.separator}>/</span>
-        <span>{organizations ? 'Organizations' : listMode ? 'Table' : 'Map'}</span>
-      </nav>
-      {feedStatus}
-      {followError && <p className={styles.followError} role="alert">{followError}</p>}
+      <div className={`${skin.rail} ${styles.navigation}`}>
+        <nav className={styles.path} aria-label="Workspace">
+          <button className={styles.mobile} onClick={onMenu} aria-label="Open navigation"><PanelLeft size={20} /></button>
+          <button className={styles.back} onClick={onHome} aria-label="Home"><ArrowLeft size={27} /></button>
+          <span>Home</span>
+          <span className={styles.separator}>/</span>
+          <span>{organizations ? 'Organizations' : listMode ? 'Table' : 'Map'}</span>
+        </nav>
+        <div className={styles.views} role="group" aria-label="View">
+          <button className={skin.rail} aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map /><span>Map</span></button>
+          <button className={skin.rail} aria-label="Table" aria-pressed={listMode} onClick={() => onMode(true)}><Table2 /><span>Table</span></button>
+        </div>
+      </div>
       <div className={styles.actions}>
-        <div className={styles.group}>
-          <button aria-label="Chat" title="Chat" aria-pressed={chatOpen} onClick={onChat}><MessageCircle size={18} /></button>
-        </div>
-        <div className={styles.group} role="group" aria-label="View">
-          <button aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map size={17} /></button>
-          <button aria-pressed={listMode} onClick={() => onMode(true)}><Table2 size={16} /> Table</button>
-        </div>
-        <div className={styles.group}>
-          <button aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin size={17} /></button>
-          <button aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw size={17} /></button>
-        </div>
+        <button className={skin.iconButton} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
+        <button className={skin.iconButton} aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin /></button>
+        <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
+      </div>
+      <div className={styles.status}>
+        {feedStatus}
+        {followError && <p className={styles.followError} role="alert">{followError}</p>}
       </div>
     </header>
   )

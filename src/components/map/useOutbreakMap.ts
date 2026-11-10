@@ -7,7 +7,7 @@ import { basemapUrl, outbreakMapStyle } from './outbreakMapStyle'
 
 setWorkerUrl(workerUrl)
 
-const center: [number, number] = [28, 18]
+const center: [number, number] = [27, 17]
 const areasLayer = 'outbreak-areas'
 const pointsLayer = 'outbreak-points'
 
@@ -55,13 +55,16 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
       const labels = map.getStyle().layers.find(layer => layer.type === 'symbol')
       map.addLayer({
         id: areasLayer, type: 'fill', source: areasLayer,
-        paint: { 'fill-color': ['case', ['boolean', ['get', 'selected'], false], '#385d70', '#6e96a3'], 'fill-opacity': 0.42 },
+        paint: {
+          'fill-color': ['case', ['boolean', ['get', 'selected'], false], '#ffc46c', '#a33336'],
+          'fill-outline-color': '#f9a450', 'fill-opacity': .45,
+        },
       }, labels?.id)
       map.addLayer({
         id: pointsLayer, type: 'circle', source: pointsLayer,
         paint: {
-          'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 7, 5],
-          'circle-color': '#385d70', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 1.5,
+          'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 8, 6],
+          'circle-color': '#ab4126', 'circle-stroke-color': '#ffc66b', 'circle-stroke-width': 2,
         },
       })
       const layers = [pointsLayer, areasLayer]
@@ -128,7 +131,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
 
   return {
     host, ready, error, globe, reset, orient,
-    projection: () => setGlobe(current => !current),
+    projection: setGlobe,
     zoom: (direction: number) => {
       const map = instance.current
       if (map) map.easeTo({ zoom: map.getZoom() + direction, duration: duration(300) })

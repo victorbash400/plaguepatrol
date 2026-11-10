@@ -1,4 +1,4 @@
-import { Square, X } from 'lucide-react'
+import { Square, X } from '../icons'
 import { AccountSpinner } from '../account/AccountSpinner'
 import { VoiceWaveform } from './VoiceWaveform'
 import styles from './VoiceRecording.module.css'

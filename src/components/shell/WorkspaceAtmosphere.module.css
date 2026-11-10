@@ -1,0 +1,36 @@
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #3e101d url('./assets/field-night.webp') center / cover no-repeat;
+}
+
+.sky::before, .sky::after {
+  position: absolute;
+  width: 92%;
+  height: 52%;
+  content: '';
+  background: url('../ui/assets/patrol-smoke.webp') center / contain no-repeat;
+  animation: drift 58s -16s ease-in-out infinite;
+}
+
+.sky::before { left: -28%; bottom: -12%; }
+.sky::after {
+  right: -24%;
+  bottom: -20%;
+  scale: -1 1;
+  animation-duration: 73s;
+  animation-delay: -49s;
+}
+
+@keyframes drift {
+  0%, 100% { transform: translate(-6%, 4%) scale(.98); opacity: .32; }
+  50% { transform: translate(13%, -7%) scale(1.14); opacity: .51; }
+}
+
+@media (max-width: 760px) {
+  .sky { background-position: 42% center; }
+  .sky::before, .sky::after { width: 140%; }
+}

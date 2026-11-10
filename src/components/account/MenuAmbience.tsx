@@ -1,4 +1,4 @@
-import { Volume2, VolumeX } from 'lucide-react'
+import { Volume2, VolumeX } from '../icons'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import track from '../../../sounds/idoberg-halloween-pad-v2-249318.mp3'
 import { getMenuAudioContext } from './menuSound'

@@ -1,0 +1,27 @@
+.brand {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  width: min(88%, 275px, 30dvh);
+  aspect-ratio: 280 / 208;
+  flex: none;
+  margin: 0 auto 10px;
+  padding: 8px 0 12px;
+  background: url('../ui/assets/field-insignia.svg') center / contain no-repeat;
+  color: var(--text-primary);
+  font: 400 clamp(27px, min(3.05vw, 5.1dvh), 55px) / .98 var(--patrol-display);
+  letter-spacing: .06em;
+  text-align: center;
+  text-shadow: 0 3px #210d15;
+  text-transform: uppercase;
+  filter: drop-shadow(0 5px 5px #180810a8);
+}
+
+.emblem { width: .65em; height: .65em; margin-bottom: .08em; color: var(--accent); stroke-width: 1.5; }
+.close { display: none; }
+
+@media (max-width: 760px) {
+  .brand { font-size: clamp(25px, 5.4dvh, 45px); }
+  .close { position: absolute; top: 0; right: -24px; display: grid; place-items: center; width: 38px; height: 38px; }
+}

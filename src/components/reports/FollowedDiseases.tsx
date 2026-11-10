@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { X } from '../icons'
 import { diseases } from '../../lib/diseases'
 import styles from './FollowedDiseases.module.css'
 

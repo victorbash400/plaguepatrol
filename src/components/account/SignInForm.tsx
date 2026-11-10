@@ -1,4 +1,4 @@
-import { ArrowLeft, LockKeyhole, Mail, UserRound } from 'lucide-react'
+import { ArrowLeft, LockKeyhole, Mail, UserRound } from '../icons'
 import { useEffect, useRef, useState } from 'react'
 import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
 import { AccountSpinner } from './AccountSpinner'

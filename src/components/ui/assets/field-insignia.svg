@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 208">
+  <defs>
+    <linearGradient id="edge" x2="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f3b580"/><stop offset=".33" stop-color="#a34f33"/><stop offset=".63" stop-color="#734035"/><stop offset="1" stop-color="#d48251"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#502029"/><stop offset="1" stop-color="#2b131d"/>
+    </linearGradient>
+  </defs>
+  <path d="M23 48Q53 48 84 32l9-16 35-7 5-7h14l5 7 35 7 9 16q31 16 61 16l19 22q-18 48-5 90l-20 24q-43-9-84 9l-27 14-27-14q-41-18-84-9L9 160q13-42-5-90Z" fill="url(#edge)" stroke="#150a11" stroke-width="4"/>
+  <path d="M27 55Q58 54 91 38l10-15 33-7 6-7 6 7 33 7 10 15q33 16 64 17l15 17q-17 46-5 87l-15 17q-46-7-86 10l-22 12-22-12q-40-17-86-10l-15-17q12-41-5-87Z" fill="url(#face)" stroke="#e09a64" stroke-width="1.5"/>
+  <path d="M35 63q29-2 62-18l10-15m138 33q-29-2-62-18l-10-15M36 166q40-6 84 13l20 11 20-11q44-19 84-13" fill="none" stroke="#a55742" stroke-width="1.4"/>
+  <path d="m25 55 7 1-1 7-8-1Zm230 0 2 7-8 1-1-7ZM25 162l7 1-1 7-8-2Zm230 0 2 6-8 2-1-7Z" fill="#25121b" stroke="#c17753"/>
+</svg>

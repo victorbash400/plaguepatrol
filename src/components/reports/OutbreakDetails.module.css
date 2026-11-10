@@ -1,11 +1,9 @@
 .detail { padding: 12px; display: grid; gap: 8px; font-size: var(--text-sm); }
-.detail h1 { font-size: var(--text-base); }
+.detail h1 { color: var(--text-primary); font: 400 23px / 1.1 var(--patrol-display); }
 .detail p { color: var(--text-secondary); }
 .detail a, .actions button { display: inline-flex; align-items: center; gap: 5px; }
 .detail a { justify-self: start; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.actions button { background: var(--surface-base); padding: 5px 8px; border-radius: 6px; }
-.actions button:hover, .actions button[aria-pressed="true"] { background: var(--surface-inset); }
+.actions button { min-height: 40px; padding: 6px 15px; }
 .heading { display: flex; align-items: start; gap: 8px; justify-content: space-between; }
-.heading button { display: grid; place-items: center; padding: 4px; border-radius: 6px; }
-.heading button:hover { background: var(--surface-inset); }
+.heading button { display: grid; place-items: center; width: 31px; height: 31px; flex: none; }

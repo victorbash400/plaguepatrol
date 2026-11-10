@@ -1,6 +1,6 @@
 .directory { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; }
 .directory th, .directory td { padding: 9px 12px; vertical-align: top; }
-.directory th { font-weight: 550; }
+.directory th { color: var(--accent); font: 400 18px / 1.1 var(--patrol-display); letter-spacing: .035em; }
 .directory thead, .directory tr:nth-child(even) { background: var(--surface-base); }
 .directory a, .directory span { display: inline-flex; align-items: center; gap: 6px; }
 .directory svg { flex-shrink: 0; }

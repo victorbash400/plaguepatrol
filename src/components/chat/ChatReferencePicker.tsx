@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, Globe2, Search, X } from 'lucide-react'
+import { FileText, Globe2, Search, X } from '../icons'
 import type { Outbreak } from '../../lib/outbreaks'
+import skin from '../ui/patrol.module.css'
 import styles from './ChatReferencePicker.module.css'
 
 export function ChatReferencePicker({ reports, onSelect, onClose }: {
@@ -18,13 +19,13 @@ export function ChatReferencePicker({ reports, onSelect, onClose }: {
   const search = query.trim().toLowerCase()
 
   return (
-    <dialog ref={dialog} aria-label="Select report" className={styles.picker} onCancel={event => {
+    <dialog ref={dialog} aria-label="Select report" className={`${skin.frame} ${styles.picker}`} onCancel={event => {
       event.preventDefault()
       onClose()
     }}>
       <header className={styles.header}>
         <span>Select</span>
-        <button aria-label="Close report picker" onClick={onClose}><X size={18} /></button>
+        <button className={skin.iconButton} aria-label="Close report picker" onClick={onClose}><X size={18} /></button>
       </header>
       <label className={styles.search}><Search size={16} />
         <input ref={input} type="text" aria-label="Search reports" placeholder="Search" value={query} onChange={event => setQuery(event.target.value)} />

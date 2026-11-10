@@ -30,7 +30,7 @@
   justify-content: center;
   min-height: 48px;
   padding: 4px 14px;
-  background: url('./assets/patrol-button.svg') center / 100% 100% no-repeat;
+  background: url('../ui/assets/patrol-button.svg') center / 100% 100% no-repeat;
   color: var(--account-ink);
   font: 400 23px / 1 'Pirata One', Georgia, serif;
   text-shadow: 0 2px #281018;

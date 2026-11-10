@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import '@fontsource/pirata-one/latin-400.css'
 import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
+import skin from '../ui/patrol.module.css'
 import { AccountAbout } from './AccountAbout'
 import { AccountSpinner } from './AccountSpinner'
 import { BattleBackdrop } from './BattleBackdrop'
@@ -35,7 +36,7 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
 
   if (state?.user) return children(state.user, signOut)
   return (
-    <main className={styles.scene}>
+    <main className={`${skin.theme} ${styles.scene}`}>
       {!state ? (
         <div className={styles.status}>
           {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <AccountSpinner label="Loading account" />}

@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react'
+import { ExternalLink } from '../icons'
 import { responseLinks } from '../../lib/organizations'
 import styles from './ResponseLinks.module.css'
 

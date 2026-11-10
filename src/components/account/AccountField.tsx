@@ -1,4 +1,4 @@
-import { Eye, EyeOff, type LucideIcon } from 'lucide-react'
+import { Eye, EyeOff, type LucideIcon } from '../icons'
 import { useState, type ComponentProps } from 'react'
 import styles from './AccountField.module.css'
 
