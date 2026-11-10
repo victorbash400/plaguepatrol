@@ -22,6 +22,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
   const [failedDraft, setFailedDraft] = useState<{ text: string; reportId?: string }>()
   const [draft, setDraft] = useState('')
   const [picking, setPicking] = useState(false)
+  const selectButton = useRef<HTMLButtonElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const wasOpen = useRef(open)
   const voice = useVoiceDraft(accountId, text => {
@@ -67,7 +68,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
       <form className={styles.form} onSubmit={event => { event.preventDefault(); send() }}>
         {voice.phase !== 'idle' ? <VoiceRecording phase={voice.phase} analyser={voice.analyser} onStop={voice.stop} onCancel={voice.cancel} /> :
         <div className={styles.row}>
-          <button type="button" disabled={pending} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
+          <button type="button" disabled={pending} ref={selectButton} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
           <button type="button" disabled={pending} className={styles.location} title={`Location of interest: ${location}`}
             aria-label={`Location of interest: ${location}. ${report ? 'Open map.' : 'Select report.'}`}
             aria-haspopup={report ? undefined : 'dialog'} onClick={() => report ? onOpenMap(report) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
@@ -96,7 +97,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
           <button type="button" onClick={voice.dismissError}>Dismiss</button>
         </div>}
       </form>
-      {picking && <ChatReferencePicker reports={reports} onClose={() => setPicking(false)} onSelect={next => {
+      {picking && <ChatReferencePicker target={selectButton} reports={reports} onClose={() => setPicking(false)} onSelect={next => {
         onSelect(next)
         setDraft(current => current.endsWith('@') ? current.slice(0, -1) : current)
         setPicking(false)

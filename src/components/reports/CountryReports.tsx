@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import type { Outbreak } from '../../lib/outbreaks'
 import { ChevronDown, MapPin } from '../icons'
+import { PatrolPresence } from '../ui/PatrolPresence'
 import { OutbreakList } from './OutbreakList'
 import styles from './CountryReports.module.css'
 
@@ -29,14 +30,14 @@ export function CountryReports({ country, reports, selectedId, onSelect }: {
           {reports.length}<ChevronDown size={15} aria-hidden="true" />
         </button>}
       </div>
-      {open && <div id={listId} className={styles.reports} onKeyDown={event => {
+      <PatrolPresence target={trigger} id={listId} className={styles.reports} onKeyDown={event => {
         if (event.key === 'Escape') close()
       }}>
-        <OutbreakList reports={reports} selectedId={selectedId} loading={false} onSelect={id => {
+        {open && <OutbreakList reports={reports} selectedId={selectedId} loading={false} onSelect={id => {
           onSelect(id)
           close()
-        }} />
-      </div>}
+        }} />}
+      </PatrolPresence>
     </section>
   )
 }

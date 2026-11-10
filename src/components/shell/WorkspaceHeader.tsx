@@ -4,9 +4,11 @@ import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ mapButton, chatButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ navigationButton, mapButton, chatButton, tableButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+  navigationButton: RefObject<HTMLButtonElement>
   mapButton: RefObject<HTMLButtonElement>
   chatButton: RefObject<HTMLButtonElement>
+  tableButton: RefObject<HTMLButtonElement>
   organizations: boolean
   following: boolean
   listMode: boolean
@@ -27,7 +29,7 @@ export function WorkspaceHeader({ mapButton, chatButton, organizations, followin
     <header className={styles.header}>
       <div className={`${skin.rail} ${styles.navigation}`}>
         <nav className={styles.path} aria-label="Workspace">
-          <button className={styles.mobile} onClick={onMenu} aria-label="Open navigation"><PanelLeft size={20} /></button>
+          <button ref={navigationButton} className={styles.mobile} onClick={onMenu} aria-label="Open navigation"><PanelLeft size={20} /></button>
           <button className={styles.back} onClick={onHome} aria-label="Home"><ArrowLeft size={27} /></button>
           <span>Home</span>
           <span className={styles.separator}>/</span>
@@ -35,7 +37,7 @@ export function WorkspaceHeader({ mapButton, chatButton, organizations, followin
         </nav>
         <div className={styles.views} role="group" aria-label="View">
           <button ref={mapButton} className={skin.rail} aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map /><span>Map</span></button>
-          <button className={skin.rail} aria-label="Table" aria-pressed={listMode} onClick={() => onMode(true)}><Table2 /><span>Table</span></button>
+          <button ref={tableButton} className={skin.rail} aria-label="Table" aria-pressed={listMode} onClick={() => onMode(true)}><Table2 /><span>Table</span></button>
         </div>
       </div>
       <div className={styles.actions}>

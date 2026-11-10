@@ -32,11 +32,13 @@ export function ChatActions({ disabled, title, onRename, onDelete }: {
         aria-expanded={!!mode && !disabled} disabled={disabled} onClick={() => setMode(mode ? undefined : 'menu')}>
         <Ellipsis size={18} strokeWidth={1.8} />
       </button>
-      <PatrolPresence className={`${skin.frame} ${styles.menu}`}>{!disabled && mode === 'menu' && <>
+      <PatrolPresence target={trigger} className={`${skin.frame} ${styles.menu}`}>{!disabled && mode === 'menu' && <>
         <button onClick={() => setMode('rename')}><Pencil size={15} /> Rename</button>
         <button onClick={() => { close(); onDelete() }}><Trash2 size={15} /> Delete</button>
       </>}</PatrolPresence>
-      {!disabled && mode === 'rename' && <ChatRename title={title} onSave={name => { close(); onRename(name) }} />}
+      <PatrolPresence target={trigger} className={styles.rename}>
+        {!disabled && mode === 'rename' && <ChatRename title={title} onSave={name => { close(); onRename(name) }} />}
+      </PatrolPresence>
     </div>
   )
 }

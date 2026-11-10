@@ -24,4 +24,6 @@
 
 .detailActions { position: sticky; top: 0; z-index: 3; height: 0; display: flex; justify-content: flex-end; pointer-events: none; }
 .detailActions button { display: grid; place-items: center; width: 40px; height: 40px; pointer-events: auto; }
-.detail[data-genie-closing='true'][data-presence='closing'] { visibility: hidden; }
+.tableActions { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; padding: 0 4px 5px; background: var(--surface-base); }
+.tableActions button { display: grid; place-items: center; width: 42px; height: 42px; }
+.reports:has(.tableActions) { --table-sticky-offset: 47px; }

@@ -1,27 +1,21 @@
-import { useLayoutEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
-import styles from './PatrolPresence.module.css'
+import { useLayoutEffect, useState, type ComponentPropsWithoutRef, type RefObject } from 'react'
+import { useWindowMotion } from './useWindowMotion'
 
-export function PatrolPresence({ children, className, ...props }: ComponentPropsWithoutRef<'section'> & { children?: ReactNode }) {
+export function PatrolPresence({ children, target, ...props }: ComponentPropsWithoutRef<'section'> & { target?: RefObject<HTMLElement> }) {
   const [previous, setPrevious] = useState(children)
   const present = Boolean(children)
+  const mounted = present || Boolean(previous)
+  const panel = useWindowMotion<HTMLElement>(present, mounted, target, () => setPrevious(undefined))
 
   useLayoutEffect(() => {
     if (present) setPrevious(children)
   }, [children, present])
 
-  if (!present && !previous) return null
-
+  if (!mounted) return null
   return (
-    <section {...props} className={`${styles.surface} ${className ?? ''}`} data-presence={present ? 'open' : 'closing'}
-      ref={element => {
-        if (!element) return
-        element.inert = !present
-        if (present) delete element.dataset.genieClosing
-      }}
-      aria-hidden={!present || undefined}
-      onAnimationEnd={event => {
-        if (event.target === event.currentTarget && !present) setPrevious(undefined)
-      }}>
+    <section {...props} data-presence={present ? 'open' : 'closing'}
+      ref={element => { panel.current = element; if (element) element.inert = !present }}
+      aria-hidden={!present || undefined}>
       {present ? children : previous}
     </section>
   )

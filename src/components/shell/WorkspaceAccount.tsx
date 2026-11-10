@@ -20,7 +20,7 @@ export function WorkspaceAccount({ name, onSignOut }: { name: string; onSignOut:
       <button ref={trigger} className={styles.avatar} aria-label="Account menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <PatrolIcon name="responder" />
       </button>
-      <PatrolPresence className={`${skin.frame} ${styles.account}`}>{open && <>
+      <PatrolPresence target={trigger} className={`${skin.frame} ${styles.account}`}>{open && <>
         <span>{name}</span>
         <button className={skin.rail} onClick={() => {
           setError('')

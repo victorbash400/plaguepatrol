@@ -1,5 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { PatrolIcon } from '../icons/PatrolIcon'
+import { useWindowMotion } from '../ui/useWindowMotion'
 import skin from '../ui/patrol.module.css'
 import { SidebarSearch } from './SidebarSearch'
 import { WorkspaceAccount } from './WorkspaceAccount'
@@ -14,11 +15,13 @@ function subscribeToViewport(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
-export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, accountName, followingPreview, children }: {
+export function WorkspaceSidebar({ open, navigationButton, onClose, onHome, onFollowing, followingButton, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, accountName, followingPreview, children }: {
   open: boolean
+  navigationButton: RefObject<HTMLButtonElement>
   onClose: () => void
   onHome: () => void
   onFollowing: () => void
+  followingButton: RefObject<HTMLButtonElement>
   following: boolean
   organizations: boolean
   organizationDrawerOpen: boolean
@@ -33,9 +36,11 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
   followingPreview: ReactNode
   children: ReactNode
 }) {
-  const sidebar = useRef<HTMLElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const narrow = useSyncExternalStore(subscribeToViewport, () => window.matchMedia(narrowViewport).matches, () => false)
+  const [retained, setRetained] = useState(open)
+  if (open && !retained) setRetained(true)
+  const sidebar = useWindowMotion<HTMLElement>(open, narrow && (open || retained), navigationButton, () => setRetained(false))
   const reportsOpen = reports && !organizations && !following
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
   return (
     <>
       <button className={styles.scrim} data-open={open} disabled={!open} onClick={onClose} tabIndex={-1} aria-label="Close navigation" />
-      <aside ref={sidebar} className={styles.sidebar} data-open={open} aria-label="Navigation" onKeyDown={event => {
+      <aside ref={sidebar} className={styles.sidebar} data-visible={open || retained} aria-label="Navigation" aria-hidden={(narrow && !open) || undefined} onKeyDown={event => {
         if (event.key === 'Escape' && narrow && open) onClose()
         if (narrow && open && event.key === 'Tab') {
           const controls = Array.from(sidebar.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? [])
@@ -83,7 +88,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
               <PatrolIcon name="pathogen" /><span>Outbreaks</span>
             </button>
             <div className={styles.section}>Pinned</div>
-            <button className={`${skin.rail} ${styles.navigation}`} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
+            <button className={`${skin.rail} ${styles.navigation}`} ref={followingButton} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
             {followingPreview}
           </nav>
           <WorkspaceAccount name={accountName} onSignOut={onSignOut} />

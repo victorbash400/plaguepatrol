@@ -71,12 +71,10 @@
     inset: 0 auto 0 0;
     width: min(290px, 85vw);
     height: 100dvh;
-    transform: translateX(-100%);
     background: #271018 url('./assets/field-night.webp') left center / cover no-repeat;
     visibility: hidden;
-    transition: transform 310ms var(--patrol-glide), visibility 310ms allow-discrete;
   }
-  .sidebar[data-open='true'] { transform: translateX(0); visibility: visible; }
+  .sidebar[data-visible='true'] { visibility: visible; }
   .scrim { position: fixed; z-index: 5; inset: 0; display: block; background: #170811a8; opacity: 0; visibility: hidden; transition: opacity 250ms ease, visibility 250ms allow-discrete; }
   .scrim[data-open='true'] { opacity: 1; visibility: visible; }
   .navigation { font-size: 22px; }

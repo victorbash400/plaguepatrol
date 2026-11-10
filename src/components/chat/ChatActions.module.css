@@ -5,3 +5,4 @@
 .menu { position: absolute; top: 100%; right: 0; min-width: 145px; max-height: min(45dvh, 180px); padding: 2px; overflow: auto; overscroll-behavior: contain; font-size: 14px; }
 .menu > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 7px 8px; border-radius: 5px; }
 .menu button:hover { background: var(--accent-subtle); }
+.rename { position: absolute; top: 100%; right: 0; }

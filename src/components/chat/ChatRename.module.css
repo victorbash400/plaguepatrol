@@ -1,4 +1,4 @@
-.form { position: absolute; top: 100%; right: 0; display: flex; gap: 4px; padding: 8px; border: 1px solid var(--surface-border); border-radius: 8px; background: var(--surface-raised); font-size: 14px; }
+.form {  display: flex; gap: 4px; padding: 8px; border: 1px solid var(--surface-border); border-radius: 8px; background: var(--surface-raised); font-size: 14px; }
 .form input { width: clamp(100px, 42vw, 165px); padding: 6px 8px; border: 1px solid var(--surface-border); border-radius: 5px; font: inherit; }
 .form button { padding: 6px 8px; border-radius: 5px; }
 .form button:hover { background: var(--surface-base); }

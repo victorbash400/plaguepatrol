@@ -1,23 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { FileText, Globe2, Search, X } from '../icons'
 import type { Outbreak } from '../../lib/outbreaks'
+import { useWindowMotion } from '../ui/useWindowMotion'
 import skin from '../ui/patrol.module.css'
 import styles from './ChatReferencePicker.module.css'
 
-export function ChatReferencePicker({ reports, onSelect, onClose }: {
+export function ChatReferencePicker({ reports, target, onSelect, onClose }: {
   reports: Outbreak[]
+  target: RefObject<HTMLButtonElement>
   onSelect: (report?: Outbreak) => void
   onClose: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [shown, setShown] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [closing, setClosing] = useState(false)
   const finish = useRef<() => void>()
-  useEffect(() => {
+  const dialog = useWindowMotion<HTMLDialogElement>(!closing, shown, target, () => {
+    dialog.current?.close()
+    finish.current?.()
+  })
+  useLayoutEffect(() => {
     dialog.current?.showModal()
     input.current?.focus()
-  }, [])
+    setShown(true)
+  }, [dialog])
   const search = query.trim().toLowerCase()
 
   function dismiss(action: () => void) {
@@ -27,11 +34,7 @@ export function ChatReferencePicker({ reports, onSelect, onClose }: {
   }
 
   return (
-    <dialog ref={dialog} aria-label="Select report" data-closing={closing} className={`${skin.frame} ${styles.picker}`} onAnimationEnd={event => {
-      if (event.currentTarget !== event.target || !closing) return
-      dialog.current?.close()
-      finish.current?.()
-    }} onCancel={event => {
+    <dialog ref={dialog} aria-label="Select report" data-closing={closing} className={`${skin.frame} ${styles.picker}`} onCancel={event => {
       event.preventDefault()
       dismiss(onClose)
     }}>
