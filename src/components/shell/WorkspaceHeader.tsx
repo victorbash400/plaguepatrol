@@ -4,8 +4,9 @@ import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
   organizations: boolean
+  following: boolean
   listMode: boolean
   chatOpen: boolean
   loading: boolean
@@ -28,7 +29,7 @@ export function WorkspaceHeader({ organizations, listMode, chatOpen, loading, ca
           <button className={styles.back} onClick={onHome} aria-label="Home"><ArrowLeft size={27} /></button>
           <span>Home</span>
           <span className={styles.separator}>/</span>
-          <span>{organizations ? 'Organizations' : listMode ? 'Table' : 'Map'}</span>
+          <span>{organizations ? 'Organizations' : following ? 'Following' : listMode ? 'Table' : 'Map'}</span>
         </nav>
         <div className={styles.views} role="group" aria-label="View">
           <button className={skin.rail} aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map /><span>Map</span></button>

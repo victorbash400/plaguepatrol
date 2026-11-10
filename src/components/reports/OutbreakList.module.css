@@ -1,7 +1,16 @@
-.status { color: var(--text-secondary); padding: 0 12px 5px; font-size: var(--text-xs); }
-.country { display: flex; align-items: center; gap: 6px; margin: 0 10px 8px; padding: 3px 7px; background: var(--surface-inset); border-radius: 6px; font-size: var(--text-xs); }
-.list { list-style: none; padding: 0 6px 6px; }
-.report { display: grid; gap: 4px; width: 100%; padding: 8px; text-align: left; border-radius: 7px; font-size: var(--text-sm); }
-.report:hover, .report[aria-pressed="true"] { background: var(--surface-base); }
-.report[aria-pressed="true"] { color: var(--accent); background: var(--accent-subtle); }
-.report time { color: var(--text-secondary); font-size: var(--text-xs); }
+.status { padding: 0 9px 5px; color: var(--text-secondary); font-size: 12px; }
+.list { list-style: none; padding: 2px 5px 6px; }
+.report {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  width: 100%;
+  padding: 9px 7px;
+  border-radius: 6px;
+  color: var(--text-primary);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.report:hover, .report[aria-pressed='true'] { background: var(--accent-subtle); color: var(--accent-hover); }
+.report time { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 12px; }

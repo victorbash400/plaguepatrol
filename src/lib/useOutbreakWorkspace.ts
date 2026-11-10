@@ -39,7 +39,7 @@ export function useOutbreakWorkspace() {
 
   const reports = feed?.reports ?? []
   const selection = reports.find(report => report.id === selectedId)
-  const filtered = country ? reports.filter(report => report.countries.some(place => place.id === country.id)) : reports
+  const countryReports = country ? reports.filter(report => report.countries.some(place => place.id === country.id)) : []
 
   function selectCountry(id: string) {
     const match = reports.find(report => !report.point && report.countries.some(place => place.id === id))
@@ -49,7 +49,7 @@ export function useOutbreakWorkspace() {
   }
 
   return {
-    feed, reports, filtered, selection, country: country?.name, selectedId, setSelectedId,
+    feed, reports, countryReports, selection, country: country?.name, selectedId, setSelectedId,
     selectCountry, clearCountry: () => setCountry(undefined),
     ...preferences, loading, error, reload,
   }

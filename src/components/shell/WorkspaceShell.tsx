@@ -23,8 +23,8 @@ export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportS
         <div className={styles.workspace}>
           <div className={styles.surface}>
             <section className={styles.mapSurface} hidden={listMode} aria-label="Outbreak map">{mapSurface}{mapDrawer}</section>
-            {listMode && <section id="workspace-report-view" className={`${skin.frame} ${styles.reports}`} aria-label="Report view">{reportSurface}</section>}
-            {detailSurface && <section className={`${skin.frame} ${styles.detail}`} aria-label="Report detail">{detailSurface}</section>}
+            {listMode && <section id="workspace-report-view" className={`${skin.frame} ${skin.scroll} ${styles.reports}`} tabIndex={0} aria-label="Report view">{reportSurface}</section>}
+            {detailSurface && <section className={`${skin.frame} ${skin.scroll} ${styles.detail}`} tabIndex={0} aria-label="Report detail">{detailSurface}</section>}
           </div>
           <aside className={`${skin.frame} ${styles.chat}`} hidden={!chatOpen} aria-label="Field Chat">{chatSurface}</aside>
         </div>

@@ -1,27 +1,24 @@
-import { X } from '../icons'
 import { reportDate, type Outbreak, type OutbreakFeed } from '../../lib/outbreaks'
+import { DiseaseIcon } from '../icons/DiseaseIcon'
 import styles from './OutbreakList.module.css'
 
-export function OutbreakList({ feed, reports, selectedId, country, onClearCountry, onSelect, loading }: {
+export function OutbreakList({ feed, reports, selectedId, onSelect, loading }: {
   feed?: OutbreakFeed
   reports: Outbreak[]
   selectedId?: string
-  country?: string
-  onClearCountry: () => void
   onSelect: (id: string) => void
   loading: boolean
 }) {
   return (
     <>
-      {country && <button className={styles.country} aria-label={`Clear ${country} filter`} onClick={onClearCountry}>{country}<X size={13} /></button>}
       {loading && !feed && <p role="status" className={styles.status}>Loading WHO reports</p>}
       {feed && <p className={styles.status}>WHO · {reportDate(feed.fetchedAt)}{feed.stale ? ' · Cached' : ''}</p>}
       <ul className={styles.list}>
         {reports.map(report => (
           <li key={report.id}>
             <button className={styles.report} aria-pressed={selectedId === report.id} onClick={() => onSelect(report.id)}>
-              <span>{report.title}</span>
-              <time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time>
+              <DiseaseIcon reportId={report.id} />
+              <span>{report.title}<time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time></span>
             </button>
           </li>
         ))}

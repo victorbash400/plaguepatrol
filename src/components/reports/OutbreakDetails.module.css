@@ -1,9 +1,18 @@
-.detail { padding: 12px; display: grid; gap: 8px; font-size: var(--text-sm); }
-.detail h1 { color: var(--text-primary); font: 400 23px / 1.1 var(--patrol-display); }
+.detail { display: grid; gap: 9px; padding: 9px 10px 13px; font-size: 14px; line-height: 1.45; }
+.detail h1 { flex: 1; min-width: 0; color: var(--text-primary); font: 600 16px / 1.35 var(--font-sans); }
 .detail p { color: var(--text-secondary); }
 .detail a, .actions button { display: inline-flex; align-items: center; gap: 5px; }
 .detail a { justify-self: start; }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.actions button { min-height: 40px; padding: 6px 15px; }
-.heading { display: flex; align-items: start; gap: 8px; justify-content: space-between; }
-.heading button { display: grid; place-items: center; width: 31px; height: 31px; flex: none; }
+.actions button { min-height: 42px; padding: 6px 15px; }
+.heading {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-block: 6px;
+  background: #30121b;
+}
+.heading button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; }

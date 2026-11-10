@@ -32,7 +32,10 @@
   gap: 8px;
   padding: 3px 6px;
   overflow-wrap: anywhere;
-  font-size: 13px;
+  max-height: 45dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
 }
 
 .account button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; }

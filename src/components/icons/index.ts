@@ -5,6 +5,7 @@ export {
   ArrowUp,
   Bookmark,
   Bug,
+  ChevronDown,
   Building2,
   Ellipsis,
   ExternalLink,

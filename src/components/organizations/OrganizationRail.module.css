@@ -5,14 +5,14 @@
   left: 10px;
   display: flex;
   flex-direction: column;
-  width: min(340px, calc(100% - 20px));
+  width: min(415px, calc(100% - 20px));
   max-height: calc(100% - 124px);
   overflow: hidden;
 }
 .heading { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 12px; }
 .heading h2 { flex: 1; font: 400 24px / 1 var(--patrol-display); }
 .heading small { font-size: 10px; color: var(--text-muted); }
-.heading button { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+.heading button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; }
 
-.results { overflow: auto; }
+.results { min-height: 0; overflow: auto; }
 @media (max-width: 760px) { .rail { top: 55px; } }

@@ -1,0 +1,25 @@
+.country { padding: 8px 10px 0; }
+.scope {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.scope svg { flex: none; color: var(--accent); }
+.scope button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--surface-inset);
+  color: var(--text-primary);
+}
+.scope button:hover { background: var(--accent-subtle); }
+.scope button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.reports { max-height: min(30dvh, 220px); overflow: auto; overscroll-behavior: contain; }

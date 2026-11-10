@@ -1,10 +1,11 @@
 import { Building2, ExternalLink } from '../icons'
 import { searchOrganizations } from '../../lib/organizations'
+import table from '../ui/WorkspaceTable.module.css'
 import styles from './OrganizationDirectory.module.css'
 
 export function OrganizationDirectory({ query }: { query: string }) {
   return (
-    <table className={styles.directory} aria-label="Organizations">
+    <table className={`${table.table} ${styles.directory}`} aria-label="Organizations">
       <thead><tr><th scope="col">Organization</th><th scope="col">Coverage</th><th scope="col">Website</th></tr></thead>
       <tbody>
         {searchOrganizations(query).map(item => (

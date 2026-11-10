@@ -1,0 +1,16 @@
+.icon, .fallback {
+  display: inline-block;
+  flex: none;
+  width: 32px;
+  aspect-ratio: 1;
+}
+.icon { background: no-repeat url('./assets/disease-atlas.webp'); background-size: 300% 300%; }
+.filovirus { background-position: 0 0; }
+.flavivirus { background-position: 50% 0; }
+.bunyavirus { background-position: 100% 0; }
+.coronavirus { background-position: 0 50%; }
+.hantavirus { background-position: 50% 50%; }
+.paramyxovirus { background-position: 100% 50%; }
+.influenza { background-position: 0 100%; }
+.poxvirus { background-position: 50% 100%; }
+.bacterium { background-position: 100% 100%; }
