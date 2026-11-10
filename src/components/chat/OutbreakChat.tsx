@@ -44,11 +44,10 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
           <ChatComposer accountId={accountId} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
             report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={selectReport} />
         </Fragment>
-        {historyOpen && <>
-          <button className={styles.scrim} aria-label="Close chats" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
-          <ChatHistory threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
-            pending={chat.pending} onSelect={openThread} onNew={() => openThread()} />
-        </>}
+        <button className={styles.scrim} data-open={historyOpen} disabled={!historyOpen}
+          aria-label="Dismiss chat history" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
+        <ChatHistory open={historyOpen} threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
+          pending={chat.pending} onSelect={openThread} onNew={() => openThread()} />
       </div>
     </section>
   )

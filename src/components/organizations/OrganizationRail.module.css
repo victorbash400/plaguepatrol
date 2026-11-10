@@ -16,5 +16,3 @@
 
 .results { min-height: 0; overflow: auto; }
 @media (max-width: 760px) { .rail { top: 55px; } }
-
-.rail { animation: var(--patrol-enter); }

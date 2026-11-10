@@ -23,3 +23,5 @@
 .scope button:hover { background: var(--accent-subtle); }
 .scope button[aria-expanded='true'] svg { transform: rotate(180deg); }
 .reports { max-height: min(30dvh, 220px); overflow: auto; overscroll-behavior: contain; }
+
+.country { padding-right: 48px; }

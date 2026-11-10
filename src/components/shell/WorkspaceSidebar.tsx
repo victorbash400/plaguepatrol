@@ -49,7 +49,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
   }, [narrow, open])
   return (
     <>
-      {open && <button className={styles.scrim} onClick={onClose} tabIndex={-1} aria-label="Close navigation" />}
+      <button className={styles.scrim} data-open={open} disabled={!open} onClick={onClose} tabIndex={-1} aria-label="Close navigation" />
       <aside ref={sidebar} className={styles.sidebar} data-open={open} aria-label="Navigation" onKeyDown={event => {
         if (event.key === 'Escape' && narrow && open) onClose()
         if (narrow && open && event.key === 'Tab') {

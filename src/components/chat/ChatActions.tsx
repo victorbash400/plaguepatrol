@@ -1,6 +1,7 @@
 import { Ellipsis, Pencil, Trash2 } from '../icons'
 import { useRef, useState } from 'react'
 import skin from '../ui/patrol.module.css'
+import { PatrolPresence } from '../ui/PatrolPresence'
 import { ChatRename } from './ChatRename'
 import styles from './ChatActions.module.css'
 
@@ -31,10 +32,10 @@ export function ChatActions({ disabled, title, onRename, onDelete }: {
         aria-expanded={!!mode && !disabled} disabled={disabled} onClick={() => setMode(mode ? undefined : 'menu')}>
         <Ellipsis size={18} strokeWidth={1.8} />
       </button>
-      {!disabled && mode === 'menu' && <div className={`${skin.frame} ${styles.menu}`}>
+      <PatrolPresence className={`${skin.frame} ${styles.menu}`}>{!disabled && mode === 'menu' && <>
         <button onClick={() => setMode('rename')}><Pencil size={15} /> Rename</button>
         <button onClick={() => { close(); onDelete() }}><Trash2 size={15} /> Delete</button>
-      </div>}
+      </>}</PatrolPresence>
       {!disabled && mode === 'rename' && <ChatRename title={title} onSave={name => { close(); onRename(name) }} />}
     </div>
   )

@@ -1,0 +1,40 @@
+.slot {
+  --chat-width: clamp(315px, 33cqw, 458px);
+  position: relative;
+  z-index: 4;
+  flex: none;
+  width: 0;
+  transition: width 330ms var(--patrol-glide);
+}
+.slot[data-chat-open='true'] { width: calc(var(--chat-width) + clamp(6px, 1vw, 18px)); }
+.chat {
+  position: absolute;
+  right: 0;
+  top: clamp(45px, 9dvh, 90px);
+  bottom: clamp(21px, 5.3dvh, 57px);
+  display: flex;
+  width: var(--chat-width);
+  min-height: 0;
+  visibility: hidden;
+  opacity: 0;
+  translate: 44px 5px;
+  scale: .975;
+  transform-origin: right center;
+  transition: opacity 220ms ease, translate 330ms var(--patrol-glide), scale 330ms var(--patrol-glide), visibility 330ms allow-discrete;
+}
+.slot[data-chat-open='true'] .chat { visibility: visible; opacity: 1; translate: 0 0; scale: 1; }
+.slot:not([data-chat-open='true']) { pointer-events: none; }
+
+@container workspace (max-width: 860px) {
+  .slot, .slot[data-chat-open='true'] { position: absolute; inset: 0 7px 0 auto; width: min(410px, calc(100% - 14px)); }
+  .chat { width: 100%; top: 42px; bottom: 23px; }
+}
+@media (max-width: 760px) {
+  .slot, .slot[data-chat-open='true'] { inset: 0 6px 5px auto; width: min(430px, calc(100% - 12px)); }
+  .chat { top: 14px; bottom: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot, .chat { transition: none; }
+}
+
+.slot[data-chat-open='false'] .chat { transition-property: translate, scale; }

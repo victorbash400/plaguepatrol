@@ -15,4 +15,5 @@
   padding-block: 6px;
   background: #30121b;
 }
-.heading button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; }
+
+.heading { padding-right: 42px; }

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { LogOut } from '../icons'
 import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
+import { PatrolPresence } from '../ui/PatrolPresence'
 import styles from './WorkspaceAccount.module.css'
 
 export function WorkspaceAccount({ name, onSignOut }: { name: string; onSignOut: () => Promise<void> }) {
@@ -19,14 +20,14 @@ export function WorkspaceAccount({ name, onSignOut }: { name: string; onSignOut:
       <button ref={trigger} className={styles.avatar} aria-label="Account menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <PatrolIcon name="responder" />
       </button>
-      {open && <div className={`${skin.frame} ${styles.account}`}>
+      <PatrolPresence className={`${skin.frame} ${styles.account}`}>{open && <>
         <span>{name}</span>
         <button className={skin.rail} onClick={() => {
           setError('')
           void onSignOut().catch(error => setError(error instanceof Error ? error.message : 'Sign out failed'))
         }}><LogOut size={15} /> Sign out</button>
         {error && <span role="alert">{error}</span>}
-      </div>}
+      </>}</PatrolPresence>
     </footer>
   )
 }

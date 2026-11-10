@@ -1,0 +1,18 @@
+.surface { animation: reveal 250ms var(--patrol-glide) both; }
+.surface[data-presence='closing'] {
+  pointer-events: none;
+  animation: dissolve 180ms ease-in both;
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translate(var(--panel-x, 0), var(--panel-y, 9px)) scale(.985); }
+  40% { box-shadow: 0 8px 18px #db794b25; }
+  to { box-shadow: 0 0 0 #db794b00; }
+}
+@keyframes dissolve {
+  40% { box-shadow: 0 10px 18px #db794b25; }
+  to { opacity: 0; transform: translate(var(--panel-x, 0), var(--panel-y, 9px)) scale(.985); box-shadow: 0 18px 28px #db794b00; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surface, .surface[data-presence='closing'] { animation-duration: 1ms; }
+}

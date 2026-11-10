@@ -1,8 +1,10 @@
 import { Plus } from '../icons'
 import skin from '../ui/patrol.module.css'
+import { PatrolPresence } from '../ui/PatrolPresence'
 import styles from './ChatHistory.module.css'
 
-export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
+export function ChatHistory({ open, threads, currentId, pending, onSelect, onNew }: {
+  open: boolean
   threads: { id: number; title: string }[]
   currentId: number
   pending: boolean
@@ -10,7 +12,7 @@ export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
   onNew: () => void
 }) {
   return (
-    <nav className={`${skin.frame} ${styles.history}`} aria-label="Chats">
+    <PatrolPresence className={`${skin.frame} ${styles.history}`} aria-label="Chats">{open && <>
       <button className={`${skin.rail} ${styles.create}`} disabled={pending} onClick={onNew}><Plus size={16} /> New chat</button>
       <div className={styles.items}>
         {threads.map(thread => (
@@ -18,6 +20,6 @@ export function ChatHistory({ threads, currentId, pending, onSelect, onNew }: {
             title={thread.title} onClick={() => onSelect(thread.id)}>{thread.title}</button>
         ))}
       </div>
-    </nav>
+    </>}</PatrolPresence>
   )
 }

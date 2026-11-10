@@ -4,8 +4,9 @@ import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ mapButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ mapButton, chatButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
   mapButton: RefObject<HTMLButtonElement>
+  chatButton: RefObject<HTMLButtonElement>
   organizations: boolean
   following: boolean
   listMode: boolean
@@ -38,7 +39,7 @@ export function WorkspaceHeader({ mapButton, organizations, following, listMode,
         </div>
       </div>
       <div className={styles.actions}>
-        <button className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
+        <button ref={chatButton} className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
         <button className={skin.iconButton} aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin /></button>
         <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
       </div>

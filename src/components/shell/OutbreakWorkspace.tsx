@@ -33,6 +33,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   const [query, setQuery] = useState('')
   const [organizations, setOrganizations] = useState(false)
   const [organizationRailOpen, setOrganizationRailOpen] = useState(false)
+  const chatButton = useRef<HTMLButtonElement>(null)
   const mapButton = useRef<HTMLButtonElement>(null)
   const activeDisease = followingDisease && workspace.follows.diseaseIds.includes(followingDisease) ? followingDisease : undefined
   const report = workspace.selection
@@ -95,7 +96,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   return (
     <>
       <WorkspaceShell
-        listMode={listMode} chatOpen={chatOpen} animationPaused={animationPaused}
+        listMode={listMode} chatOpen={chatOpen} chatButton={chatButton} animationPaused={animationPaused}
         onToggleAnimation={() => setAnimationPaused(paused => !paused)}
         sidebar={<WorkspaceSidebar
           open={navigationOpen} onClose={() => setNavigationOpen(false)} onHome={home}
@@ -133,7 +134,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           following={following} accountName={accountName} onSignOut={onSignOut}
         >{list}</WorkspaceSidebar>}
         header={<WorkspaceHeader
-          mapButton={mapButton} organizations={organizations} following={following && listMode} listMode={listMode} chatOpen={chatOpen} loading={workspace.loading}
+          mapButton={mapButton} chatButton={chatButton} organizations={organizations} following={following && listMode} listMode={listMode} chatOpen={chatOpen} loading={workspace.loading}
           feedStatus={<FeedStatus feed={workspace.feed} error={workspace.error} onReload={workspace.reload} />}
           canPin={!!report} pinned={pinned} followError={workspace.followError}
           onPin={() => { if (report) workspace.changeFollow('reportIds', report.id, !pinned) }}
@@ -151,7 +152,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           workspace.clearCountry()
           workspace.setSelectedId(id)
         }} />}
-        mapDrawer={organizations && organizationRailOpen && <OrganizationRail
+        mapDrawer={<OrganizationRail open={organizations && organizationRailOpen}
           query={query} onQuery={setQuery} onClose={() => setOrganizationRailOpen(false)}
         />}
         reportSurface={organizations ? <OrganizationDirectory query={query} /> : following
@@ -159,15 +160,18 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
             active={activeDisease} onFilter={setFollowingDisease} onSelect={selectReport} onClose={closeFollowing}
             onUnfollow={id => workspace.changeFollow('diseaseIds', id, false)} />
           : <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={selectReport} />}
+        onCloseDetail={() => selectReport()}
         detailSurface={report && !organizations && <>
           {workspace.country && <CountryReports key={workspace.country} country={workspace.country} reports={workspace.countryReports}
             selectedId={report.id} onSelect={workspace.setSelectedId} />}
           <OutbreakDetails
           report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed}
           onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
-          onClose={() => selectReport()}
         /></>}
-        chatSurface={<OutbreakChat accountId={accountId} open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => setChatOpen(false)} />}
+        chatSurface={<OutbreakChat accountId={accountId} open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => {
+          setChatOpen(false)
+          chatButton.current?.focus()
+        }} />}
       />
     </>
   )

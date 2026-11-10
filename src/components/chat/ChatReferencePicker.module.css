@@ -15,3 +15,13 @@
 .items button:hover { background: var(--accent-subtle); }
 
 .picker[open] { animation: var(--patrol-enter); }
+.picker[open][data-closing='true'] { animation: vanish 170ms ease-in both; }
+.picker[data-closing='true']::backdrop { animation: fade 170ms ease-in both; }
+
+@keyframes vanish {
+  to { opacity: 0; transform: translateY(10px) scale(.97); }
+}
+
+@keyframes fade {
+  to { opacity: 0; }
+}
