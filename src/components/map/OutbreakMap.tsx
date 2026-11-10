@@ -7,13 +7,14 @@ import { useOutbreakMap } from './useOutbreakMap'
 import skin from '../ui/patrol.module.css'
 import styles from './OutbreakMap.module.css'
 
-export function OutbreakMap({ reports, selected, onCountry, onReport }: {
+export function OutbreakMap({ reports, selected, visible, onCountry, onReport }: {
   reports: Outbreak[]
   selected?: Outbreak
+  visible: boolean
   onCountry: (id: string) => void
   onReport: (id: string) => void
 }) {
-  const map = useOutbreakMap(reports, selected, onCountry, onReport)
+  const map = useOutbreakMap(reports, selected, visible, onCountry, onReport)
   return (
     <div className={styles.surface}>
       <MapParchment flat={!map.globe}>
@@ -25,7 +26,8 @@ export function OutbreakMap({ reports, selected, onCountry, onReport }: {
       </div>}
       {map.ready && <>
         <OutbreakMapOrientation onChange={map.orient} />
-        <OutbreakMapControls globe={map.globe} onProjection={map.projection} onZoom={map.zoom} onReset={map.reset} />
+        <OutbreakMapControls globe={map.globe} rotating={map.rotation.rotating} onRotation={map.rotation.toggle}
+          onProjection={map.projection} onZoom={map.zoom} onReset={map.reset} />
       </>}
       <span className={`${skin.rail} ${styles.credit}`}><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a></span>
     </div>

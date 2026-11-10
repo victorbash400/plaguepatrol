@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Outbreak } from '../../lib/outbreaks'
 import { emptyFeatures, outbreakFeatures } from './outbreakFeatures'
 import { basemapUrl, mapInk, outbreakMapStyle } from './outbreakMapStyle'
+import { useGlobeRotation } from './useGlobeRotation'
 
 setWorkerUrl(workerUrl)
 
@@ -19,7 +20,7 @@ function duration(milliseconds: number) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : milliseconds
 }
 
-export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, onCountry: (id: string) => void, onReport: (id: string) => void) {
+export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, visible: boolean, onCountry: (id: string) => void, onReport: (id: string) => void) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibre>()
   const retryCamera = useRef<CameraOptions>()
@@ -28,6 +29,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   const [error, setError] = useState(false)
   const [globe, setGlobe] = useState(true)
   const [attempt, setAttempt] = useState(0)
+  const rotation = useGlobeRotation(instance.current, ready && globe && visible)
   useEffect(() => { pick.current = { onCountry, onReport } }, [onCountry, onReport])
 
   useEffect(() => {
@@ -115,12 +117,14 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   }, [ready, globe])
 
   function reset() {
+    rotation.pause()
     if (host.current) {
       instance.current?.flyTo({ center, zoom: globeZoom(host.current), bearing: 0, pitch: 0, duration: duration(500) })
     }
   }
 
   function orient({ longitude = 0, latitude = 0, bearing = 0 }: { longitude?: number; latitude?: number; bearing?: number }) {
+    rotation.pause()
     const map = instance.current
     if (!map) return
     const { lng, lat } = map.getCenter()
@@ -132,9 +136,13 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   }
 
   return {
-    host, ready, error, globe, reset, orient,
-    projection: setGlobe,
+    host, ready, error, globe, reset, orient, rotation,
+    projection: (next: boolean) => {
+      if (next !== globe) rotation.pause()
+      setGlobe(next)
+    },
     zoom: (direction: number) => {
+      rotation.pause()
       const map = instance.current
       if (map) map.easeTo({ zoom: map.getZoom() + direction, duration: duration(300) })
     },

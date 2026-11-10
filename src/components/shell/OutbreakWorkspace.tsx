@@ -121,7 +121,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           onHome={home} onMenu={() => setNavigationOpen(true)} onMode={table => { workspace.clearCountry(); setListMode(table) }}
           onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload}
         />}
-        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} onCountry={id => {
+        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} visible={!listMode} onCountry={id => {
           setOrganizations(false)
           workspace.selectCountry(id)
         }} onReport={id => {

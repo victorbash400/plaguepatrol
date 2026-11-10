@@ -1,13 +1,16 @@
-import { LocateFixed, Minus, Plus } from '../icons'
+import { LocateFixed, Minus, Pause, Play, Plus } from '../icons'
 import skin from '../ui/patrol.module.css'
 import styles from './OutbreakMapControls.module.css'
 
-export function OutbreakMapControls({ globe, onProjection, onZoom, onReset }: {
+export function OutbreakMapControls({ globe, rotating, onRotation, onProjection, onZoom, onReset }: {
   globe: boolean
+  rotating: boolean
+  onRotation: () => void
   onProjection: (globe: boolean) => void
   onZoom: (direction: number) => void
   onReset: () => void
 }) {
+  const rotationLabel = rotating ? 'Pause globe rotation' : 'Rotate globe'
   return (
     <div className={`${skin.rail} ${styles.controls}`} role="group" aria-label="Map controls">
       <button type="button" aria-label="2D map" aria-pressed={!globe} className={skin.rail} onClick={() => onProjection(false)}>2D</button>
@@ -15,6 +18,9 @@ export function OutbreakMapControls({ globe, onProjection, onZoom, onReset }: {
       <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => onZoom(-1)}><Minus /></button>
       <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => onZoom(1)}><Plus /></button>
       <button type="button" aria-label="Reset map" title="Reset map" onClick={onReset}><LocateFixed /></button>
+      {globe && <button className={styles.rotation} type="button" aria-label={rotationLabel} title={rotationLabel} onClick={onRotation}>
+        {rotating ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+      </button>}
     </div>
   )
 }
