@@ -108,6 +108,7 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
   return {
     ...style,
     projection: { type: 'globe' },
+    transition: { duration: 0 },
     state: { ...style.state, 'patrol-flat': { default: false } },
     sky: { 'sky-color': 'transparent', 'horizon-color': 'transparent', 'atmosphere-blend': 0 },
     sources: {

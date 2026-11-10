@@ -14,7 +14,7 @@
 .mapSurface, .reports { position: relative; flex: 1; min-width: 0; overflow: hidden; }
 .mapSurface[hidden], .chat[hidden] { display: none; }
 .reports { margin: 5px 0 14px; padding: 0 2px; overflow: auto; }
-.detail { position: absolute; top: 18px; right: 8px; width: min(360px, 46%); max-height: calc(100% - 36px); overflow: auto; }
+.detail { position: absolute; top: 52px; right: 8px; width: min(360px, 46%); max-height: calc(100% - 120px); overflow: auto; }
 .chat { z-index: 4; flex: 0 0 clamp(315px, 33%, 458px); margin: clamp(45px, 9dvh, 90px) 0 clamp(21px, 5.3dvh, 57px); }
 
 @container workspace (max-width: 860px) {
