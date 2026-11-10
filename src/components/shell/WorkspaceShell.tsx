@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import skin from '../ui/patrol.module.css'
 import { WorkspaceAtmosphere } from './WorkspaceAtmosphere'
+import { WorkspaceEffects } from './WorkspaceEffects'
 import styles from './WorkspaceShell.module.css'
 
-export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportSurface, detailSurface, chatSurface, listMode, chatOpen }: {
+export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportSurface, detailSurface, chatSurface, listMode, chatOpen, animationPaused, onToggleAnimation }: {
   sidebar: ReactNode
   header: ReactNode
   mapSurface: ReactNode
@@ -13,10 +14,12 @@ export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportS
   chatSurface: ReactNode
   listMode: boolean
   chatOpen: boolean
+  animationPaused: boolean
+  onToggleAnimation: () => void
 }) {
   return (
     <main className={`${skin.theme} ${styles.shell}`}>
-      <WorkspaceAtmosphere />
+      <WorkspaceAtmosphere paused={animationPaused} />
       {sidebar}
       <div className={styles.main}>
         {header}
@@ -28,6 +31,7 @@ export function WorkspaceShell({ sidebar, header, mapSurface, mapDrawer, reportS
           </div>
           <aside className={`${skin.frame} ${styles.chat}`} hidden={!chatOpen} aria-label="Field Chat">{chatSurface}</aside>
         </div>
+        <WorkspaceEffects paused={animationPaused} onToggle={onToggleAnimation} />
       </div>
     </main>
   )

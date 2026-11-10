@@ -20,7 +20,7 @@ function duration(milliseconds: number) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : milliseconds
 }
 
-export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, visible: boolean, onCountry: (id: string) => void, onReport: (id: string) => void) {
+export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, allowRotation: boolean, onCountry: (id: string) => void, onReport: (id: string) => void) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibre>()
   const retryCamera = useRef<CameraOptions>()
@@ -29,7 +29,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   const [error, setError] = useState(false)
   const [globe, setGlobe] = useState(true)
   const [attempt, setAttempt] = useState(0)
-  const rotation = useGlobeRotation(instance.current, ready && globe && visible)
+  const rotation = useGlobeRotation(instance.current, ready && globe && allowRotation)
   useEffect(() => { pick.current = { onCountry, onReport } }, [onCountry, onReport])
 
   useEffect(() => {

@@ -1,0 +1,5 @@
+.panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 0 6px 6px; }
+.header h2 { font: 400 clamp(23px, 2vw, 30px) / 1 var(--patrol-display); letter-spacing: .04em; }
+.close { display: grid; flex: none; place-items: center; width: 44px; height: 44px; }
+.body { flex: 1; min-height: 0; overflow: auto; }

@@ -1,7 +1,15 @@
-.indicator { display: flex; align-items: center; min-height: 24px; color: var(--text-muted); }
-.indicator > span { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1200ms ease-in-out infinite; }
-@keyframes pulse {
-  0%, 100% { transform: scale(.65); opacity: .5; }
-  50% { transform: scale(1); opacity: 1; }
+.indicator { display: flex; align-items: center; min-height: 44px; padding: 4px; }
+.indicator > span {
+  width: 34px;
+  aspect-ratio: 48 / 44;
+  background: url('../icons/assets/thinking-pumpkin.svg') center / contain no-repeat;
+  animation: lantern 1.8s ease-in-out infinite;
 }
-@media (prefers-reduced-motion: reduce) { .indicator > span { animation: none; } }
+@keyframes lantern {
+  0%, 100% { transform: translateY(0); filter: drop-shadow(0 0 2px #df60286a); }
+  50% { transform: translateY(-3px); filter: drop-shadow(0 0 7px #ff9848ab); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator > span { animation: none; }
+}

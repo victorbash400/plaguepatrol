@@ -1,0 +1,15 @@
+.controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding: 1px max(10px, env(safe-area-inset-right)) max(7px, env(safe-area-inset-bottom)) 10px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.motion { display: grid; flex: none; place-items: center; width: 44px; height: 44px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .motion { display: none; }
+}

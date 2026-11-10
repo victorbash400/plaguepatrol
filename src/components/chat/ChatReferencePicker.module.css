@@ -13,3 +13,5 @@
 .items button span { display: grid; gap: 4px; }
 .items small { color: var(--text-muted); font-size: 11px; }
 .items button:hover { background: var(--accent-subtle); }
+
+.picker[open] { animation: var(--patrol-enter); }

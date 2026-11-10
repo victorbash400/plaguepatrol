@@ -27,3 +27,5 @@
   .chat { inset: 0 6px 5px auto; width: min(430px, calc(100% - 12px)); margin-block: 14px 13px; }
   .detail { inset: auto 4px 60px; width: auto; max-height: 55%; }
 }
+
+.reports, .detail, .chat:not([hidden]) { animation: var(--patrol-enter); }

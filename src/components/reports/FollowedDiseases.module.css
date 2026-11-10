@@ -1,11 +1,11 @@
 .diseases {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   max-height: 28dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 8px 6px 13px;
+  padding: 9px 6px 14px;
   list-style: none;
 }
 .diseases li {
@@ -14,19 +14,21 @@
   max-width: 100%;
   border: 1px solid var(--surface-border);
   border-radius: 7px;
-  background: var(--surface-inset);
+  background: linear-gradient(115deg, #482125, #2b131c);
 }
 .diseases button {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 44px;
-  padding: 5px 9px;
+  gap: 9px;
+  min-height: 49px;
+  padding: 5px 12px;
   border-radius: 6px;
   text-align: left;
   font-size: 14px;
+  transition: background 140ms ease, color 140ms ease;
 }
 .diseases button:hover { background: var(--accent-subtle); color: var(--accent-hover); }
 .diseases button[aria-pressed='true'] { background: #6a3427; color: #ffe4b7; box-shadow: inset 0 0 0 1px #d8945f; }
 .diseases .all { padding-inline: 16px; }
-.diseases .remove { flex: none; justify-content: center; width: 39px; color: var(--text-secondary); }
+.diseases .remove { flex: none; justify-content: center; width: 42px; padding: 0; color: var(--text-secondary); }
+.diseases button span[aria-hidden] { width: 36px; border-radius: 6px; background-color: #241019; box-shadow: inset 0 0 0 1px #a660437d; }

@@ -11,6 +11,7 @@
   --accent: #ffc075;
   --accent-hover: #ffdfad;
   --accent-subtle: #542927;
+  --patrol-enter: patrol-enter 220ms cubic-bezier(.2, .72, .28, 1) both;
   --patrol-danger: #ffb59c;
   --patrol-display: 'Pirata One', Georgia, serif;
   --patrol-reading: Georgia, serif;
@@ -51,7 +52,7 @@
 
 .iconButton[aria-pressed='true'] { color: var(--accent); }
 
-.rail, .iconButton { transition: filter 130ms ease; }
+.rail, .iconButton { transition: filter 130ms ease, translate 130ms ease; }
 .rail:hover:not(:disabled), .iconButton:hover:not(:disabled) { filter: brightness(1.18); }
 .rail:disabled, .iconButton:disabled { opacity: .58; }
 
@@ -59,4 +60,15 @@
   border: 16px solid transparent;
   border-image: var(--patrol-frame-art) 26% fill / 16px stretch;
   filter: drop-shadow(0 8px 10px #17081080);
+}
+
+button.rail:active:not(:disabled), button.iconButton:active:not(:disabled) { translate: 0 2px; }
+
+@keyframes patrol-enter {
+  from { opacity: 0; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme { --patrol-enter: none; }
 }

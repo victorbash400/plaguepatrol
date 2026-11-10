@@ -7,34 +7,34 @@
   background: #3e101d url('./assets/field-night.webp') center / cover no-repeat;
 }
 
-.sky::before, .sky::after {
+.sky::before, .sky::after, .sky span {
   position: absolute;
-  width: 92%;
-  height: 52%;
+  width: 78%;
+  height: 39%;
   content: '';
-  background: url('../ui/assets/patrol-smoke.webp') center / contain no-repeat;
-  animation: drift 58s -16s ease-in-out infinite;
+  background: url('./assets/field-smoke.webp') center / contain no-repeat;
+  animation: drift 38s -12s linear infinite;
+  opacity: .28;
 }
 
-.sky::before { left: -28%; bottom: -12%; }
-.sky::after {
-  right: -24%;
-  bottom: -20%;
-  scale: -1 1;
-  animation-duration: 73s;
-  animation-delay: -49s;
-}
+.sky::before { left: -27%; bottom: -9%; }
+.sky::after { right: -33%; bottom: 3%; scale: -1 1; animation-duration: 49s; animation-delay: -32s; }
+.sky span { left: 19%; top: -6%; width: 67%; height: 32%; animation-duration: 58s; animation-delay: -19s; opacity: .16; }
+.sky[data-motion-paused='true']::before, .sky[data-motion-paused='true']::after,
+.sky[data-motion-paused='true'] span { animation-play-state: paused; }
 
 @keyframes drift {
-  0%, 100% { transform: translate(-6%, 4%) scale(.98); opacity: .32; }
-  50% { transform: translate(13%, -7%) scale(1.14); opacity: .51; }
+  0% { transform: translate(-16%, 5%) scale(.92); opacity: 0; }
+  22% { opacity: .32; }
+  74% { opacity: .26; }
+  100% { transform: translate(30%, -16%) scale(1.2); opacity: 0; }
 }
 
 @media (max-width: 760px) {
   .sky { background-position: 42% center; }
-  .sky::before, .sky::after { width: 140%; }
+  .sky::before, .sky::after { width: 136%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sky::before, .sky::after { animation: none; opacity: .36; }
+  .sky::before, .sky::after, .sky span { animation: none; }
 }

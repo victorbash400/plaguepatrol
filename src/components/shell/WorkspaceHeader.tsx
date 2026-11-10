@@ -1,10 +1,11 @@
 import { ArrowLeft, Map, PanelLeft, Pin, RefreshCw, Table2 } from '../icons'
-import type { ReactNode } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ mapButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+  mapButton: RefObject<HTMLButtonElement>
   organizations: boolean
   following: boolean
   listMode: boolean
@@ -32,7 +33,7 @@ export function WorkspaceHeader({ organizations, following, listMode, chatOpen, 
           <span>{organizations ? 'Organizations' : following ? 'Following' : listMode ? 'Table' : 'Map'}</span>
         </nav>
         <div className={styles.views} role="group" aria-label="View">
-          <button className={skin.rail} aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map /><span>Map</span></button>
+          <button ref={mapButton} className={skin.rail} aria-label="Map view" title="Map view" aria-pressed={!listMode} onClick={() => onMode(false)}><Map /><span>Map</span></button>
           <button className={skin.rail} aria-label="Table" aria-pressed={listMode} onClick={() => onMode(true)}><Table2 /><span>Table</span></button>
         </div>
       </div>

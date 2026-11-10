@@ -3,7 +3,6 @@ import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import { SidebarSearch } from './SidebarSearch'
 import { WorkspaceAccount } from './WorkspaceAccount'
-import { WorkspaceAmbience } from './WorkspaceAmbience'
 import { WorkspaceBrand } from './WorkspaceBrand'
 import styles from './WorkspaceSidebar.module.css'
 
@@ -15,7 +14,7 @@ function subscribeToViewport(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
-export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, accountName, pinnedItems, children }: {
+export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, accountName, followingPreview, children }: {
   open: boolean
   onClose: () => void
   onHome: () => void
@@ -31,7 +30,7 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
   onQuery: (query: string) => void
   onSignOut: () => Promise<void>
   accountName: string
-  pinnedItems: ReactNode
+  followingPreview: ReactNode
   children: ReactNode
 }) {
   const sidebar = useRef<HTMLElement>(null)
@@ -85,9 +84,8 @@ export function WorkspaceSidebar({ open, onClose, onHome, onFollowing, following
             </button>
             <div className={styles.section}>Pinned</div>
             <button className={`${skin.rail} ${styles.navigation}`} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
-            {pinnedItems}
+            {followingPreview}
           </nav>
-          <WorkspaceAmbience />
           <WorkspaceAccount name={accountName} onSignOut={onSignOut} />
         </div>
       </aside>

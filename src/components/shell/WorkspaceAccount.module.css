@@ -40,3 +40,5 @@
 
 .account button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; }
 .account [role='alert'] { color: var(--patrol-danger); }
+
+.account { animation: var(--patrol-enter); }
