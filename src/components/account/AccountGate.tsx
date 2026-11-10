@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import '@fontsource/pirata-one/latin-400.css'
 import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
+import { AccountAbout } from './AccountAbout'
 import { AccountSpinner } from './AccountSpinner'
+import { BattleBackdrop } from './BattleBackdrop'
 import { SignInForm } from './SignInForm'
-import { SignInWelcome } from './SignInWelcome'
+import { SignInWelcome, type WelcomeAction } from './SignInWelcome'
 import styles from './AccountGate.module.css'
 
 export function AccountGate({ children }: { children: (user: Account, signOut: () => Promise<void>) => ReactNode }) {
   const [state, setState] = useState<{ user: Account | null; demo: boolean }>()
-  const [form, setForm] = useState(false)
+  const [screen, setScreen] = useState<WelcomeAction | null>(null)
+  const [lastAction, setLastAction] = useState<WelcomeAction | null>(null)
   const [error, setError] = useState('')
   const load = useCallback(async () => {
     setError('')
@@ -25,19 +29,28 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
     const result = await accountRequest('sign-out', {}, state?.user?.id)
     if (result.signedOut !== true) throw new AccountError('Sign out failed')
     setState(previous => previous && { ...previous, user: null })
-    setForm(false)
+    setScreen(null)
+    setLastAction(null)
   }
 
   if (state?.user) return children(state.user, signOut)
-  if (!state) return (
-    <main className={styles.status}>
-      {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <AccountSpinner label="Loading account" />}
-    </main>
-  )
-  if (!form) return <SignInWelcome onSignIn={() => setForm(true)} />
   return (
-    <main className={styles.position}>
-      <SignInForm demo={state.demo} onBack={() => setForm(false)} onSignedIn={user => setState({ ...state, user })} />
+    <main className={styles.scene}>
+      {!state ? (
+        <div className={styles.status}>
+          {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <AccountSpinner label="Loading account" />}
+        </div>
+      ) : screen === 'learn-more' ? (
+        <AccountAbout onBack={() => setScreen(null)} />
+      ) : screen ? (
+        <SignInForm entry={screen} demo={state.demo} onBack={() => setScreen(null)} onSignedIn={user => setState({ ...state, user })} />
+      ) : (
+        <SignInWelcome restoreFocus={lastAction} onChoose={action => {
+          setLastAction(action)
+          setScreen(action)
+        }} />
+      )}
+      <BattleBackdrop menuReady={!!state} />
     </main>
   )
 }

@@ -6,7 +6,7 @@
   border: 2px solid color-mix(in srgb, currentColor 16%, transparent);
   border-top-color: currentColor;
   border-radius: 50%;
-  color: var(--text-muted);
+  color: var(--account-muted, var(--text-muted));
   animation: rotate 800ms linear infinite;
 }
 @keyframes rotate { to { transform: rotate(360deg); } }

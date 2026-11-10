@@ -1,22 +1,30 @@
-import { Bug, LockKeyhole, Mail, UserRound } from 'lucide-react'
+import { ArrowLeft, LockKeyhole, Mail, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
 import { AccountSpinner } from './AccountSpinner'
 import { AccountField } from './AccountField'
+import { AccountPanel } from './AccountPanel'
 import { VerificationCodeInput } from './VerificationCodeInput'
+import panelStyles from './AccountPanel.module.css'
 import styles from './SignInForm.module.css'
 
 const labels = {
-  'sign-in': 'Sign in',
+  'sign-in': 'Login',
   'sign-up': 'Create account',
   confirm: 'Verify email',
   reset: 'Reset password',
   'reset-confirm': 'Set password',
 }
 type Step = keyof typeof labels
+const demoCredentials = { email: 'demo@plaguepatrol.example', password: 'PlaguePatrolDemo!' }
 
-export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack: () => void; onSignedIn: (user: Account) => void }) {
-  const [step, setStep] = useState<Step>('sign-in')
+export function SignInForm({ entry, demo, onBack, onSignedIn }: {
+  entry: 'sign-in' | 'sign-up'
+  demo: boolean
+  onBack: () => void
+  onSignedIn: (user: Account) => void
+}) {
+  const [step, setStep] = useState<Step>(entry)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -35,7 +43,7 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
     setResent(false)
   }
 
-  async function submit(action: Step | 'demo' | 'resend') {
+  async function submit(action: Step | 'resend') {
     setBusy(true)
     setError('')
     try {
@@ -47,10 +55,10 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
         reset: { email: address },
         'reset-confirm': { email: address, code, password },
         resend: { email: address },
-        demo: {},
       }
-      const result = await accountRequest(action, payloads[action])
-      if (action === 'sign-in' || action === 'demo') {
+      const useDemo = demo && action === 'sign-in' && address === demoCredentials.email && password === demoCredentials.password
+      const result = useDemo ? await accountRequest('demo', {}) : await accountRequest(action, payloads[action])
+      if (action === 'sign-in') {
         onSignedIn(readAccount(result.user))
       } else if (action === 'sign-up') {
         if (typeof result.confirmationRequired !== 'boolean') throw new AccountError('Invalid sign-up response')
@@ -81,10 +89,8 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
     (step !== 'sign-up' || !!name.trim())
 
   return (
-    <div className={styles.surface}>
-      <header className={styles.brand}><Bug size={26} /> Plague Patrol</header>
-      {step !== 'sign-in' && <h1>{labels[step]}</h1>}
-      <form ref={form} aria-label={labels[step]} onSubmit={event => { event.preventDefault(); if (ready && !busy) void submit(step) }}>
+    <AccountPanel title={labels[step]}>
+      <form className={styles.form} ref={form} aria-labelledby="account-title" onSubmit={event => { event.preventDefault(); if (ready && !busy) void submit(step) }}>
         {step === 'sign-up' && <AccountField icon={UserRound} label="Name" autoComplete="name" value={name} maxLength={100} required disabled={busy} onChange={event => setName(event.target.value)} />}
         {needsCode
           ? <p className={styles.email}>{email}</p>
@@ -92,7 +98,11 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
         {needsCode && <VerificationCodeInput value={code} onChange={setCode} disabled={busy} />}
         {needsPassword && <AccountField icon={LockKeyhole} label={step === 'reset-confirm' ? 'New password' : 'Password'} type="password" autoComplete={step === 'sign-in' ? 'current-password' : 'new-password'} value={password} maxLength={256} required disabled={busy} onChange={event => setPassword(event.target.value)} />}
         {step === 'sign-in' && <div className={styles.links}>
-          {demo && <button type="button" disabled={busy} onClick={() => void submit('demo')}>Sign in with demo</button>}
+          {demo && <button type="button" disabled={busy} onClick={() => {
+            setEmail(demoCredentials.email)
+            setPassword(demoCredentials.password)
+            setError('')
+          }}>Fill demo credentials</button>}
           <button type="button" disabled={busy} onClick={() => change('sign-up')}>Create account</button>
         </div>}
         {needsCode && <div className={styles.links}>
@@ -104,8 +114,11 @@ export function SignInForm({ demo, onBack, onSignedIn }: { demo: boolean; onBack
           {busy ? <AccountSpinner label="Processing account request" /> : labels[step]}
         </button>
         {step === 'sign-in' && <button type="button" className={styles.recovery} disabled={busy} onClick={() => change('reset')}>Forgot password</button>}
-        <button type="button" className={styles.back} disabled={busy} onClick={() => step === 'sign-in' ? onBack() : change('sign-in')}>Back</button>
+        <button type="button" className={panelStyles.back} disabled={busy} onClick={() => {
+          if (step === entry || step === 'sign-in') onBack()
+          else change('sign-in')
+        }}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
       </form>
-    </div>
+    </AccountPanel>
   )
 }

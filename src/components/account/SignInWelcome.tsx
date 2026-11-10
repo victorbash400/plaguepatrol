@@ -1,17 +1,33 @@
 import { Bug } from 'lucide-react'
-import { WelcomeArtwork } from './WelcomeArtwork'
+import { playMenuSound } from './menuSound'
 import styles from './SignInWelcome.module.css'
 
-export function SignInWelcome({ onSignIn }: { onSignIn: () => void }) {
+export type WelcomeAction = 'sign-in' | 'sign-up' | 'learn-more'
+
+const actions = [
+  ['sign-in', 'Login'],
+  ['sign-up', 'Create account'],
+  ['learn-more', 'Learn more'],
+] as const
+
+export function SignInWelcome({ onChoose, restoreFocus }: {
+  onChoose: (action: WelcomeAction) => void
+  restoreFocus: WelcomeAction | null
+}) {
   return (
-    <section className={styles.welcome} aria-label="Welcome to Plague Patrol">
-      <div className={styles.canvas}>
-        <WelcomeArtwork />
-        <div className={styles.identity}>
-          <Bug className={styles.logo} strokeWidth={1.35} aria-hidden="true" />
-          <h1>Plague Patrol</h1>
-          <button onClick={onSignIn}>Sign in</button>
-        </div>
+    <section className={styles.welcome} aria-labelledby="patrol-title">
+      <h1 id="patrol-title" className={styles.title}>
+        <Bug className={styles.emblem} aria-hidden="true" />
+        <span>Plague Patrol</span>
+      </h1>
+      <div className={styles.actions}>
+        {actions.map(([action, label]) => (
+          <button key={action} autoFocus={restoreFocus === action}
+            onPointerEnter={event => { if (event.pointerType !== 'touch') playMenuSound('hover') }}
+            onClick={() => { playMenuSound('click'); onChoose(action) }}>
+            {label}
+          </button>
+        ))}
       </div>
     </section>
   )

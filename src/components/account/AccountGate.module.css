@@ -1,8 +1,41 @@
-.position, .status { position: fixed; inset: 0; color: #262626; background: #fff; }
-.position { display: flex; padding: 48px 32px; overflow: auto; animation: enter 280ms ease both; }
-.status { display: grid; place-content: center; gap: 8px; font-size: 13px; }
-.status button { background: #f2f2f2; border-radius: 8px; padding: 7px 10px; }
-@media (max-width: 600px) { .position { padding: 32px 28px; } }
-@media (max-height: 650px) { .position { padding-block: 24px; } }
-@keyframes enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .position { animation: none; } }
+.scene {
+  --account-ink: #fff0d5;
+  --account-muted: #efc6a4;
+  --account-line: #ad6b52;
+  --account-focus: #ffce94;
+  --account-input: #26141e;
+  --focus-ring: 0 0 0 2px #301824, 0 0 0 4px var(--account-focus);
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: clamp(16px, 4svh, 42px) clamp(12px, 3vw, 36px);
+  background: #341c27;
+  color: var(--account-ink);
+}
+
+.scene :focus-visible {
+  outline: 2px solid var(--account-focus);
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+.status {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  margin: auto;
+  padding: 20px 26px;
+  border-radius: 10px;
+  background: var(--account-input);
+  text-align: center;
+}
+
+.status button {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #713627;
+}

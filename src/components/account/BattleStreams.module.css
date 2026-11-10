@@ -1,0 +1,53 @@
+.definitions {
+  position: absolute;
+  pointer-events: none;
+}
+
+.flame, .plasma {
+  position: absolute;
+  inset: 0;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.flame {
+  --stream-filter: url('#flame-landscape');
+  --stream-base: 45.8%;
+  --stream-body: 48%;
+  mask-image: url('./assets/flame-mask.svg');
+}
+
+.plasma {
+  --stream-filter: url('#plasma-landscape');
+  --stream-base: 50.2%;
+  --stream-body: 52.5%;
+  mask-image: url('./assets/plasma-mask.svg');
+}
+
+.flame::before, .plasma::before {
+  position: absolute;
+  inset: 0;
+  background: var(--battle-art) center / 100% 100% no-repeat;
+  content: '';
+  filter: var(--stream-filter) brightness(1.07);
+  mask-image: linear-gradient(to top, transparent var(--stream-base), #000 var(--stream-body));
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .flame {
+    --stream-filter: url('#flame-portrait');
+    --stream-base: 32.1%;
+    --stream-body: 34.1%;
+    mask-image: url('./assets/flame-mask-portrait.svg');
+  }
+  .plasma {
+    --stream-filter: url('#plasma-portrait');
+    --stream-base: 31.2%;
+    --stream-body: 33.2%;
+    mask-image: url('./assets/plasma-mask-portrait.svg');
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flame, .plasma { display: none; }
+}

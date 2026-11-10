@@ -12,7 +12,7 @@ cp .env.example .env.local
 pnpm dev --host 127.0.0.1
 ```
 
-Open the URL printed by Vite. To exercise the workspace locally without Cognito, set `PLAGUE_LOCAL_DEMO=1` in `.env.local` and use **Sign in with demo**. Keep demo mode off outside the loopback development server. The live WHO feed uses a process cache by default. Set `OUTBREAK_CACHE_TABLE` in `.env.local` to share it across server instances. Refreshes are driven by requests. Fresh reports are cached for 30 minutes, and a retained report snapshot is labeled Cached when WHO is unavailable.
+Open the URL printed by Vite. To exercise the workspace locally without Cognito, set `PLAGUE_LOCAL_DEMO=1` in `.env.local`, select **Fill demo credentials**, then select **Login**. Keep demo mode off outside the loopback development server. The live WHO feed uses a process cache by default. Set `OUTBREAK_CACHE_TABLE` in `.env.local` to share it across server instances. Refreshes are driven by requests. Fresh reports are cached for 30 minutes, and a retained report snapshot is labeled Cached when WHO is unavailable.
 
 ## AWS
 

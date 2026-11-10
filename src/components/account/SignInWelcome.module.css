@@ -1,14 +1,70 @@
-.welcome { position: fixed; inset: 0; display: grid; place-items: center; background: #fdfcfc; overflow: hidden; }
-.canvas { position: relative; width: min(100vw, 177.68svh); aspect-ratio: 1672 / 941; container-type: inline-size; }
-.identity { position: absolute; top: 37.6%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
-.logo { width: 6.1cqw; height: auto; }
-.identity h1 { margin: .6cqw 0 1.9cqw; font-size: 2.85cqw; font-weight: 500; letter-spacing: -.045em; }
-.identity button { min-width: 112px; width: 10.05cqw; min-height: 44px; height: 3.65cqw; padding: 0 20px; border-radius: 100px; background: #292929; color: white; font-size: max(15px, 1.2cqw); }
-.identity button:hover { background: #414141; }
-@media (max-width: 600px) and (orientation: portrait) {
-  .canvas { width: 100%; height: 100svh; aspect-ratio: auto; }
-  .identity { top: 38%; }
-  .logo { width: 96px; }
-  .identity h1 { margin: 8px 0 28px; font-size: 36px; }
-  .identity button { width: 144px; height: 52px; font-size: 18px; }
+.welcome {
+  width: min(720px, 100%, max(380px, 96svh));
+  margin: auto;
+  padding-bottom: min(7svh, 64px);
+  container-type: inline-size;
+}
+
+.title {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3;
+  padding-top: 2cqw;
+  background: url('./assets/patrol-plaque.svg') center / 100% 100% no-repeat;
+  color: #fff0ce;
+  font: 400 13.9cqw / 1 'Pirata One', Georgia, serif;
+  letter-spacing: .025em;
+  text-align: center;
+  text-shadow: 0 2px #aa572e, 0 5px #2a101a, 0 0 24px #fca25455;
+  text-transform: uppercase;
+  filter: drop-shadow(0 9px 13px #190c16b3);
+}
+
+.emblem {
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  width: 4.8cqw;
+  height: auto;
+  transform: translateX(-50%);
+  color: #efad70;
+  stroke-width: 1.35;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(5px, 2cqw, 15px);
+  width: 83%;
+  margin: clamp(8px, 2cqw, 15px) auto 0;
+}
+
+.actions button {
+  min-height: 48px;
+  height: 9cqw;
+  padding: 0 8px;
+  background: url('./assets/patrol-button.svg') center / 100% 100% no-repeat;
+  color: #fff0ce;
+  font: 400 clamp(16px, 3.9cqw, 29px) / 1 'Pirata One', Georgia, serif;
+  text-shadow: 0 2px #281018;
+  text-transform: uppercase;
+  filter: drop-shadow(0 4px 5px #1e0b12b3);
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.actions button:hover {
+  filter: brightness(1.24) drop-shadow(0 4px 9px #e5713e66);
+  transform: translateY(-2px);
+}
+
+.actions button:active { transform: translateY(1px); }
+
+@media (max-width: 600px) {
+  .actions { width: 98%; }
+  .actions button { padding-inline: 4px; }
+}
+
+@media (max-height: 440px) {
+  .welcome { padding-bottom: 0; }
 }

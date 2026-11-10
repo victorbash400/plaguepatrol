@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 941 1672">
+  <defs>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+  </defs>
+  <path fill="#fff" filter="url(#soft)" d="M810 1156Q806 1127 835 1088Q862 1018 923 955L958 924V1061Q920 1105 874 1141Q840 1160 815 1164Z"/>
+</svg>
