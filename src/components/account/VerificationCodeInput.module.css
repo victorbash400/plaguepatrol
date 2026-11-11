@@ -7,7 +7,7 @@
   height: 48px;
   border: 1px solid var(--account-line);
   border-radius: 7px;
-  background: var(--account-input);
+  background: transparent;
   color: var(--account-ink);
   text-align: center;
   font: inherit;

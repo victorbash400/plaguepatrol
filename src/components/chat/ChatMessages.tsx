@@ -10,7 +10,7 @@ export function ChatMessages({ messages, pending, parts, reportIds, onOpenReport
   pending: boolean
   parts: ChatPart[]
   reportIds: ReadonlySet<string>
-  onOpenReport: (id: string) => void
+  onOpenReport: (id: string, trigger: HTMLButtonElement) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const following = useRef(true)

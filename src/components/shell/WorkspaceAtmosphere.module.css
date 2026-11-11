@@ -4,37 +4,71 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  background: #3e101d url('./assets/field-night.webp') center / cover no-repeat;
+  background: #3e101d;
 }
 
-.sky::before, .sky::after, .sky span {
+.scene {
   position: absolute;
-  width: 78%;
-  height: 39%;
-  content: '';
-  background: url('./assets/field-smoke.webp') center / contain no-repeat;
-  animation: drift 38s -12s linear infinite;
-  opacity: .28;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 177.69dvh);
+  aspect-ratio: 1672 / 941;
+  transform: translate(-50%, -50%);
+  container-type: size;
+  background: url('./assets/field-sky.webp') center / 100% 100% no-repeat;
 }
 
-.sky::before { left: -27%; bottom: -9%; }
-.sky::after { right: -33%; bottom: 3%; scale: -1 1; animation-duration: 49s; animation-delay: -32s; }
-.sky span { left: 19%; top: -6%; width: 67%; height: 32%; animation-duration: 58s; animation-delay: -19s; opacity: .16; }
-.sky[data-motion-paused='true']::before, .sky[data-motion-paused='true']::after,
-.sky[data-motion-paused='true'] span { animation-play-state: paused; }
+.trees, .clouds, .moonlight { position: absolute; inset: 0; }
+
+.trees {
+  background: url('./assets/field-trees.webp') center / 100% 100% no-repeat;
+  transform-origin: left bottom;
+  animation: sway 31s ease-in-out infinite;
+}
+
+.clouds::before, .scene::after {
+  position: absolute;
+  width: 75%;
+  aspect-ratio: 3;
+  background: url('./assets/field-cloud.webp') center / contain no-repeat;
+  opacity: .32;
+  animation: drift 67s -21s linear infinite;
+  content: '';
+}
+.clouds::before { left: -21%; top: 7%; }
+.scene::after {
+  left: 34%;
+  bottom: -13%;
+  background-image: url('./assets/field-smoke.webp');
+  animation-duration: 91s;
+  animation-delay: -61s;
+}
+
+.moonlight {
+  mask-image: radial-gradient(ellipse 24% 24% at 30% 16%, #000 12%, #0009 42%, transparent 100%);
+  mix-blend-mode: screen;
+}
+.moonlight .clouds { filter: sepia(.6) saturate(1.5) brightness(1.65); }
+
+.sky[data-motion-paused='true'] *,
+.sky[data-motion-paused='true'] .clouds::before,
+.sky[data-motion-paused='true'] .scene::after { animation-play-state: paused; }
 
 @keyframes drift {
-  0% { transform: translate(-16%, 5%) scale(.92); opacity: 0; }
-  22% { opacity: .32; }
-  74% { opacity: .26; }
-  100% { transform: translate(30%, -16%) scale(1.2); opacity: 0; }
+  0% { transform: translateX(-22%) scale(.96); opacity: 0; }
+  19% { opacity: .38; }
+  72% { opacity: .27; }
+  100% { transform: translate(44%, -13%) scale(1.12); opacity: 0; }
+}
+
+@keyframes sway {
+  50% { transform: skewX(-.32deg) scaleX(1.008); }
 }
 
 @media (max-width: 760px) {
-  .sky { background-position: 42% center; }
-  .sky::before, .sky::after { width: 136%; }
+  .scene { left: calc(50% + clamp(25px, 15dvh, 120px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sky::before, .sky::after, .sky span { animation: none; }
+  .trees, .clouds::before, .scene::after { animation: none; }
 }

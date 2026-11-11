@@ -1,11 +1,59 @@
-.features {
-  display: grid;
-  gap: 16px;
-  margin: 0 0 22px;
-  color: var(--account-muted);
-  font-size: 14px;
-  list-style: none;
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(720px, calc(100dvh - 104px));
 }
 
-.features li { display: flex; align-items: flex-start; gap: 10px; }
-.features svg { flex: none; color: #efa871; }
+.guide {
+  display: grid;
+  gap: clamp(22px, 4dvh, 34px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ad694a transparent;
+  padding: 4px 12px 8px 4px;
+  scroll-padding-block: 8px;
+}
+
+.chapter {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(9px, 2vw, 15px);
+}
+
+.chapter > svg { margin-top: 3px; color: var(--accent); }
+.chapter h2 {
+  margin-bottom: 6px;
+  color: var(--account-ink);
+  font: 400 clamp(22px, 4vw, 28px) / 1.1 var(--patrol-display);
+}
+
+.chapter p {
+  max-width: 52ch;
+  color: var(--account-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 4px 13px;
+}
+
+.actions button:first-child:hover { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }

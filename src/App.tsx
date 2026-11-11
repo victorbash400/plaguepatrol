@@ -1,5 +1,10 @@
+import { lazy } from 'react'
 import { AccountGate } from './components/account/AccountGate'
-import { OutbreakWorkspace } from './components/shell/OutbreakWorkspace'
+
+const OutbreakWorkspace = lazy(async () => {
+  const workspace = await import('./components/shell/OutbreakWorkspace')
+  return { default: workspace.OutbreakWorkspace }
+})
 
 export default function App() {
   return (

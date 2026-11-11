@@ -3,7 +3,6 @@
   /* Surface */
   --surface-base: #f4f4f3;
   --surface-raised: #ffffff;
-  --surface-inset: #e3e4e4;
   --surface-border: #cdd0d1;
 
   /* Text */
@@ -15,7 +14,6 @@
   /* Accent (Halloween amber) */
   --accent: #414549;
   --accent-hover: #242628;
-  --accent-subtle: #e9eaea;
 
   /* Focus */
   --focus-ring: 0 0 0 2px #fff, 0 0 0 4px #414549;

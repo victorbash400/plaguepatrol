@@ -1,3 +1,3 @@
 .recording { display: flex; align-items: center; gap: 10px; min-height: 34px; }
 .recording button { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; }
-.recording button:hover { background: var(--accent-subtle); }
+.recording button:hover { color: var(--accent-hover); }

@@ -1,4 +1,4 @@
-import track from '../../../sounds/universfield-scary-music-box-165983.mp3'
+import track from '../../../sounds/idoberg-halloween-pad-v2-249318.mp3'
 import { Pause, Play } from '../icons'
 import { Ambience } from '../ui/Ambience'
 import skin from '../ui/patrol.module.css'

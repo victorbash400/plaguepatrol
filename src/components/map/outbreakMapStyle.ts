@@ -1,6 +1,7 @@
 import type { GeoJSONSourceSpecification, StyleSpecification } from 'maplibre-gl'
 import { feature } from 'topojson-client'
 import topology from 'world-atlas/land-110m.json'
+import { mapCountries, unwrapRing } from './outbreakFeatures'
 import type { GeometryCollection, Topology } from 'topojson-specification'
 
 export const basemapUrl = 'https://tiles.openfreemap.org/styles/liberty'
@@ -10,6 +11,21 @@ export function mapInk(globe: string, parchment: string): ['case', ['boolean', [
 }
 
 const land = feature(topology as unknown as Topology, topology.objects.land as unknown as GeometryCollection)
+for (const { geometry } of land.features) {
+  if (geometry.type !== 'MultiPolygon') continue
+  geometry.coordinates = geometry.coordinates.map(([outer, ...holes]) => {
+    // Keep the Antarctic cap closed around the pole.
+    if (outer.every(([, latitude]) => latitude < -60)) return [outer, ...holes]
+    const coast = unwrapRing(outer)
+    const longitudes = coast.map(([longitude]) => longitude)
+    const middle = (Math.min(...longitudes) + Math.max(...longitudes)) / 2
+    const shift = -360 * Math.round(middle / 360)
+    return [
+      coast.map(([longitude, latitude]) => [longitude + shift, latitude]),
+      ...holes.map(hole => unwrapRing(hole, middle + shift)),
+    ]
+  })
+}
 type Features = Extract<GeoJSONSourceSpecification['data'], { type: 'FeatureCollection' }>
 
 const graticule: Features = {
@@ -34,7 +50,7 @@ const graticule: Features = {
   ],
 }
 
-export function outbreakMapStyle(style: StyleSpecification): StyleSpecification {
+export function outbreakMapStyle(style: StyleSpecification = { version: 8, sources: {}, layers: [] }): StyleSpecification {
   const layers = style.layers.map(layer => {
     const source = 'source-layer' in layer ? layer['source-layer'] : undefined
     if (layer.type === 'background') {
@@ -46,9 +62,9 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
         paint: {
           ...layer.paint,
           'raster-saturation': -1,
-          'raster-contrast': .16,
-          'raster-brightness-max': .80,
-          'raster-opacity': ['case', ['boolean', ['global-state', 'patrol-flat'], false], .30, .94] as const,
+          'raster-contrast': ['case', ['boolean', ['global-state', 'patrol-flat'], false], .16, .27] as const,
+          'raster-brightness-max': .82,
+          'raster-opacity': ['case', ['boolean', ['global-state', 'patrol-flat'], false], .30, .72] as const,
         },
       }
     }
@@ -94,10 +110,25 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
     return layer
   }) as StyleSpecification['layers']
 
+  const background = layers.findIndex(layer => layer.type === 'background')
+  if (background < 0) layers.unshift({ id: 'patrol-ocean', type: 'background',
+    paint: { 'background-color': mapInk('#351823', '#e5cc9c') } })
+  const baseIndex = background < 0 ? 1 : background + 1
+  layers.splice(baseIndex, 0, {
+    id: 'patrol-base-land', type: 'fill', source: 'patrol-land',
+    paint: { 'fill-color': mapInk('#b57b50', '#d7b479') },
+  }, {
+    id: 'patrol-base-borders', type: 'line', source: 'patrol-countries',
+    paint: { 'line-color': mapInk('#73472f', '#927352'), 'line-width': .65 },
+  })
+
   const relief = layers.findIndex(layer => layer.type === 'raster')
-  layers.splice(relief < 0 ? 1 : relief + 1, 0, {
+  layers.splice(relief < 0 ? baseIndex + 1 : relief + 1, 0, {
     id: 'patrol-land-tint', type: 'fill', source: 'patrol-land', maxzoom: 7,
-    paint: { 'fill-color': mapInk('#e68a38', '#b98952'), 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 0, .62, 5, .66, 7, .35] },
+    paint: { 'fill-color': mapInk('#e68a38', '#b98952'), 'fill-opacity': ['interpolate', ['linear'], ['zoom'],
+      0, ['case', ['boolean', ['global-state', 'patrol-flat'], false], .62, .39],
+      5, ['case', ['boolean', ['global-state', 'patrol-flat'], false], .66, .46],
+      7, ['case', ['boolean', ['global-state', 'patrol-flat'], false], .35, .28]] },
   })
   const labels = layers.findIndex(layer => layer.type === 'symbol')
   layers.splice(labels < 0 ? layers.length : labels, 0, {
@@ -113,6 +144,7 @@ export function outbreakMapStyle(style: StyleSpecification): StyleSpecification 
     sky: { 'sky-color': 'transparent', 'horizon-color': 'transparent', 'atmosphere-blend': 0 },
     sources: {
       ...style.sources,
+      'patrol-countries': { type: 'geojson', data: mapCountries },
       'patrol-land': { type: 'geojson', data: land },
       'patrol-graticule': { type: 'geojson', data: graticule },
     },

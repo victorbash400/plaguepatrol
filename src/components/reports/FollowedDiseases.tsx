@@ -14,7 +14,7 @@ export function FollowedDiseases({ ids, active, onSelect, onUnfollow }: {
 
   return (
     <ul className={styles.diseases} aria-label="Diseases followed on this device">
-      <li><button className={styles.all} aria-pressed={!active} onClick={() => onSelect()}>All</button></li>
+      <li><button type="button" aria-pressed={!active} onClick={() => onSelect()}>All</button></li>
       {followed.map(({ id, name }) => (
         <li key={id}>
           <button type="button" aria-pressed={active === id} onClick={() => onSelect(active === id ? undefined : id)}>

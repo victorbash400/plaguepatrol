@@ -6,7 +6,7 @@ export function OutbreakList({ feed, reports, selectedId, onSelect, loading }: {
   feed?: OutbreakFeed
   reports: Outbreak[]
   selectedId?: string
-  onSelect: (id: string) => void
+  onSelect: (id: string, trigger: HTMLButtonElement) => void
   loading: boolean
 }) {
   return (
@@ -16,7 +16,7 @@ export function OutbreakList({ feed, reports, selectedId, onSelect, loading }: {
       <ul className={styles.list}>
         {reports.map(report => (
           <li key={report.id}>
-            <button className={styles.report} aria-pressed={selectedId === report.id} onClick={() => onSelect(report.id)}>
+            <button className={styles.report} aria-pressed={selectedId === report.id} onClick={event => onSelect(report.id, event.currentTarget)}>
               <DiseaseIcon reportId={report.id} />
               <span>{report.title}<time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time></span>
             </button>

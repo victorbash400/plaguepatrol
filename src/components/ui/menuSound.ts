@@ -1,18 +1,13 @@
-type MenuSound = 'hover' | 'click'
-
-const sounds = {
-  hover: { length: .048, gain: .035, frequencies: [1480, 2330] },
-  click: { length: .086, gain: .062, frequencies: [480, 1590] },
-}
-
 let audio: AudioContext | undefined
 
 export function getMenuAudioContext() {
   if (window.AudioContext) return audio ??= new AudioContext()
 }
 
-function strike(context: AudioContext, sound: MenuSound) {
-  const { length, gain, frequencies } = sounds[sound]
+function strike(context: AudioContext) {
+  const length = .086
+  const gain = .062
+  const frequencies = [480, 1590]
   const start = context.currentTime
   const end = start + length
 
@@ -30,14 +25,12 @@ function strike(context: AudioContext, sound: MenuSound) {
   })
 }
 
-export function playMenuSound(sound: MenuSound) {
-  if (sound === 'hover' && !navigator.userActivation?.hasBeenActive) return
-
+export function playMenuClick() {
   const context = getMenuAudioContext()
   if (!context) return
-  if (context.state === 'running') strike(context, sound)
+  if (context.state === 'running') strike(context)
   else void context.resume().then(
-    () => strike(context, sound),
+    () => strike(context),
     error => console.warn('Could not play the welcome menu sound', error),
   )
 }

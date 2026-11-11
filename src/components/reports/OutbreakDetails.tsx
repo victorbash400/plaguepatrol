@@ -1,3 +1,4 @@
+import { Flag } from 'lucide-react'
 import { Bookmark, ExternalLink } from '../icons'
 import { DiseaseIcon } from '../icons/DiseaseIcon'
 import { reportDate, reportPublisher, reportScope, type Outbreak } from '../../lib/outbreaks'
@@ -6,27 +7,38 @@ import { ReportObservations } from './ReportObservations'
 import { ResponseLinks } from './ResponseLinks'
 import styles from './OutbreakDetails.module.css'
 
-export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFollow }: {
+export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFollow, onBattle }: {
   report: Outbreak
   fetchedAt?: string
   followed: boolean
   onFollow: () => void
+  onBattle: () => void
   diseaseName?: string
 }) {
   const target = diseaseName ?? 'report'
+  const scope = reportScope(report.id)
+  const locations = report.point?.name ?? report.countries.map(country => country.name).join(', ')
 
   return (
     <article className={styles.detail}>
       <header className={styles.heading}><DiseaseIcon reportId={report.id} /><h1>{report.title}</h1></header>
-      <p><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time> · {reportScope(report.id) ?? (report.point ? 'Point' : report.countries.length ? 'Country-level' : 'Location not mapped')}</p>
-      {report.point ? <p>{report.point.name}</p> : report.countries.length > 0 && <p>{report.countries.map(country => country.name).join(', ')}</p>}
-      <a href={report.url} target="_blank" rel="noreferrer">{reportPublisher(report.id)} · {report.id}<ExternalLink size={13} /></a>
-      {fetchedAt && <p>Retrieved <time dateTime={fetchedAt}>{reportDate(fetchedAt)}</time></p>}
+      <dl className={styles.context}>
+        <div><dt>Published</dt><dd><time dateTime={report.publishedAt}>{reportDate(report.publishedAt)}</time></dd></div>
+        <div><dt>Location</dt><dd>{locations || 'Not mapped'}</dd></div>
+        <div><dt>{scope ? 'Report type' : 'Coverage'}</dt><dd>{scope ?? (report.point ? 'Specific location' : report.countries.length ? 'Country-level' : 'Not mapped')}</dd></div>
+      </dl>
       <ReportObservations report={report} />
-      <ResponseLinks reportId={report.id} />
+      <div className={styles.sources}>
+        <a href={report.url} target="_blank" rel="noreferrer">{reportPublisher(report.id)} report <ExternalLink size={13} aria-hidden="true" /></a>
+        <p>{report.id}{fetchedAt && <> · Retrieved <time dateTime={fetchedAt}>{reportDate(fetchedAt)}</time></>}</p>
+        <ResponseLinks reportId={report.id} />
+      </div>
       <div className={styles.actions}>
-        <button className={skin.rail} aria-pressed={followed} onClick={onFollow}>
-          <Bookmark size={15} />{followed ? `Unfollow ${target}` : `Follow ${target} on device`}
+        <button className={skin.rail} aria-pressed={followed} aria-label={followed ? `Unfollow ${target}` : `Follow ${target} on device`} onClick={onFollow}>
+          <Bookmark size={15} aria-hidden="true" />{followed ? 'Unfollow' : 'Follow'}
+        </button>
+        <button type="button" className={skin.rail} onClick={onBattle}>
+          <Flag size={15} aria-hidden="true" /> Go to battlefield
         </button>
       </div>
     </article>

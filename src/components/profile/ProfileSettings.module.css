@@ -1,0 +1,11 @@
+.settings {
+  width: min(100% - 32px, 560px);
+  margin: 0 auto;
+  display: grid;
+  gap: 16px;
+  padding-block: clamp(18px, 5dvh, 56px);
+}
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 11px; overflow-wrap: anywhere; }
+.row > span:first-child { color: var(--text-secondary); font-size: 14px; }
+.row button { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 42px; padding: 4px 15px; }
+.error { color: var(--patrol-danger); font-size: 13px; }

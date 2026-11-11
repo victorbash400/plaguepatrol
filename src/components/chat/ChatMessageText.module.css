@@ -5,7 +5,7 @@
 .text li { margin: 4px 0; }
 .text li > p { margin: 0; }
 .text h1, .text h2, .text h3, .text h4, .text h5, .text h6 { margin: 12px 0 6px; font-size: 1em; font-weight: 600; }
-.text pre { max-width: 100%; overflow-x: auto; padding: 8px; border-radius: 6px; background: var(--surface-raised); }
+.text pre { max-width: 100%; overflow-x: auto; padding-block: 8px; }
 .text code { font-size: .9em; }
 .text blockquote { margin: 8px 0; padding-left: 12px; color: var(--text-muted); }
 .text hr { display: none; }

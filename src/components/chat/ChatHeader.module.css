@@ -38,7 +38,7 @@
 .tools { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-height: 30px; }
 .tools > button { display: grid; width: 29px; height: 28px; place-items: center; border-radius: 5px; color: var(--text-secondary); }
 .tools > button svg { width: 16px; height: 16px; }
-.tools > button:enabled:hover, .tools > button[aria-expanded='true'] { background: var(--accent-subtle); color: var(--text-primary); }
+.tools > button:enabled:hover, .tools > button[aria-expanded='true'] { color: var(--accent-hover); }
 .tools > button:disabled { opacity: .55; }
 
 @media (max-width: 760px) {

@@ -27,8 +27,10 @@ export function useFollows() {
     try {
       setFollows(saveFollow(localStorage, kind, id, enabled))
       setFollowError(undefined)
+      return true
     } catch {
       setFollowError('Could not save follow. Try again.')
+      return false
     }
   }
 

@@ -4,10 +4,10 @@ import type { GeometryCollection, Topology } from 'topojson-specification'
 import type { GeoJSONSourceSpecification } from 'maplibre-gl'
 import type { Outbreak } from '../../lib/outbreaks'
 
-const countries = feature(topology as unknown as Topology, topology.objects.countries as unknown as GeometryCollection)
+export const mapCountries = feature(topology as unknown as Topology, topology.objects.countries as unknown as GeometryCollection)
 
-function unwrapRing(ring: number[][]) {
-  let previous = ring[0]?.[0] ?? 0
+export function unwrapRing(ring: number[][], near = ring[0]?.[0] ?? 0) {
+  let previous = near
   return ring.map(([longitude, latitude]) => {
     const adjusted = longitude + 360 * Math.round((previous - longitude) / 360)
     previous = adjusted
@@ -15,7 +15,7 @@ function unwrapRing(ring: number[][]) {
   })
 }
 
-for (const country of countries.features) {
+for (const country of mapCountries.features) {
   if (String(country.id) === '010') continue
   if (country.geometry.type === 'Polygon') country.geometry.coordinates = country.geometry.coordinates.map(unwrapRing)
   if (country.geometry.type === 'MultiPolygon') {
@@ -31,7 +31,7 @@ export function outbreakFeatures(reports: Outbreak[], selected?: Outbreak) {
   const activeAreas = new Set(selected?.point ? [] : selected?.countries.map(country => country.id))
   const areas: Collection = {
     type: 'FeatureCollection',
-    features: countries.features.flatMap(shape => {
+    features: mapCountries.features.flatMap(shape => {
       const country = String(shape.id)
       return areaIds.has(country) ? [{ ...shape, properties: { country, selected: activeAreas.has(country) } }] : []
     }),

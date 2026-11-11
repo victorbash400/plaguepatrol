@@ -1,16 +1,17 @@
 .status { padding: 0 9px 5px; color: var(--text-secondary); font-size: 12px; }
-.list { list-style: none; padding: 2px 5px 6px; }
+.list { display: grid; gap: 7px; list-style: none; padding: 4px 5px 6px; }
 .report {
   display: flex;
   align-items: flex-start;
   gap: 7px;
   width: 100%;
   padding: 9px 7px;
-  border-radius: 6px;
   color: var(--text-primary);
   text-align: left;
   font-size: 14px;
   line-height: 1.4;
 }
-.report:hover, .report[aria-pressed='true'] { background: var(--accent-subtle); color: var(--accent-hover); }
+.report:hover, .report[aria-pressed='true'] { color: var(--accent-hover); }
+.report:hover > span:last-child, .report[aria-pressed='true'] > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.report[aria-pressed='true'] { font-weight: 650; }
 .report time { display: block; margin-top: 3px; color: var(--text-secondary); font-size: 12px; }

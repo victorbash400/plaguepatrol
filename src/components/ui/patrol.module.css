@@ -2,7 +2,6 @@
   color-scheme: dark;
   --surface-base: #2c131c;
   --surface-raised: #381822;
-  --surface-inset: #201018;
   --surface-border: #915038;
   --text-primary: #ffedcd;
   --text-secondary: #f0c299;
@@ -10,7 +9,6 @@
   --text-on-accent: #32141a;
   --accent: #ffc075;
   --accent-hover: #ffdfad;
-  --accent-subtle: #542927;
   --patrol-enter: patrol-enter 220ms cubic-bezier(.2, .72, .28, 1) both;
   --patrol-danger: #ffb59c;
   --patrol-display: 'Pirata One', Georgia, serif;
@@ -20,6 +18,7 @@
   --patrol-rail-art: url('./assets/patrol-button.svg');
   --patrol-active-art: url('./assets/field-active.svg');
   --patrol-icon-art: url('./assets/patrol-icon-button.svg');
+  --patrol-frame-surface: #30121b;
   --patrol-frame-art: url('./assets/field-frame.svg');
   --focus-ring: 0 0 0 2px #2b151c, 0 0 0 4px #ffcf94;
   color: var(--text-primary);

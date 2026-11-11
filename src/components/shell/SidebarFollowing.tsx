@@ -10,8 +10,8 @@ export function SidebarFollowing({ ids, active, pinned, selectedId, onDisease, o
   active?: string
   pinned: Outbreak[]
   selectedId?: string
-  onDisease: (id: string) => void
-  onReport: (id: string) => void
+  onDisease: (id: string, trigger: HTMLButtonElement) => void
+  onReport: (id: string, trigger: HTMLButtonElement) => void
 }) {
   const followed = diseases.filter(disease => ids.includes(disease.id))
   if (!followed.length && !pinned.length) return null
@@ -20,7 +20,7 @@ export function SidebarFollowing({ ids, active, pinned, selectedId, onDisease, o
     <section className={`${skin.scroll} ${styles.preview}`} aria-label="Following preview">
       {followed.length > 0 && <ul className={styles.diseases}>
         {followed.map(({ id, name }) => <li key={id}>
-          <button type="button" aria-current={active === id ? 'true' : undefined} onClick={() => onDisease(id)}>
+          <button type="button" aria-current={active === id ? 'true' : undefined} onClick={event => onDisease(id, event.currentTarget)}>
             <DiseaseIcon diseaseId={id} /><span>{name}</span>
           </button>
         </li>)}

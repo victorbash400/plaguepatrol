@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Country, OutbreakFeed } from './outbreaks'
+import type { Country, Outbreak, OutbreakFeed } from './outbreaks'
 import { readOutbreakFeed } from './readOutbreakFeed'
 import { useFollows } from './useFollows'
+
+const emptyReports: Outbreak[] = []
 
 export function useOutbreakWorkspace() {
   const [feed, setFeed] = useState<OutbreakFeed>()
@@ -37,7 +39,7 @@ export function useOutbreakWorkspace() {
     return () => request.current?.abort()
   }, [reload])
 
-  const reports = feed?.reports ?? []
+  const reports = feed?.reports ?? emptyReports
   const selection = reports.find(report => report.id === selectedId)
   const countryReports = country ? reports.filter(report => report.countries.some(place => place.id === country.id)) : []
 

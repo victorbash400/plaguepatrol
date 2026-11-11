@@ -16,8 +16,8 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
   open: boolean
   report?: Outbreak
   reports: Outbreak[]
-  onSelect: (report?: Outbreak) => void
-  onOpenMap: (report: Outbreak) => void
+  onSelect: (report?: Outbreak, trigger?: HTMLElement) => void
+  onOpenMap: (report: Outbreak, trigger: HTMLElement) => void
 }) {
   const [failedDraft, setFailedDraft] = useState<{ text: string; reportId?: string }>()
   const [draft, setDraft] = useState('')
@@ -71,7 +71,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
           <button type="button" disabled={pending} ref={selectButton} className={styles.select} aria-haspopup="dialog" onClick={() => setPicking(true)}><Plus size={19} /> Select</button>
           <button type="button" disabled={pending} className={styles.location} title={`Location of interest: ${location}`}
             aria-label={`Location of interest: ${location}. ${report ? 'Open map.' : 'Select report.'}`}
-            aria-haspopup={report ? undefined : 'dialog'} onClick={() => report ? onOpenMap(report) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
+            aria-haspopup={report ? undefined : 'dialog'} onClick={event => report ? onOpenMap(report, event.currentTarget) : setPicking(true)}><MapPin size={14} /><span>{location}</span></button>
           {!pending && <button className={styles.mic} type="button" aria-label="Dictate message" title="Dictate message" onClick={voice.start}><Mic size={17} /></button>}
         </div>}
         <div className={styles.dispatch}>
@@ -98,7 +98,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
         </div>}
       </form>
       {picking && <ChatReferencePicker target={selectButton} reports={reports} onClose={() => setPicking(false)} onSelect={next => {
-        onSelect(next)
+        onSelect(next, selectButton.current ?? undefined)
         setDraft(current => current.endsWith('@') ? current.slice(0, -1) : current)
         setPicking(false)
         requestAnimationFrame(() => input.current?.focus())

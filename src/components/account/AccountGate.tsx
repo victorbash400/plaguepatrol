@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import '@fontsource/pirata-one/latin-400.css'
 import { AccountError, accountRequest, readAccount, type Account } from '../../lib/account'
 import skin from '../ui/patrol.module.css'
@@ -34,7 +34,17 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
     setLastAction(null)
   }
 
-  if (state?.user) return children(state.user, signOut)
+  if (state?.user) {
+    return (
+      <Suspense fallback={
+        <main className={`${skin.theme} ${styles.scene}`}>
+          <div className={styles.status}><AccountSpinner label="Loading workspace" /></div>
+        </main>
+      }>
+        {children(state.user, signOut)}
+      </Suspense>
+    )
+  }
   return (
     <main className={`${skin.theme} ${styles.scene}`}>
       {!state ? (
@@ -42,7 +52,10 @@ export function AccountGate({ children }: { children: (user: Account, signOut: (
           {error ? <><p role="alert">{error}</p><button onClick={load}>Retry account</button></> : <AccountSpinner label="Loading account" />}
         </div>
       ) : screen === 'learn-more' ? (
-        <AccountAbout onBack={() => setScreen(null)} />
+        <AccountAbout onBack={() => setScreen(null)} onLogin={() => {
+          setLastAction('sign-in')
+          setScreen('sign-in')
+        }} />
       ) : screen ? (
         <SignInForm entry={screen} demo={state.demo} onBack={() => setScreen(null)} onSignedIn={user => setState({ ...state, user })} />
       ) : (

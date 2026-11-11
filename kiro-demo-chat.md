@@ -55,3 +55,13 @@ Kiro CLI v3 ran the `report-source-links` bugfix spec. Kiro tightened the browse
 The IDE shows `outbreak-provenance` under Installed. Its **Try power** action opened a chat with an activation prompt. In the CLI, a read-only session with `--trust-tools=kiro_powers,read_file` successfully activated the Power and loaded the `review-outbreaks` skill. Kiro confirmed that curated map locations must preserve the geographic precision supported by the original WHO report.
 
 In a separate file-only review, Kiro traced two rules to the implementation. A source link must match its own WHO report ID, and unreviewed geography remains searchable without a map feature.
+
+## Halloween workspace review prompt
+
+Open **Specs → halloween-workspace** and show the acceptance criteria for illustrated navigation and motion and sound controls. The spec was drafted with Codex to document the redesign and track verification. The separate Halloween UI work implemented the welcome screen and is developing the workspace. The open tasks are verification work.
+
+> ok check task 2 on the halloween spec. does reduced motion actually stop the flame and smoke? and if i mute the music and reload does it remember? show me what you can prove from the files and what we still need to check in chrome.
+
+Kiro CLI v3 responded to a read-only accessibility review using the IPv4 launch above. It identified that the reduced-motion CSS hides the pause button. The source also disables smoke animation and hides the energy effects in that mode, so the hidden control alone does not establish a defect. The browser checks and the music reload check remain open.
+
+For the recorded demo, use the actual CLI output if the IDE chat times out. The existing source-link bugfix is the example of Kiro implementing a change and firing both post-task hooks.

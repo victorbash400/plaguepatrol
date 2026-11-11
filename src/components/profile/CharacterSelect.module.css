@@ -1,0 +1,16 @@
+.selection {
+  display: grid;
+  grid-template-columns: minmax(144px, .95fr) minmax(0, 2.7fr) minmax(212px, 1.5fr);
+  min-height: max(475px, 100%);
+  background: linear-gradient(90deg, #140a0ab5, transparent 27%, transparent 62%, #140a0ab8),
+    url('./assets/patrol-outpost.webp') 46% 58% / cover no-repeat;
+}
+.selection[hidden] { display: none; }
+@container workspace (max-width: 780px) {
+  .selection {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    min-height: 100%;
+    background: linear-gradient(#271611, #1b1011);
+  }
+}

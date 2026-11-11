@@ -3,12 +3,15 @@
   width: 34px;
   aspect-ratio: 48 / 44;
   background: url('../icons/assets/thinking-pumpkin.svg') center / contain no-repeat;
-  animation: lantern 1.8s ease-in-out infinite;
+  transform-origin: 50% 55%;
+  animation: breathe 1.65s ease-in-out infinite;
 }
-@keyframes lantern {
-  0%, 100% { transform: translateY(0); filter: drop-shadow(0 0 2px #df60286a); }
-  50% { transform: translateY(-3px); filter: drop-shadow(0 0 7px #ff9848ab); }
+@keyframes breathe {
+  0%, 100% { transform: scale(.86); filter: drop-shadow(0 0 2px #df60286a); }
+  50% { transform: scale(1.14); filter: drop-shadow(0 0 7px #ff9848ab); }
 }
+
+:global([data-workspace-paused='true']) .indicator > span { animation-play-state: paused; }
 
 @media (prefers-reduced-motion: reduce) {
   .indicator > span { animation: none; }

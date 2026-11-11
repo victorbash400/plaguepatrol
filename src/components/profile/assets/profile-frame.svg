@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="copper" x2="0" y2="1">
+      <stop stop-color="#f4bb82"/>
+      <stop offset=".32" stop-color="#a25539"/>
+      <stop offset=".67" stop-color="#75382f"/>
+      <stop offset="1" stop-color="#d08451"/>
+    </linearGradient>
+  </defs>
+  <path d="M24 4h48a20 20 0 0 1 20 20v48a20 20 0 0 1-20 20H24A20 20 0 0 1 4 72V24A20 20 0 0 1 24 4Z" fill="url(#copper)" stroke="#180a10" stroke-width="4"/>
+  <path d="M24 6h48a18 18 0 0 1 18 18v48a18 18 0 0 1-18 18H24A18 18 0 0 1 6 72V24A18 18 0 0 1 24 6Z" fill="none" stroke="#ed9d63" stroke-width="1.5"/>
+  <path d="M24 11h48a13 13 0 0 1 13 13v48a13 13 0 0 1-13 13H24a13 13 0 0 1-13-13V24a13 13 0 0 1 13-13Z" fill="#2d131b" stroke="#1c0e16" stroke-width="3"/>
+  <path d="M24 15h48a9 9 0 0 1 9 9v48a9 9 0 0 1-9 9H24a9 9 0 0 1-9-9V24a9 9 0 0 1 9-9Z" fill="none" stroke="#aa573b"/>
+  <path d="m10 12 3-2 2 3-3 2Zm71 1 2-3 3 2-2 3ZM10 84l2-3 3 2-2 3Zm71-1 3-2 2 3-3 2Z" fill="#f1aa72"/>
+</svg>

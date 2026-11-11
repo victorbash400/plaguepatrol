@@ -4,7 +4,6 @@
   min-height: 48px;
   border: 1px solid var(--account-line);
   border-radius: 7px;
-  background: var(--account-input);
 }
 
 .field:focus-within { border-color: var(--account-focus); }

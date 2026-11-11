@@ -1,0 +1,39 @@
+.stage { position: relative; min-width: 0; min-height: 0; isolation: isolate; }
+.figure {
+  position: absolute;
+  z-index: 1;
+  left: 43%;
+  bottom: 24%;
+  width: min(120%, 520px, 56dvh);
+  aspect-ratio: 1;
+  translate: -50% 0;
+  filter: drop-shadow(0 15px 12px #140a08ad);
+  animation: materialize 240ms ease-out both;
+}
+.figure::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 29% 2% 29%;
+  height: 5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #140a08ab 15%, transparent 72%);
+  content: '';
+}
+.figure img { display: block; width: 100%; height: 100%; }
+@keyframes materialize {
+  from { opacity: .4; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+:global([data-workspace-paused='true']) .figure { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .figure { animation: none; }
+}
+@container workspace (max-width: 780px) {
+  .stage {
+    grid-row: 1;
+    height: clamp(240px, 42dvh, 400px);
+    background: url('./assets/patrol-outpost.webp') 39% 65% / cover no-repeat;
+    overflow: hidden;
+  }
+  .figure { left: 50%; bottom: 19%; width: min(92%, 28.5dvh, 295px); }
+}

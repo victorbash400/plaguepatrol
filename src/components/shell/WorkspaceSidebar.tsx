@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { PatrolIcon } from '../icons/PatrolIcon'
+import { PatrolPresence } from '../ui/PatrolPresence'
 import { useWindowMotion } from '../ui/useWindowMotion'
 import skin from '../ui/patrol.module.css'
-import { SidebarSearch } from './SidebarSearch'
+import { PatrolSearch } from '../ui/PatrolSearch'
+import type { PatrolProfile } from '../../lib/patrolProfile'
 import { WorkspaceAccount } from './WorkspaceAccount'
 import { WorkspaceBrand } from './WorkspaceBrand'
 import styles from './WorkspaceSidebar.module.css'
@@ -15,27 +17,32 @@ function subscribeToViewport(onChange: () => void) {
   return () => media.removeEventListener('change', onChange)
 }
 
-export function WorkspaceSidebar({ open, navigationButton, onClose, onHome, onFollowing, followingButton, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, accountName, followingPreview, children }: {
+export function WorkspaceSidebar({ open, navigationButton, onClose, onHome, onFollowing, following, organizations, organizationDrawerOpen, reports, selected, onOrganizations, onReports, query, onQuery, onSignOut, profileOpen, profile, level, levelProgress, onProfile, accountName, followingPreview, children }: {
   open: boolean
   navigationButton: RefObject<HTMLButtonElement>
   onClose: () => void
   onHome: () => void
-  onFollowing: () => void
-  followingButton: RefObject<HTMLButtonElement>
+  onFollowing: (trigger: HTMLButtonElement) => void
   following: boolean
   organizations: boolean
   organizationDrawerOpen: boolean
   reports: boolean
   selected: boolean
-  onOrganizations: () => void
-  onReports: () => void
+  onOrganizations: (trigger: HTMLButtonElement) => void
+  onReports: (trigger: HTMLButtonElement) => void
   query: string
   onQuery: (query: string) => void
   onSignOut: () => Promise<void>
+  profileOpen: boolean
+  profile: PatrolProfile
+  level: number
+  levelProgress: number
+  onProfile: () => void
   accountName: string
   followingPreview: ReactNode
   children: ReactNode
 }) {
+  const search = useRef<HTMLInputElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const narrow = useSyncExternalStore(subscribeToViewport, () => window.matchMedia(narrowViewport).matches, () => false)
   const [retained, setRetained] = useState(open)
@@ -73,25 +80,25 @@ export function WorkspaceSidebar({ open, navigationButton, onClose, onHome, onFo
       }}>
         <WorkspaceBrand close={close} onClose={onClose} />
         <div className={styles.panel}>
-          <button className={`${skin.rail} ${styles.navigation} ${styles.home}`} aria-pressed={!following && !organizations && !reports && !selected}
+          <button className={`${skin.rail} ${styles.navigation} ${styles.home}`} aria-pressed={!profileOpen && !following && !organizations && !reports && !selected}
             onClick={() => { onHome(); onClose() }}><PatrolIcon name="outpost" /> Home</button>
-          <SidebarSearch query={query} onQuery={onQuery} label={organizations ? 'Search organizations' : 'Search outbreaks'} />
-          {children && <section className={styles.results} aria-label="Matching outbreak reports">{children}</section>}
+          <PatrolSearch inputRef={search} query={query} onQuery={onQuery} label={organizations ? 'Search organizations' : 'Search outbreaks'} />
+          <PatrolPresence target={search} className={`${skin.scroll} ${styles.results}`} aria-label="Matching outbreak reports">{children}</PatrolPresence>
           <nav className={styles.list} aria-label="Workspace">
             <div className={styles.section}>Workspace</div>
             <button className={`${skin.rail} ${styles.navigation}`} aria-expanded={organizationDrawerOpen} aria-label={organizationDrawerOpen ? 'Close organizations' : 'Open organizations'}
-              aria-controls={organizationDrawerOpen ? 'map-organizations-drawer' : undefined} onClick={() => { onOrganizations(); onClose() }}>
+              aria-controls={organizationDrawerOpen ? 'map-organizations-drawer' : undefined} onClick={event => { onOrganizations(event.currentTarget); onClose() }}>
               <PatrolIcon name="watchtower" /><span>Organizations</span>
             </button>
             <button className={`${skin.rail} ${styles.navigation}`} aria-expanded={reportsOpen} aria-label={reportsOpen ? 'Close outbreaks table' : 'Open outbreaks table'}
-              aria-controls={reportsOpen ? 'workspace-report-view' : undefined} onClick={() => { onReports(); onClose() }}>
+              aria-controls={reportsOpen ? 'workspace-report-view' : undefined} onClick={event => { onReports(event.currentTarget); onClose() }}>
               <PatrolIcon name="pathogen" /><span>Outbreaks</span>
             </button>
             <div className={styles.section}>Pinned</div>
-            <button className={`${skin.rail} ${styles.navigation}`} ref={followingButton} aria-pressed={following} title="Following on this device" onClick={onFollowing}><PatrolIcon name="flag" /> Following</button>
+            <button className={`${skin.rail} ${styles.navigation}`} aria-pressed={following} title="Following on this device" onClick={event => onFollowing(event.currentTarget)}><PatrolIcon name="flag" /> Following</button>
             {followingPreview}
           </nav>
-          <WorkspaceAccount name={accountName} onSignOut={onSignOut} />
+          <WorkspaceAccount profileOpen={profileOpen} profile={profile} level={level} levelProgress={levelProgress} onProfile={onProfile} name={accountName} onSignOut={onSignOut} />
         </div>
       </aside>
     </>

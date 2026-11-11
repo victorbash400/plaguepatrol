@@ -1,0 +1,11 @@
+.map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #e5cc9c;
+}
+.land { fill: #cfa36f; stroke: #98734a; stroke-width: .6; fill-rule: evenodd; }
+.land path[role='button'], .marker { fill: #ad502f; stroke: #713921; cursor: pointer; }
+.map [aria-pressed='true'], .map [role='button']:hover { fill: #ef9f55; stroke: #662f23; }
+.map [role='button']:focus-visible { stroke-width: 2; }

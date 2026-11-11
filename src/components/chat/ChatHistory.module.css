@@ -1,7 +1,8 @@
 .history { position: absolute; inset: 1px auto 1px 0; z-index: 2; display: flex; flex-direction: column; width: min(230px, 85%); padding: 4px; --panel-x: -28px; --panel-y: 0; }
-.create, .items button { width: 100%; padding: 10px 16px; border-radius: 8px; font-size: 14px; text-align: left; }
+.create, .items button { width: 100%; padding: 10px 12px; font-size: 14px; text-align: left; }
 .create { display: flex; align-items: center; gap: 8px; }
-.items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #ad694a #241018; margin-top: 8px; }
+.items { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-color: #ad694a #241018; margin-top: 12px; }
 .items button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.items button:enabled:hover, .items button[aria-current="true"] { background: var(--accent-subtle); }
+.items button:enabled:hover, .items button[aria-current="true"] { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+.items button[aria-current="true"] { font-weight: 650; }
 .history button:disabled { opacity: .4; cursor: default; }

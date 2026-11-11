@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { Outbreak } from '../../lib/outbreaks'
 import { useOutbreakChat } from '../../lib/useOutbreakChat'
 import { ChatComposer } from './ChatComposer'
@@ -13,14 +13,15 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
   report?: Outbreak
   reports: Outbreak[]
   onClose: () => void
-  onOpenMap: (report: Outbreak) => void
+  onOpenMap: (report: Outbreak, trigger: HTMLElement) => void
 }) {
   const chat = useOutbreakChat(accountId, report?.id)
+  const historyButton = useRef<HTMLButtonElement>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
 
-  function selectReport(next?: Outbreak) {
+  function selectReport(next?: Outbreak, trigger?: HTMLElement) {
     chat.setReportId(next?.id)
-    if (next) onOpenMap(next)
+    if (next && trigger) onOpenMap(next, trigger)
   }
 
   function openThread(id?: number) {
@@ -29,16 +30,16 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
   }
 
   return (
-    <section className={styles.chat} aria-label="Outbreak chat">
-      <ChatHeader historyOpen={historyOpen} onHistory={() => setHistoryOpen(!historyOpen)} onNew={() => openThread()}
+    <section className={styles.chat} aria-label="Conversation with Wisp">
+      <ChatHeader historyButton={historyButton} historyOpen={historyOpen} onHistory={() => setHistoryOpen(!historyOpen)} onNew={() => openThread()}
         onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending} title={chat.thread.title}
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
         <Fragment key={chat.thread.id}>
           <ChatMessages messages={chat.thread.messages} pending={chat.pending} parts={chat.parts}
-            reportIds={new Set(reports.map(item => item.id))} onOpenReport={id => {
+            reportIds={new Set(reports.map(item => item.id))} onOpenReport={(id, trigger) => {
               const item = reports.find(candidate => candidate.id === id)
-              if (item) selectReport(item)
+              if (item) selectReport(item, trigger)
             }} />
           {chat.storageError && <p role="alert" className={styles.error}>{chat.storageError}</p>}
           <ChatComposer accountId={accountId} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
@@ -46,7 +47,7 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
         </Fragment>
         <button className={styles.scrim} data-open={historyOpen} disabled={!historyOpen}
           aria-label="Dismiss chat history" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
-        <ChatHistory open={historyOpen} threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
+        <ChatHistory target={historyButton} open={historyOpen} threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
           pending={chat.pending} onSelect={openThread} onNew={() => openThread()} />
       </div>
     </section>

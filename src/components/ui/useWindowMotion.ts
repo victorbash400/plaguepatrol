@@ -1,40 +1,50 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { windowMotion } from './windowMotion'
+import { windowMotion, type WindowAnchor } from './windowMotion'
 
-export function useWindowMotion<T extends HTMLElement>(open: boolean, mounted: boolean, target?: RefObject<HTMLElement>, onExit?: () => void) {
+export function useWindowMotion<T extends HTMLElement>(open: boolean, mounted: boolean, target?: RefObject<WindowAnchor>, onExit?: () => void) {
   const element = useRef<T | null>(null)
-  const motion = useRef<Animation>()
-  const openingTarget = useRef(target)
+  const motion = useRef<ReturnType<typeof windowMotion>>()
+  const revealAfterExit = useRef<() => void>()
   const latestTarget = useRef(target)
   latestTarget.current = target
   const finish = useRef(onExit)
   finish.current = onExit
+  const isOpen = useRef(open)
+  isOpen.current = open
 
-  useLayoutEffect(() => () => { motion.current?.cancel() }, [])
+  useLayoutEffect(() => () => {
+    motion.current?.cancel()
+    motion.current = undefined
+    revealAfterExit.current?.()
+    revealAfterExit.current = undefined
+  }, [])
 
   useLayoutEffect(() => {
+    if (open || !mounted) {
+      revealAfterExit.current?.()
+      revealAfterExit.current = undefined
+    }
     if (!mounted || !element.current) {
       motion.current?.cancel()
       motion.current = undefined
       return
     }
-    const panel = element.current
-    const previous = motion.current
-    const time = previous?.currentTime
-    previous?.cancel()
-    if (open) openingTarget.current = latestTarget.current
-    const animation = windowMotion(panel, openingTarget.current?.current)
-    motion.current = animation
-    if (!animation) {
-      if (!open) finish.current?.()
+    if (motion.current) {
+      motion.current.setOpen(open)
       return
     }
-    animation.playbackRate = open ? 1 : -1.15
-    animation.currentTime = typeof time === 'number' ? time : open ? 0 : animation.effect?.getComputedTiming().endTime ?? 260
-    animation.onfinish = () => {
-      if (!open) finish.current?.()
-      else { motion.current = undefined; animation.cancel() }
-    }
+
+    motion.current = windowMotion(element.current, latestTarget.current?.current ?? null, open, reveal => {
+      motion.current = undefined
+      if (isOpen.current) {
+        reveal()
+      } else {
+        // The overlay can finish before React commits the hidden or unmounted state.
+        revealAfterExit.current = reveal
+        finish.current?.()
+      }
+    })
+    if (!motion.current && !open) finish.current?.()
   }, [open, mounted])
 
   return element

@@ -3,7 +3,6 @@
   --account-muted: #efc6a4;
   --account-line: #ad6b52;
   --account-focus: #ffce94;
-  --account-input: #26141e;
   --focus-ring: 0 0 0 2px #301824, 0 0 0 4px var(--account-focus);
   position: fixed;
   inset: 0;
@@ -29,13 +28,11 @@
   gap: 12px;
   margin: auto;
   padding: 20px 26px;
-  border-radius: 10px;
-  background: var(--account-input);
   text-align: center;
 }
 
 .status button {
   padding: 8px 12px;
-  border-radius: 6px;
-  background: #713627;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

@@ -1,5 +1,6 @@
-.observations { display: grid; gap: 5px; }
-.observations p { font-size: var(--text-xs); }
-.observations dl { display: grid; gap: 3px; }
-.observations dl > div { display: flex; justify-content: space-between; gap: 8px; }
-.observations dd { font-variant-numeric: tabular-nums; }
+.observations { display: grid; gap: 7px; padding-block: 4px; }
+.heading { font-size: 14px; font-weight: 650; }
+.observations p { color: var(--text-secondary); font-size: 12px; }
+.observations dl { display: grid; gap: 5px; }
+.observations dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.observations dd { font-weight: 650; font-variant-numeric: tabular-nums; }

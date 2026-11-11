@@ -42,5 +42,5 @@
   color: var(--account-ink);
 }
 
-.back:hover:not(:disabled) { background: #593027; }
+.back:hover:not(:disabled) { color: var(--account-focus); }
 .back:disabled { opacity: .6; cursor: default; }

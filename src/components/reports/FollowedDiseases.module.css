@@ -1,7 +1,7 @@
 .diseases {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 4px 18px;
   max-height: 28dvh;
   overflow: auto;
   overscroll-behavior: contain;
@@ -12,23 +12,22 @@
   display: flex;
   align-items: stretch;
   max-width: 100%;
-  border: 1px solid var(--surface-border);
-  border-radius: 7px;
-  background: linear-gradient(115deg, #482125, #2b131c);
 }
 .diseases button {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 49px;
-  padding: 5px 12px;
-  border-radius: 6px;
+  padding: 5px 3px;
   text-align: left;
   font-size: 14px;
-  transition: background 140ms ease, color 140ms ease;
+  transition: color 140ms ease;
 }
-.diseases button:hover { background: var(--accent-subtle); color: var(--accent-hover); }
-.diseases button[aria-pressed='true'] { background: #6a3427; color: #ffe4b7; box-shadow: inset 0 0 0 1px #d8945f; }
-.diseases .all { padding-inline: 16px; }
+.diseases button:hover, .diseases button[aria-pressed='true'] {
+  color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.diseases button[aria-pressed='true'] { font-weight: 650; }
 .diseases .remove { flex: none; justify-content: center; width: 42px; padding: 0; color: var(--text-secondary); }
-.diseases button span[aria-hidden] { width: 36px; border-radius: 6px; background-color: #241019; box-shadow: inset 0 0 0 1px #a660437d; }
+.diseases button span[aria-hidden] { width: 36px; flex: none; }

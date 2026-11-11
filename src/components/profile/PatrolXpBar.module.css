@@ -1,0 +1,17 @@
+.track {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #1a0b12;
+  box-shadow: inset 0 1px #08030675;
+}
+.track::after {
+  display: block;
+  width: var(--xp);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #b4532b, #ffb76b);
+  content: '';
+}

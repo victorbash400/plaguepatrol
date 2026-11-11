@@ -1,5 +1,5 @@
 import { Bug } from '../icons'
-import { playMenuSound } from '../ui/menuSound'
+import { playMenuClick } from '../ui/menuSound'
 import styles from './SignInWelcome.module.css'
 
 export type WelcomeAction = 'sign-in' | 'sign-up' | 'learn-more'
@@ -23,8 +23,7 @@ export function SignInWelcome({ onChoose, restoreFocus }: {
       <div className={styles.actions}>
         {actions.map(([action, label]) => (
           <button key={action} autoFocus={restoreFocus === action}
-            onPointerEnter={event => { if (event.pointerType !== 'touch') playMenuSound('hover') }}
-            onClick={() => { playMenuSound('click'); onChoose(action) }}>
+            onClick={() => { playMenuClick(); onChoose(action) }}>
             {label}
           </button>
         ))}

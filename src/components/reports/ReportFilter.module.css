@@ -1,0 +1,37 @@
+.filter { position: relative; min-width: 0; }
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  width: 100%;
+  justify-content: center;
+  padding: 4px 11px;
+  font: 400 clamp(15px, 2.7cqw, 19px) / 1.1 var(--patrol-display);
+  letter-spacing: .035em;
+}
+.trigger span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trigger svg, .options svg { flex: none; color: var(--accent); }
+.trigger[aria-expanded='true'] svg { rotate: 180deg; color: inherit; }
+.trigger[data-filter-active='true'] span { text-decoration: underline; text-underline-offset: 3px; }
+.menu { position: absolute; z-index: 4; inset: 100% auto auto 0; width: clamp(150px, 23cqw, 245px); }
+.options { max-height: min(40dvh, 285px); overflow: auto; padding: 0 2px; }
+.options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 39px;
+  padding: 4px;
+  text-align: left;
+  font-size: 13px;
+}
+.options button:hover, .options button[aria-pressed='true'] { color: var(--accent-hover); text-decoration: underline; text-underline-offset: 3px; }
+.filter:last-child .menu { inset-inline: auto 0; }
+
+@container workspace (max-width: 540px) {
+  .filter { position: static; }
+  .filter .menu, .filter:last-child .menu { inset-inline: 5px auto; }
+  .menu { width: min(220px, 55cqw); }
+}

@@ -1,14 +1,11 @@
 .preview {
   display: grid;
   flex: none;
-  gap: 5px;
+  gap: 8px;
   max-height: clamp(82px, 19dvh, 180px);
   margin: 1px 5px 0;
   padding: 6px;
   overflow: auto;
-  border-radius: 7px;
-  background: #241019e8;
-  box-shadow: inset 0 1px #b16a4359;
 }
 
 .diseases { display: grid; gap: 5px; list-style: none; }
@@ -20,24 +17,18 @@
   width: 100%;
   min-height: 46px;
   padding: 4px 9px;
-  border-radius: 5px;
-  background: linear-gradient(110deg, #4f2928, #30141d 70%);
-  box-shadow: inset 0 0 0 1px #99573d85;
   color: var(--text-primary);
   text-align: left;
   font-size: 13px;
   line-height: 1.35;
-  transition: box-shadow 140ms ease, color 140ms ease;
+  transition: color 140ms ease;
 }
 .diseases button span[aria-hidden] {
   width: 37px;
-  border-radius: 6px;
-  background-color: #241019;
-  box-shadow: inset 0 0 0 1px #ad6e49a0;
 }
-.diseases button:hover { color: var(--accent-hover); box-shadow: inset 0 0 0 1px #c68355; }
-.diseases button[aria-current='true'] {
-  background: linear-gradient(110deg, #683429, #3d1a21 80%);
+.diseases button:hover, .diseases button[aria-current='true'] {
   color: var(--accent-hover);
-  box-shadow: inset 3px 0 #f3a057, inset 0 0 0 1px #c68355;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
+.diseases button[aria-current='true'] { font-weight: 650; }

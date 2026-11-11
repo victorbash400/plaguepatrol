@@ -1,12 +1,20 @@
-import { useRef, useState } from 'react'
-import type { Outbreak } from '../../lib/outbreaks'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { reportPublisher, type Outbreak } from '../../lib/outbreaks'
+import { BattlefieldView } from '../battle/BattlefieldView'
+import { battlefieldForReport } from '../battle/battlefield'
+import { preloadBattlefield } from '../battle/battleArt'
+import { startBattle, type Battle } from '../battle/battleSimulation'
+import { usePatrolProgress } from '../../lib/usePatrolProgress'
+import type { Follows } from '../../lib/follows'
+import { PatrolProfilePage } from '../profile/PatrolProfilePage'
+import { usePatrolProfile } from '../../lib/usePatrolProfile'
 import { OutbreakChat } from '../chat/OutbreakChat'
 import { OutbreakMap } from '../map/OutbreakMap'
 import { FollowedReports } from '../reports/FollowedReports'
 import { CountryReports } from '../reports/CountryReports'
 import { OutbreakDetails } from '../reports/OutbreakDetails'
 import { OutbreakList } from '../reports/OutbreakList'
-import { OutbreakTable } from '../reports/OutbreakTable'
+import { OutbreakTableView } from '../reports/OutbreakTableView'
 import { OrganizationRail } from '../organizations/OrganizationRail'
 import { OrganizationDirectory } from '../organizations/OrganizationDirectory'
 import { diseaseForReport } from '../../lib/diseases'
@@ -14,6 +22,7 @@ import { followsReport } from '../../lib/follows'
 import { useOutbreakWorkspace } from '../../lib/useOutbreakWorkspace'
 import { FeedStatus } from './FeedStatus'
 import { SidebarFollowing } from './SidebarFollowing'
+import type { WindowAnchor } from '../ui/windowMotion'
 import { WorkspaceHeader } from './WorkspaceHeader'
 import { WorkspaceShell } from './WorkspaceShell'
 import { WorkspaceSidebar } from './WorkspaceSidebar'
@@ -24,6 +33,13 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   onSignOut: () => Promise<void>
 }) {
   const workspace = useOutbreakWorkspace()
+  const { profile, profileError, saveProfile } = usePatrolProfile(accountId)
+  const { progress, progressError, record } = usePatrolProgress(accountId)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [battle, setBattle] = useState<Battle>()
+  const [battleArrived, setBattleArrived] = useState(false)
+  const [battleVersion, setBattleVersion] = useState(0)
+  const battleSessions = useRef(new Map<string, Battle>())
   const [chatOpen, setChatOpen] = useState(() => window.matchMedia('(min-width: 1150px) and (min-height: 580px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [listMode, setListMode] = useState(false)
@@ -34,12 +50,16 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   const [organizations, setOrganizations] = useState(false)
   const [organizationRailOpen, setOrganizationRailOpen] = useState(false)
   const navigationButton = useRef<HTMLButtonElement>(null)
-  const followingButton = useRef<HTMLButtonElement>(null)
   const tableButton = useRef<HTMLButtonElement>(null)
   const chatButton = useRef<HTMLButtonElement>(null)
   const mapButton = useRef<HTMLButtonElement>(null)
+  const tableTarget = useRef<WindowAnchor>(null)
+  const followingTarget = useRef<WindowAnchor>(null)
+  const reportTarget = useRef<WindowAnchor>(null)
+  const organizationTarget = useRef<WindowAnchor>(null)
   const activeDisease = followingDisease && workspace.follows.diseaseIds.includes(followingDisease) ? followingDisease : undefined
   const report = workspace.selection
+  const visibleChat = chatOpen && !battle
   const disease = report && diseaseForReport(report.id)
   const pinned = !!report && workspace.follows.reportIds.includes(report.id)
   const followed = disease ? workspace.follows.diseaseIds.includes(disease.id) : pinned
@@ -49,7 +69,62 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
     (!search || item.title.toLowerCase().includes(search) || item.point?.name.toLowerCase().includes(search) || item.countries.some(place => place.name.toLowerCase().includes(search))),
   )
 
-  function openChatReport(item: Outbreak) {
+  useEffect(() => {
+    if (!report || organizations || profileOpen) return
+    record({
+      kind: 'report', id: report.id, locations: report.countries.map(country => country.id),
+      disease: disease?.id ?? null, publisher: reportPublisher(report.id),
+    })
+  }, [disease, organizations, profileOpen, record, report])
+
+  useEffect(() => {
+    if (profile.role) record({ kind: 'class', id: profile.role })
+  }, [profile.role, record])
+
+  useEffect(() => {
+    if (battle && battleArrived) record({ kind: 'battle', id: battle.field.id })
+  }, [battle, battleArrived, record])
+
+  const arriveAtBattle = useCallback(() => setBattleArrived(true), [])
+
+  function clearBattle() {
+    setBattle(undefined)
+    setBattleArrived(false)
+  }
+
+  function enterBattle(item: Outbreak) {
+    const destination = battlefieldForReport(item, workspace.country)
+    const session = battleSessions.current.get(destination.id) ?? startBattle(destination)
+    battleSessions.current.set(destination.id, session)
+    preloadBattlefield(destination)
+    setBattleArrived(false)
+    setListMode(false)
+    setNavigationOpen(false)
+    setBattle(session)
+  }
+
+  function restartBattle() {
+    if (!battle) return
+    const session = startBattle(battle.field)
+    battleSessions.current.set(battle.field.id, session)
+    setBattle(session)
+    setBattleVersion(version => version + 1)
+  }
+
+  function changeFollow(kind: keyof Follows, id: string, enabled: boolean) {
+    if (workspace.changeFollow(kind, id, enabled) && enabled) {
+      record({ kind: kind === 'reportIds' ? 'pin' : 'follow', id })
+    }
+  }
+
+  function sidebarAnchor(trigger: HTMLElement) {
+    return navigationButton.current?.getClientRects().length
+      ? navigationButton.current
+      : trigger.getBoundingClientRect()
+  }
+
+  function openChatReport(item: Outbreak, trigger: HTMLElement) {
+    reportTarget.current = trigger.getBoundingClientRect()
     setOrganizations(false)
     setOrganizationRailOpen(false)
     setFollowing(false)
@@ -59,6 +134,8 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   }
 
   function home() {
+    clearBattle()
+    setProfileOpen(false)
     setOrganizations(false)
     setOrganizationRailOpen(false)
     setFollowing(false)
@@ -68,12 +145,16 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
     workspace.setSelectedId(undefined)
   }
 
-  function selectReport(id?: string) {
+  function selectReport(id?: string, trigger?: HTMLElement) {
+    clearBattle()
+    if (trigger) reportTarget.current = trigger.getBoundingClientRect()
     workspace.clearCountry()
     workspace.setSelectedId(id)
   }
 
-  function openFollowing(id?: string) {
+  function openFollowing(id: string | undefined, trigger: HTMLElement) {
+    setProfileOpen(false)
+    followingTarget.current = sidebarAnchor(trigger)
     setOrganizations(false)
     setOrganizationRailOpen(false)
     setQuery('')
@@ -92,22 +173,38 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
 
   const list = search && !organizations && <OutbreakList
     feed={workspace.feed} reports={reports} selectedId={workspace.selectedId}
-    onSelect={id => { selectReport(id); setNavigationOpen(false) }}
+    onSelect={(id, trigger) => { reportTarget.current = sidebarAnchor(trigger); selectReport(id); setNavigationOpen(false) }}
     loading={workspace.loading}
   />
 
   return (
     <>
       <WorkspaceShell
-        listMode={listMode} chatOpen={chatOpen} chatButton={chatButton} tableButton={tableButton} mapButton={mapButton}
-        following={following} followingButton={followingButton} onCloseTable={closeFollowing} animationPaused={animationPaused}
+        listMode={listMode} chatOpen={visibleChat} chatButton={chatButton} tableTarget={tableTarget} reportTarget={reportTarget}
+        following={following} followingTarget={followingTarget} organizations={organizations} onCloseTable={closeFollowing} animationPaused={animationPaused}
         onToggleAnimation={() => setAnimationPaused(paused => !paused)}
+        battleSurface={battle && battleArrived && <BattlefieldView key={battle.field.id + ':' + battleVersion} session={battle} animationPaused={animationPaused}
+          onRestart={restartBattle} onToggleAnimation={() => setAnimationPaused(false)}
+          onNavigation={() => setNavigationOpen(true)} onClose={() => {
+            clearBattle()
+            requestAnimationFrame(() => mapButton.current?.focus())
+          }} />}
+        profileSurface={profileOpen && <PatrolProfilePage name={accountName} profile={profile} profileError={profileError}
+          progress={progress} progressError={progressError}
+          paused={animationPaused} onToggleMotion={() => setAnimationPaused(paused => !paused)} onSignOut={onSignOut}
+          onSave={saveProfile} onClose={() => {
+            home()
+            requestAnimationFrame(() => mapButton.current?.focus())
+          }} onNavigation={() => setNavigationOpen(true)} />}
         sidebar={<WorkspaceSidebar
           open={navigationOpen} navigationButton={navigationButton} onClose={() => setNavigationOpen(false)} onHome={home}
           query={query} onQuery={setQuery}
           organizations={organizations} organizationDrawerOpen={organizations && !listMode && organizationRailOpen}
           reports={listMode} selected={!!report}
-          onOrganizations={() => {
+          onOrganizations={trigger => {
+            clearBattle()
+            setProfileOpen(false)
+            if (!organizationRailOpen) organizationTarget.current = sidebarAnchor(trigger)
             if (organizations && !listMode) {
               setOrganizationRailOpen(!organizationRailOpen)
             } else {
@@ -116,7 +213,10 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
               setOrganizationRailOpen(true)
             }
           }}
-          onReports={() => {
+          onReports={trigger => {
+            clearBattle()
+            setProfileOpen(false)
+            if (!listMode || following || organizations) tableTarget.current = sidebarAnchor(trigger)
             if (organizations) setQuery('')
             setOrganizations(false)
             setOrganizationRailOpen(false)
@@ -124,55 +224,66 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
             workspace.clearCountry()
             setListMode(!listMode || following || organizations)
           }}
-          followingButton={followingButton} onFollowing={() => {
+          onFollowing={trigger => {
             if (following && !activeDisease) { setNavigationOpen(false); closeFollowing() }
-            else openFollowing()
+            else openFollowing(undefined, trigger)
           }}
           followingPreview={<SidebarFollowing ids={workspace.follows.diseaseIds} active={following ? activeDisease : undefined}
             pinned={workspace.reports.filter(item => workspace.follows.reportIds.includes(item.id))}
-            selectedId={workspace.selectedId} onDisease={openFollowing} onReport={item => {
+            selectedId={workspace.selectedId} onDisease={openFollowing} onReport={(item, trigger) => {
+              reportTarget.current = sidebarAnchor(trigger)
               home()
               setNavigationOpen(false)
               selectReport(item)
             }} />}
-          following={following} accountName={accountName} onSignOut={onSignOut}
+          following={following} profileOpen={profileOpen} profile={profile} level={progress.level} levelProgress={progress.levelProgress} onProfile={() => {
+            home()
+            setNavigationOpen(false)
+            setProfileOpen(true)
+          }} accountName={accountName} onSignOut={onSignOut}
         >{list}</WorkspaceSidebar>}
         header={<WorkspaceHeader
-          navigationButton={navigationButton} mapButton={mapButton} chatButton={chatButton} tableButton={tableButton} organizations={organizations} following={following && listMode} listMode={listMode} chatOpen={chatOpen} loading={workspace.loading}
+          navigationButton={navigationButton} mapButton={mapButton} chatButton={chatButton} tableButton={tableButton} organizations={organizations} following={following && listMode} listMode={listMode} chatOpen={visibleChat} loading={workspace.loading}
           feedStatus={<FeedStatus feed={workspace.feed} error={workspace.error} onReload={workspace.reload} />}
           canPin={!!report} pinned={pinned} followError={workspace.followError}
-          onPin={() => { if (report) workspace.changeFollow('reportIds', report.id, !pinned) }}
+          onPin={() => { if (report) changeFollow('reportIds', report.id, !pinned) }}
           onHome={home} onMenu={() => setNavigationOpen(true)} onMode={table => {
+            clearBattle()
+            if (table) tableTarget.current = tableButton.current
             if (!table && following) closeFollowing()
             else { workspace.clearCountry(); setListMode(table) }
           }}
           onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload}
         />}
-        mapSurface={<OutbreakMap reports={workspace.reports} selected={report} allowRotation={!listMode && !animationPaused} onCountry={id => {
+        mapSurface={<OutbreakMap chatOpen={visibleChat} reports={workspace.reports} selected={report} allowRotation={!battle && !profileOpen && !listMode && !animationPaused}
+          battle={battle?.field} approaching={!!battle && !battleArrived} animationPaused={animationPaused} onArrival={arriveAtBattle} onCountry={(id, point) => {
+          reportTarget.current = point
           setOrganizations(false)
           workspace.selectCountry(id)
-        }} onReport={id => {
+        }} onReport={(id, point) => {
+          reportTarget.current = point
           setOrganizations(false)
           workspace.clearCountry()
           workspace.setSelectedId(id)
         }} />}
-        mapDrawer={<OrganizationRail open={organizations && organizationRailOpen}
+        mapDrawer={<OrganizationRail target={organizationTarget} open={organizations && organizationRailOpen}
           query={query} onQuery={setQuery} onClose={() => setOrganizationRailOpen(false)}
         />}
         reportSurface={organizations ? <OrganizationDirectory query={query} /> : following
           ? <FollowedReports ids={workspace.follows.diseaseIds} reports={reports} selectedId={workspace.selectedId}
             active={activeDisease} onFilter={setFollowingDisease} onSelect={selectReport} onClose={closeFollowing}
             onUnfollow={id => workspace.changeFollow('diseaseIds', id, false)} />
-          : <OutbreakTable reports={reports} selectedId={workspace.selectedId} onSelect={selectReport} />}
+          : <OutbreakTableView initialQuery={query} reports={workspace.reports} selectedId={workspace.selectedId} onSelect={selectReport} onClose={closeFollowing} />}
+        detailCountry={workspace.country ?? undefined}
         onCloseDetail={() => selectReport()}
-        detailSurface={report && !organizations && <>
-          {workspace.country && <CountryReports key={workspace.country} country={workspace.country} reports={workspace.countryReports}
+        detailSurface={report && !organizations && !battle && <>
+          {workspace.country && workspace.countryReports.length > 1 && <CountryReports key={workspace.country} country={workspace.country} reports={workspace.countryReports}
             selectedId={report.id} onSelect={workspace.setSelectedId} />}
           <OutbreakDetails
-          report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed}
-          onFollow={() => workspace.changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
+          report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed} onBattle={() => enterBattle(report)}
+          onFollow={() => changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
         /></>}
-        chatSurface={<OutbreakChat accountId={accountId} open={chatOpen} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => {
+        chatSurface={<OutbreakChat accountId={accountId} open={visibleChat} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => {
           setChatOpen(false)
           chatButton.current?.focus()
         }} />}

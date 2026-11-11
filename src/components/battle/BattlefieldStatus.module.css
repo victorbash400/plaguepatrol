@@ -1,0 +1,62 @@
+.panel {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-width: 12px;
+  border-image-width: 12px;
+  filter: none;
+  padding: 5px 6px 8px;
+}
+
+.summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.summary p { margin: 0; color: var(--text-secondary); font-size: 12px; }
+.panel h2 { font: 400 clamp(23px, 2.05vw, 34px) / 1.12 var(--patrol-display); margin: 0; }
+
+.counts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 12px 0 17px;
+  text-align: center;
+  padding: 14px 0;
+  border-block: 1px solid #a1664c75;
+}
+.counts div { display: flex; flex-direction: column-reverse; align-items: center; gap: 3px; }
+.counts div + div { border-left: 1px solid #a1664c50; }
+.counts dt { color: var(--text-secondary); font-size: 12px; }
+.counts dd { margin: 0; font: 400 32px / 1 var(--patrol-display); font-variant-numeric: tabular-nums; }
+
+.updates { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.updates ol {
+  margin: 7px 0 12px;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.updates li { display: grid; grid-template-columns: 37px minmax(0, 1fr); gap: 8px; padding: 6px 0; font-size: 13px; line-height: 1.38; }
+.updates time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+.support { padding-top: 12px; border-top: 1px solid #a1664c75; }
+.send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 57px;
+  padding: 10px 20px;
+  background-image: var(--patrol-active-art);
+  color: var(--text-on-accent);
+  font: 400 28px / 1 var(--patrol-display);
+}
+.support p { margin: 6px 0 0; text-align: center; color: var(--text-secondary); font-size: 12px; }
+
+@container workspace (max-width: 760px) {
+  .summary h2 { font-size: 21px; }
+  .counts { margin: 5px 0 8px; padding: 2px 0 8px; border-top: 0; }
+  .counts dd { font-size: 24px; }
+  .support { order: 1; padding: 0 0 10px; margin-bottom: 10px; border-top: 0; border-bottom: 1px solid #a1664c75; }
+  .send { min-height: 48px; }
+  .updates { order: 2; }
+  .updates ol { max-height: 136px; }
+}

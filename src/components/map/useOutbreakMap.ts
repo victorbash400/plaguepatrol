@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
-import { Map as MapLibre, setWorkerUrl, type CameraOptions, type GeoJSONSource } from 'maplibre-gl'
+import type { MotionPoint } from '../ui/genieGeometry'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Map as MapLibre, setWorkerUrl, type CameraOptions, type StyleSpecification } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { Outbreak } from '../../lib/outbreaks'
-import { emptyFeatures, outbreakFeatures } from './outbreakFeatures'
-import { basemapUrl, mapInk, outbreakMapStyle } from './outbreakMapStyle'
+import { installReportLayers, reportLayers, updateReportLayers } from './mapReportLayers'
+import { basemapUrl, outbreakMapStyle } from './outbreakMapStyle'
+import { updateGlobeFinish } from './globeFinish'
 import { useGlobeRotation } from './useGlobeRotation'
 
 setWorkerUrl(workerUrl)
 
 const center: [number, number] = [27, 17]
-const areasLayer = 'outbreak-areas'
-const pointsLayer = 'outbreak-points'
 
 function globeZoom(element: HTMLElement) {
   return Math.log2(Math.max(180, Math.min(element.clientWidth, element.clientHeight)) / 150)
@@ -20,15 +20,38 @@ function duration(milliseconds: number) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : milliseconds
 }
 
-export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, allowRotation: boolean, onCountry: (id: string) => void, onReport: (id: string) => void) {
+export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, allowRotation: boolean, onCountry: (id: string, point: MotionPoint) => void, onReport: (id: string, point: MotionPoint) => void) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibre>()
+  const dimensions = useRef({ width: 0, height: 0 })
+  const resize = useCallback(() => {
+    const element = host.current
+    const map = instance.current
+    if (!element || !map) return 1
+    const { clientWidth: width, clientHeight: height } = element
+    const previous = dimensions.current
+    if (!width || !height || (width === previous.width && height === previous.height)) return 1
+
+    dimensions.current = { width, height }
+    const zoom = map.getZoom()
+    const before = Math.min(previous.width, previous.height)
+    const after = Math.min(width, height)
+    map.resize()
+    if (before > 0 && before !== after && zoom < 3) map.setZoom(zoom + Math.log2(after / before))
+    map.redraw()
+    return 2 ** (map.getZoom() - zoom)
+  }, [])
   const retryCamera = useRef<CameraOptions>()
+  const returnCamera = useRef<CameraOptions>()
   const pick = useRef({ onCountry, onReport })
   const [ready, setReady] = useState(false)
-  const [error, setError] = useState(false)
+  const [graphicsError, setGraphicsError] = useState(false)
+  const [basicMap, setBasicMap] = useState(false)
+  const retryDetail = useRef<() => void>()
   const [globe, setGlobe] = useState(true)
   const [attempt, setAttempt] = useState(0)
+  const latest = useRef({ reports, selected, globe })
+  latest.current = { reports, selected, globe }
   const rotation = useGlobeRotation(instance.current, ready && globe && allowRotation)
   useEffect(() => { pick.current = { onCountry, onReport } }, [onCountry, onReport])
 
@@ -38,82 +61,151 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     let map: MapLibre
     try {
       map = new MapLibre({
-        container: element, maxZoom: 17,
+        container: element, maxZoom: 17, trackResize: false,
         ...(retryCamera.current ?? { center, zoom: globeZoom(element) }),
-        canvasContextAttributes: { antialias: true }, attributionControl: false,
+        canvasContextAttributes: { antialias: true }, pixelRatio: Math.min(window.devicePixelRatio, 2),
+        attributionControl: false,
       })
     } catch {
-      setError(true)
+      setGraphicsError(true)
       return
     }
 
     instance.current = map
-    let loaded = false
-    map.on('error', () => { if (!loaded) setError(true) })
-    map.on('webglcontextlost', () => { setReady(false); setError(true) })
-    map.once('load', () => {
-      map.addSource(areasLayer, { type: 'geojson', data: emptyFeatures })
-      map.addSource(pointsLayer, { type: 'geojson', data: emptyFeatures })
-      const labels = map.getStyle().layers.find(layer => layer.type === 'symbol')
-      map.addLayer({
-        id: areasLayer, type: 'fill', source: areasLayer,
-        paint: {
-          'fill-color': ['case', ['boolean', ['get', 'selected'], false], mapInk('#ffc46c', '#ae602e'), mapInk('#a33336', '#994832')],
-          'fill-outline-color': mapInk('#f9a450', '#8a462a'), 'fill-opacity': .45,
-        },
-      }, labels?.id)
-      map.addLayer({
-        id: pointsLayer, type: 'circle', source: pointsLayer,
-        paint: {
-          'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 8, 6],
-          'circle-color': '#ab4126', 'circle-stroke-color': '#ffc66b', 'circle-stroke-width': 2,
-        },
-      })
-      const layers = [pointsLayer, areasLayer]
-      map.on('click', event => {
-        const hit = map.queryRenderedFeatures(event.point, { layers })[0]
-        if (hit?.layer.id === pointsLayer && typeof hit.properties.report === 'string') pick.current.onReport(hit.properties.report)
-        else if (hit?.layer.id === areasLayer && typeof hit.properties.country === 'string') pick.current.onCountry(hit.properties.country)
-      })
-      map.on('mousemove', event => {
-        map.getCanvas().style.cursor = map.queryRenderedFeatures(event.point, { layers }).length ? 'pointer' : ''
-      })
-      loaded = true
-      setError(false)
-      setReady(true)
-    })
-    map.setStyle(basemapUrl, { transformStyle: (_, style) => outbreakMapStyle(style) })
+    dimensions.current = { width: element.clientWidth, height: element.clientHeight }
+    let styleReady = false
+    let painted = false
+    let contextLost = false
+    let requestedDetail = false
+    let detail: StyleSpecification | undefined
+    let request: AbortController | undefined
 
-    let previous = Math.min(element.clientWidth, element.clientHeight)
-    const observer = new ResizeObserver(() => {
-      const size = Math.min(element.clientWidth, element.clientHeight)
-      map.resize()
-      if (size <= 0) return
-      if (previous > 0 && size !== previous && map.getZoom() < 3) {
-        map.setZoom(map.getZoom() + Math.log2(size / previous))
+    function showDetail() {
+      if (!detail || !painted || !styleReady || contextLost) return
+      const retry = requestedDetail
+      const live = map.getStyle()
+      const layers = [...detail.layers]
+      const label = layers.findIndex(layer => layer.type === 'symbol')
+      layers.splice(label < 0 ? layers.length : label, 0, ...live.layers.filter(layer => reportLayers.includes(layer.id)))
+      const sources = { ...detail.sources }
+      for (const id of reportLayers) sources[id] = live.sources[id]
+      requestedDetail = true
+      styleReady = false
+      map.setStyle({ ...detail, projection: live.projection, sources, layers }, { diff: !retry })
+    }
+
+    function loadDetail() {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      setBasicMap(false)
+      void (async () => {
+        try {
+          const response = await fetch(basemapUrl, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]) })
+          if (!response.ok) throw new Error('Basemap request failed')
+          const style: StyleSpecification = await response.json()
+          if (style?.version !== 8 || !Array.isArray(style.layers) || !style.sources) throw new Error('Invalid basemap style')
+          if (controller.signal.aborted) return
+          detail = outbreakMapStyle(style)
+          showDetail()
+        } catch {
+          if (!controller.signal.aborted) setBasicMap(true)
+        }
+      })()
+    }
+
+    retryDetail.current = loadDetail
+    map.on('error', event => {
+      if (contextLost) return
+      if (requestedDetail && !styleReady) {
+        requestedDetail = false
+        detail = undefined
+        setBasicMap(true)
+        map.setStyle(outbreakMapStyle(), { diff: false })
+      } else if (!styleReady || !painted) {
+        setGraphicsError(true)
+      } else if (requestedDetail && 'sourceId' in event && typeof event.sourceId === 'string' && !event.sourceId.startsWith('patrol-') && !reportLayers.includes(event.sourceId)) {
+        setBasicMap(true)
       }
-      previous = size
     })
+    map.on('webglcontextlost', () => {
+      contextLost = true
+      styleReady = false
+      setReady(false)
+      setGraphicsError(true)
+    })
+    map.on('webglcontextrestored', () => {
+      contextLost = false
+    })
+    function finishGlobe() {
+      if (styleReady && painted && element) updateGlobeFinish(map, element, latest.current.globe)
+    }
+    map.on('move', finishGlobe)
+    map.on('resize', finishGlobe)
+    map.on('style.load', () => {
+      contextLost = false
+      styleReady = true
+      installReportLayers(map)
+      const state = latest.current
+      updateReportLayers(map, state.reports, state.selected)
+      map.setProjection({ type: state.globe ? 'globe' : 'mercator' })
+      map.setGlobalStateProperty('patrol-flat', !state.globe)
+      finishGlobe()
+      if (painted) {
+        setGraphicsError(false)
+        setReady(true)
+        if (!requestedDetail) showDetail()
+      }
+    })
+    const initialPaintDeadline = window.setTimeout(() => {
+      if (!painted) setGraphicsError(true)
+    }, 4000)
+    map.once('load', () => {
+      window.clearTimeout(initialPaintDeadline)
+      painted = true
+      finishGlobe()
+      setGraphicsError(false)
+      setReady(true)
+      showDetail()
+    })
+    map.on('click', event => {
+      if (!styleReady) return
+      const point = { x: event.originalEvent.clientX, y: event.originalEvent.clientY }
+      const hit = map.queryRenderedFeatures(event.point, { layers: reportLayers })[0]
+      if (hit?.layer.id === reportLayers[0] && typeof hit.properties.report === 'string') pick.current.onReport(hit.properties.report, point)
+      else if (hit?.layer.id === reportLayers[1] && typeof hit.properties.country === 'string') pick.current.onCountry(hit.properties.country, point)
+    })
+    map.on('mousemove', event => {
+      if (!styleReady) return
+      map.getCanvas().style.cursor = map.queryRenderedFeatures(event.point, { layers: reportLayers }).length ? 'pointer' : ''
+    })
+    map.setStyle(outbreakMapStyle())
+    loadDetail()
+
+    const observer = new ResizeObserver(resize)
     observer.observe(element)
     return () => {
+      window.clearTimeout(initialPaintDeadline)
       observer.disconnect()
+      request?.abort()
+      retryDetail.current = undefined
       instance.current = undefined
       map.remove()
     }
-  }, [attempt])
+  }, [attempt, resize])
 
   useEffect(() => {
     const map = instance.current
     if (!ready || !map) return
-    const { areas, points } = outbreakFeatures(reports, selected)
-    map.getSource<GeoJSONSource>(areasLayer)?.setData(areas)
-    map.getSource<GeoJSONSource>(pointsLayer)?.setData(points)
+    updateReportLayers(map, reports, selected)
   }, [ready, reports, selected])
 
   useEffect(() => {
-    if (!ready) return
-    instance.current?.setProjection({ type: globe ? 'globe' : 'mercator' })
-    instance.current?.setGlobalStateProperty('patrol-flat', !globe)
+    const map = instance.current
+    if (!ready || !map?.getSource(reportLayers[1])) return
+    map.setProjection({ type: globe ? 'globe' : 'mercator' })
+    map.setGlobalStateProperty('patrol-flat', !globe)
+    if (host.current) updateGlobeFinish(map, host.current, globe)
   }, [ready, globe])
 
   function reset() {
@@ -135,8 +227,47 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     })
   }
 
+  const pauseRotation = rotation.pause
+  const approach = useCallback((coordinates: [number, number] | undefined, zoom: number, animated: boolean, arrived: () => void) => {
+    const map = instance.current
+    if (!map || !ready || !coordinates) {
+      arrived()
+      return
+    }
+    pauseRotation()
+    returnCamera.current ??= { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() }
+    resize()
+    const travel = animated ? duration(950) : 0
+    if (!travel) {
+      map.jumpTo({ center: coordinates, zoom, bearing: 0, pitch: 0 })
+      arrived()
+      return
+    }
+    const finish = () => {
+      window.clearTimeout(deadline)
+      map.off('moveend', finish)
+      arrived()
+    }
+    const deadline = window.setTimeout(finish, travel + 250)
+    map.on('moveend', finish)
+    map.flyTo({ center: coordinates, zoom, bearing: 0, pitch: 0, duration: travel })
+    return () => {
+      window.clearTimeout(deadline)
+      map.off('moveend', finish)
+    }
+  }, [pauseRotation, ready, resize])
+
+  const returnFromBattle = useCallback((animated: boolean) => {
+    const camera = returnCamera.current
+    returnCamera.current = undefined
+    if (!camera) return
+    const map = instance.current
+    resize()
+    map?.easeTo({ ...camera, duration: animated ? duration(600) : 0 })
+  }, [resize])
+
   return {
-    host, ready, error, globe, reset, orient, rotation,
+    host, ready, graphicsError, basicMap, retryDetail: () => retryDetail.current?.(), globe, resize, reset, orient, rotation, approach, returnFromBattle,
     projection: (next: boolean) => {
       if (next !== globe) rotation.pause()
       setGlobe(next)
@@ -156,7 +287,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
           pitch: map.getPitch(),
         }
       }
-      setError(false)
+      setGraphicsError(false)
       setReady(false)
       setAttempt(value => value + 1)
     },

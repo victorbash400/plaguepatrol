@@ -1,0 +1,75 @@
+.bat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: var(--orbit-x) var(--orbit-y);
+  --orbit-x: 32cqw;
+  --orbit-y: 18cqh;
+  --orbit-width: 7cqw;
+  --orbit-height: 3cqh;
+  offset-path: ellipse(var(--orbit-width) var(--orbit-height) at 0 0);
+  offset-position: auto;
+  offset-rotate: 0deg;
+  width: clamp(14px, 2.1cqw, 35px);
+  color: #230f19;
+  overflow: visible;
+  animation: circle linear infinite;
+}
+
+.left, .right {
+  transform-box: view-box;
+  animation: flap 1.48s cubic-bezier(.45, 0, .45, 1) infinite;
+}
+.left { transform-origin: 46% 51%; }
+.right { transform-origin: 54% 51%; animation-delay: -38ms; }
+.lead { animation-duration: 13s; animation-delay: -2s; }
+
+.second {
+  --orbit-x: 34cqw;
+  --orbit-y: 21cqh;
+  --orbit-width: 6cqw;
+  width: 1.55cqw;
+  animation-duration: 16s;
+  animation-delay: -9s;
+  animation-direction: reverse;
+}
+
+.distant {
+  --orbit-x: 30cqw;
+  --orbit-y: 15cqh;
+  --orbit-width: 5cqw;
+  --orbit-height: 2cqh;
+  width: 1.12cqw;
+  opacity: .75;
+  animation-duration: 19s;
+  animation-delay: -6s;
+}
+
+.second path { animation-duration: 1.63s; }
+.distant path { animation-duration: 1.79s; }
+
+@keyframes flap {
+  0%, 30%, 100% { transform: scaleY(.75); }
+  8%, 38% { transform: scale(1.05, 1.28); }
+  19%, 49% { transform: scale(.87, -.58); }
+  61%, 82% { transform: scale(1.08, .86); }
+}
+
+@keyframes circle {
+  0% { offset-distance: 0%; transform: rotate(-12deg) scale(.9); }
+  25% { transform: rotate(16deg) scale(.79, 1.06); }
+  50% { transform: rotate(12deg) scale(.94); }
+  75% { transform: rotate(-17deg) scale(.58, .82); }
+  100% { offset-distance: 100%; transform: rotate(-12deg) scale(.9); }
+}
+
+@media (max-width: 760px) {
+  .bat { --orbit-x: 41cqw; --orbit-y: 20cqh; --orbit-width: 5cqw; }
+  .second { --orbit-x: 44cqw; --orbit-y: 23cqh; --orbit-width: 4cqw; }
+  .distant { --orbit-x: 38cqw; --orbit-y: 18cqh; --orbit-width: 3.5cqw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bat, .bat path { animation: none; }
+  .bat { offset-distance: 25%; }
+}

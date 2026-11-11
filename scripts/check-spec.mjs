@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 const specs = [
   ['outbreak-map', 'requirements.md'],
   ['report-source-links', 'bugfix.md'],
+  ['halloween-workspace', 'requirements.md'],
 ]
 
 for (const [folder, criteriaFile] of specs) {

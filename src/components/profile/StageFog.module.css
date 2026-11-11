@@ -1,0 +1,35 @@
+.fog {
+  position: absolute;
+  z-index: 2;
+  left: 43%;
+  bottom: 18%;
+  width: min(123%, 610px);
+  height: clamp(82px, 15dvh, 131px);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.fog::before, .fog::after {
+  position: absolute;
+  width: 63%;
+  height: 92%;
+  transform-origin: 50% 85%;
+  background: url('./assets/forest-floor-fog.webp') center / 100% 100% no-repeat;
+  opacity: .30;
+  animation: billow 11s -3s ease-in-out infinite;
+  content: '';
+}
+.fog::before { left: 6%; bottom: 8%; }
+.fog::after { right: 5%; bottom: 1%; animation-duration: 15s; animation-delay: -8s; }
+@keyframes billow {
+  0%, 100% { transform: translateY(5%) scale(.91, .80); opacity: .23; }
+  43% { transform: translateY(-12%) scale(1.07, 1.15); opacity: .46; }
+  76% { transform: translateY(-5%) scale(1.13, .97); opacity: .31; }
+}
+:global([data-workspace-paused='true']) .fog::before,
+:global([data-workspace-paused='true']) .fog::after { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .fog::before, .fog::after { animation: none; }
+}
+@container workspace (max-width: 780px) {
+  .fog { left: 50%; bottom: 11%; width: 100%; height: 25%; }
+}

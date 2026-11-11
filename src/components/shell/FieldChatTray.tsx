@@ -11,7 +11,7 @@ export function FieldChatTray({ open, target, children }: { open: boolean; targe
   return (
     <div className={styles.slot} data-chat-open={open}>
       <aside className={`${skin.frame} ${styles.chat}`} hidden={!open && !retained}
-        aria-label="Field Chat" aria-hidden={!open || undefined}
+        aria-label="Wisp" aria-hidden={!open || undefined}
         ref={element => { panel.current = element; if (element) element.inert = !open }}>
         {children}
       </aside>

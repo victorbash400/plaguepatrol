@@ -6,7 +6,7 @@ import styles from './OutbreakTable.module.css'
 export function OutbreakTable({ reports, selectedId, onSelect }: {
   reports: Outbreak[]
   selectedId?: string
-  onSelect: (id: string) => void
+  onSelect: (id: string, trigger: HTMLButtonElement) => void
 }) {
   return (
     <table className={`${table.table} ${styles.table}`} aria-label="Outbreak reports">
@@ -16,7 +16,7 @@ export function OutbreakTable({ reports, selectedId, onSelect }: {
       <tbody>
         {reports.map(report => (
           <tr key={report.id} data-selected={selectedId === report.id}>
-            <th scope="row"><button aria-pressed={selectedId === report.id} onClick={() => onSelect(report.id)}>
+            <th scope="row"><button aria-pressed={selectedId === report.id} onClick={event => onSelect(report.id, event.currentTarget)}>
               <DiseaseIcon reportId={report.id} /><span>{report.title}</span>
             </button></th>
             <td>{report.point?.name || report.countries.map(country => country.name).join(', ') || reportScope(report.id) || 'Location not mapped'}</td>

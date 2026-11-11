@@ -14,7 +14,7 @@
   color: var(--text-primary);
   text-decoration: underline;
 }
-.status button:hover { background: var(--accent-subtle); }
+.status button:hover { color: var(--accent-hover); }
 @media (max-width: 760px) {
   .status { flex-basis: 100%; order: 1; }
 }

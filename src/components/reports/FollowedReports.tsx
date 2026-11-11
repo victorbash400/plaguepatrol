@@ -12,7 +12,7 @@ export function FollowedReports({ ids, reports, selectedId, active, onFilter, on
   selectedId?: string
   active?: string
   onFilter: (id?: string) => void
-  onSelect: (id: string) => void
+  onSelect: (id: string, trigger: HTMLButtonElement) => void
   onUnfollow: (id: string) => void
   onClose: () => void
 }) {

@@ -12,18 +12,24 @@
 .surface { display: flex; min-width: 0; min-height: 0; }
 .surface { position: relative; flex: 1; }
 .mapSurface, .reports { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.mapSurface:has([data-globe-spring]) { overflow: visible; }
 .mapSurface[hidden] { display: none; }
 .reports { position: absolute; inset: 0; margin: 5px 0 14px; padding: 0 2px; overflow: auto; }
-.detail { position: absolute; top: 52px; right: 8px; width: min(360px, 46%); max-height: calc(100% - 120px); overflow: auto; }
+.detail { position: absolute; z-index: 3; top: 52px; right: 8px; width: min(400px, 49%); max-height: calc(100% - 120px); display: flex; flex-direction: column; overflow: hidden; }
 
 @media (max-width: 760px) {
   .workspace { padding-right: 0; }
   .surface { margin: 0 4px; }
-  .detail { inset: auto 4px 60px; width: auto; max-height: 55%; }
+  .detail { inset: auto 4px 94px; width: auto; max-height: 68%; }
 }
 
-.detailActions { position: sticky; top: 0; z-index: 3; height: 0; display: flex; justify-content: flex-end; pointer-events: none; }
-.detailActions button { display: grid; place-items: center; width: 40px; height: 40px; pointer-events: auto; }
-.tableActions { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; padding: 0 4px 5px; background: var(--surface-base); }
+.detailActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; padding: 2px 5px 6px 10px; }
+.detailActions span { display: flex; align-items: center; gap: 8px; color: var(--text-primary); font-weight: 600; }
+.detailActions span svg { flex: none; color: var(--accent); }
+.detailActions button { display: grid; place-items: center; flex: none; width: 40px; height: 40px; }
+.detailBody { min-height: 0; overflow: auto; }
+.tableActions { position: sticky; top: 0; z-index: 3; display: flex; justify-content: flex-end; padding: 0 4px 5px; background: var(--patrol-frame-surface); }
 .tableActions button { display: grid; place-items: center; width: 42px; height: 42px; }
 .reports:has(.tableActions) { --table-sticky-offset: 47px; }
+
+.workspace[hidden] { display: none; }

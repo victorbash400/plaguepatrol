@@ -41,7 +41,7 @@ export function WorkspaceHeader({ navigationButton, mapButton, chatButton, table
         </div>
       </div>
       <div className={styles.actions}>
-        <button ref={chatButton} className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Field Chat" title="Field Chat" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
+        <button ref={chatButton} className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Ask Wisp" title="Ask Wisp" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
         <button className={skin.iconButton} aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin /></button>
         <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
       </div>

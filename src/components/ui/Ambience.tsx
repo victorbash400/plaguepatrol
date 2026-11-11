@@ -1,6 +1,7 @@
 import { Volume2, VolumeX } from '../icons'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { getMenuAudioContext } from './menuSound'
+import { useHoverSound } from './useHoverSound'
 import skin from './patrol.module.css'
 import styles from './Ambience.module.css'
 
@@ -25,6 +26,7 @@ export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'wor
   const volumeKey = `plaguepatrol:${scope}-volume`
   const [enabled, setEnabled] = useState(() => initialPreference(preferenceKey))
   const [volume, setVolume] = useState(() => initialVolume(volumeKey))
+  useHoverSound(enabled && volume > 0)
   const [failed, setFailed] = useState(false)
   const [awaitingGesture, setAwaitingGesture] = useState(false)
   const audio = useRef<HTMLAudioElement>(null)

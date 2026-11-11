@@ -10,7 +10,7 @@ export function ChatMessage({ message, pending, reportIds, onOpenReport }: {
   message: Dispatch
   pending: boolean
   reportIds: ReadonlySet<string>
-  onOpenReport: (id: string) => void
+  onOpenReport: (id: string, trigger: HTMLButtonElement) => void
 }) {
   const user = message.role === 'user'
   const resources = message.resources?.length ? reviewedChatResources(message) : []
@@ -21,11 +21,11 @@ export function ChatMessage({ message, pending, reportIds, onOpenReport }: {
         <PatrolIcon name={user ? 'responder' : 'radio'} />
       </div>
       <div className={styles.content}>
-        <div className={styles.sender}>{user ? 'You' : 'Dispatch'}</div>
+        <div className={styles.sender}>{user ? 'You' : 'Wisp'}</div>
         {message.parts ? <ChatMessageParts parts={message.parts} /> : null}
         {message.sources?.length ? <ChatSources label="Reports" sources={message.sources.map(source => ({
           ...source,
-          onOpen: !pending && reportIds.has(source.id) ? () => onOpenReport(source.id) : undefined,
+          onOpen: !pending && reportIds.has(source.id) ? (trigger: HTMLButtonElement) => onOpenReport(source.id, trigger) : undefined,
         }))} /> : null}
         {resources.length ? <ChatSources label="Organizations and resources" sources={resources} /> : null}
         {user ? <p>{message.content}</p> : message.parts ? null : <ChatMessageText text={message.content} />}
