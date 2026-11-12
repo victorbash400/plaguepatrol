@@ -884,12 +884,15 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <small>East approach · View enemy entry</small></span>
         </button>}
         {!ended && paused && !settingsOpen && <section className={styles.deployment} aria-labelledby="field-pause-title">
-          <h2 id="field-pause-title">Game paused</h2>
+          <header className={styles.pauseHeading}>
+            <FieldGlyph name="pause" />
+            <h2 id="field-pause-title">Game paused</h2>
+          </header>
           {pauseAction ? <>
             <p>{pauseAction === 'restart' ? 'Start this deployment over at the current difficulty?' : 'End this deployment and open the evacuation report?'}</p>
-            <div className={styles.pauseActions}>
-              <button type="button" onClick={() => setPauseAction(undefined)}>Cancel</button>
-              <button type="button" onClick={() => {
+            <div className={styles.pauseConfirm}>
+              <button type="button" className={styles.pauseButton} onClick={() => setPauseAction(undefined)}><FieldGlyph name="back" />Cancel</button>
+              <button type="button" className={styles.pauseButton} data-tone={pauseAction === 'stop' ? 'danger' : 'primary'} onClick={() => {
                 if (pauseAction === 'restart') onRestart(state.difficulty)
                 else {
                   evacuate(state)
@@ -898,16 +901,23 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
                   setIndexOpen(false)
                   clearSelection()
                 }
-              }}>{pauseAction === 'restart' ? 'Confirm restart' : 'Confirm stop'}</button>
+              }}>{pauseAction === 'restart' ? <span className={styles.restartGlyph} aria-hidden="true" /> : <FieldGlyph name="stop" />}
+                {pauseAction === 'restart' ? 'Confirm restart' : 'Confirm stop'}</button>
             </div>
           </> : <>
-            <button type="button" className={styles.pauseResume} onClick={resumeOperation}>
+            <button type="button" className={`${styles.pauseButton} ${styles.pauseResume}`} data-tone="primary" onClick={resumeOperation}>
               <FieldGlyph name="play" /><span><strong>Resume</strong><small>Click to continue</small></span>
             </button>
             <div className={styles.pauseActions}>
-              <button type="button" onClick={() => setPauseAction('restart')}>Restart</button>
-              <button type="button" onClick={() => setPauseAction('stop')}>Stop</button>
-              <button type="button" onClick={onClose}>Return to map</button>
+              <button type="button" className={styles.pauseButton} onClick={() => setPauseAction('restart')}>
+                <span className={styles.restartGlyph} aria-hidden="true" />Restart
+              </button>
+              <button type="button" className={styles.pauseButton} data-tone="danger" onClick={() => setPauseAction('stop')}>
+                <FieldGlyph name="stop" />Stop
+              </button>
+              <button type="button" className={styles.pauseButton} onClick={onClose}>
+                <FieldGlyph name="map" />Return to map
+              </button>
             </div>
           </>}
         </section>}
