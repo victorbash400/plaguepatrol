@@ -382,7 +382,7 @@ function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim'
 
 function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
   const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
-  if (unit.role === 'rifleman' || unit.role === 'nurse') {
+  if (battleImage(`${unit.role}-atlas-reaction`)) {
     // Warm the image during idle so the first short hit reaction can render.
     sprite(`${unit.role}-atlas-reaction`)
     const reaction = crewReaction(state, unit)
