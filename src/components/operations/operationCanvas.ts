@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: 'rifleman' | 'nurse' | 'engineer', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate', point: Position, row: number, frame: number) {
+function characterAtlas(role: 'rifleman' | 'nurse' | 'engineer' | 'gatherer', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -409,7 +409,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const pose = characterAtlas('engineer', activating ? 'activate' : 'build', point, facing, frame)
     if (pose) return pose
   }
-  if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse' || unit.role === 'engineer') {
+  if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse' || unit.role === 'engineer' || unit.role === 'gatherer') {
     const row = cue ? spriteFacing(unit, cue.target) : facing
     const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
     const pose = characterAtlas(unit.role, moving ? 'walk' : 'neutral', point, row, frame)
@@ -784,9 +784,13 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.textAlign = 'center'
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
-      if (unit.load && (unit.role !== 'gatherer' || unit.load.resource === 3) || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
-        const cargo = sprite(unit.task?.kind === 'referral' ? 'treatment' : unit.load?.resource === 3 ? 'shore-papyrus' : 'supplies')
-        if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + 8, point.y - 20, 20, 20)
+      if (unit.load || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral' || unit.task?.kind === 'food-deliver') {
+        const load = unit.load
+        const art = unit.task?.kind === 'referral' ? 'treatment'
+          : load?.resource === 3 ? 'shore-papyrus' : load?.material === 'stone' ? 'boulder' : 'supplies'
+        const cargo = sprite(art)
+        const side = unit.role === 'gatherer' && (unit.facing ?? 0) < 4 ? -1 : 1
+        if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + side * 10 - 8, point.y - 22, 16, 16)
       }
       if (unit.hp < maxHealth(state, unit.role)) {
         ctx.fillStyle = '#f5b8da'

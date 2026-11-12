@@ -26,7 +26,7 @@ const portraits = import.meta.glob<string>('./assets/portraits/*.webp', { eager:
 
 function crewPortrait(role: keyof typeof roles) {
   const name = role === 'gatherer' ? 'runner' : role
-  return portraits[`./assets/portraits/${name}-atlas.webp`] ?? portraits[`./assets/portraits/${name}.webp`] ?? battleImage(roles[role].art)
+  return portraits[`./assets/portraits/${role}-atlas.webp`] ?? portraits[`./assets/portraits/${name}.webp`] ?? battleImage(roles[role].art)
 }
 
 const hudImages = import.meta.glob<string>('./assets/hud/*.webp', { eager: true, query: '?url', import: 'default' })
