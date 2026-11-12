@@ -2,7 +2,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
-import { engineerSiege } from './spriteAtlas'
+import { engineerSiege, nurseBuild, nurseProtection } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -824,7 +824,6 @@ export function clinicStaffed(state: Operation, clinic: Building) {
 }
 
 export const vaccinationRadius = 5
-const vaccinationSeconds = 2
 export const protectionSeconds = 60
 
 export function isProtected(state: Operation, unit: Crew) {
@@ -862,7 +861,7 @@ export function queueVaccinations(state: Operation, item: Building) {
   state.protectionDoses -= eligible.length
   item.vaccinations ??= []
   for (const unit of eligible) item.vaccinations.push({
-    id: 'vaccination-' + state.nextId++, patient: unit.id, remaining: vaccinationSeconds,
+    id: 'vaccination-' + state.nextId++, patient: unit.id, remaining: nurseProtection.seconds,
   })
   fieldEvent(state, 'Queued protection for ' + eligible.length + ' crew.')
   return true
@@ -890,7 +889,7 @@ function advanceVaccinations(state: Operation, item: Building, delta: number) {
   const patient = patients.get(job.patient)!
   job.remaining = Math.max(0, job.remaining - delta)
   const contact = job.remaining <= 1e-6
-  workCue(state, nurse, 'protect', patient, 1 - job.remaining / vaccinationSeconds, contact)
+  workCue(state, nurse, nurseProtection.clip, patient, 1 - job.remaining / nurseProtection.seconds, contact)
   if (!contact) return
   patient.protectedUntil = state.time + protectionSeconds
   item.vaccinations.shift()
@@ -1911,9 +1910,12 @@ export function advance(state: Operation, delta: number) {
       if (complete(target)) { continueConstruction(state, unit, target); continue }
       if (!canBuild(unit, target.kind) || !nearService(target, unit)) { unit.task = undefined; continue }
       const count = working.get(target.id) ?? 0
-      const cycle = .6
+      const medical = unit.role === nurseBuild.actor
+      const cycle = medical ? nurseBuild.cycleSeconds : .6
+      const contactOffset = medical ? cycle * nurseBuild.contactFrame / nurseBuild.frames : 0
+      const beat = (elapsed: number) => Math.floor((elapsed - contactOffset + 1e-9) / cycle)
       const phase = task.elapsed % cycle / cycle
-      workCue(state, unit, 'build', center(target), phase, Math.floor(task.elapsed / cycle) > Math.floor((task.elapsed - delta) / cycle))
+      workCue(state, unit, 'build', center(target), phase, beat(task.elapsed) > beat(task.elapsed - delta))
       target.work += (count < 2 ? [1, .6][count] : .35 * .6 ** (count - 2)) * builderRate(unit.role) * delta
       working.set(target.id, count + 1)
       if (complete(target) && target.kind !== 'barrier') {

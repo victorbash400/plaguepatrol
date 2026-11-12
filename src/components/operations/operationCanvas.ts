@@ -2,7 +2,7 @@ import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { engineerSiege, engineerSiegeFrame, spriteAtlas } from './spriteAtlas'
+import { engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, spriteAtlas } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -389,7 +389,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - spriteAtlas.anchor.x) * atlasScale, y: anchor.y + (y - spriteAtlas.anchor.y) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
@@ -406,6 +406,18 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     sprite(`${engineerSiege.actor}-atlas-${engineerSiege.clip}`)
     if (cue?.kind === engineerSiege.clip) {
       const pose = characterAtlas(engineerSiege.actor, engineerSiege.clip, point, facing, engineerSiegeFrame(cue.phase, cue.contact))
+      if (pose) return pose
+    }
+  }
+  if (unit.role === 'nurse') {
+    sprite('nurse-atlas-protect')
+    sprite('nurse-atlas-build')
+    if (cue?.kind === nurseProtection.clip) {
+      const pose = characterAtlas(nurseProtection.actor, nurseProtection.clip, point, facing, nurseProtectionFrame(cue.phase, cue.contact))
+      if (pose) return pose
+    }
+    if (cue?.kind === nurseBuild.clip || cue?.kind === 'repair') {
+      const pose = characterAtlas(nurseBuild.actor, nurseBuild.clip, point, facing, nurseBuildFrame(cue.phase, cue.contact, cue.kind === 'repair'))
       if (pose) return pose
     }
   }
@@ -443,7 +455,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       if (pose) return pose
     }
   }
-  if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'protect' || cue?.kind === 'harvest')) {
+  if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'harvest')) {
     const treating = cue.kind !== 'harvest'
     const phase = treating ? cue.phase : (cue.phase * 3) % 1
     const frame = cue.contact ? (treating ? 7 : 6) : Math.min(treating ? 6 : 7, Math.floor(phase * (treating ? 7 : 8)))
@@ -528,8 +540,19 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
     ctx.stroke()
     return
   }
-  if ((cue.kind === 'heal' || cue.kind === 'protect') && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
-  const treating = cue.kind === 'heal' || cue.kind === 'protect'
+  if (cue.kind === nurseProtection.clip) {
+    if (cue.contact) {
+      ctx.fillStyle = `rgba(155, 236, 208, ${1 - phase})`
+      for (const offset of [-5, 0, 5]) {
+        const x = target.x + offset * (1 + phase)
+        const y = target.y - 25 - 10 * phase - Math.abs(offset) / 2
+        ctx.fillRect(x - 1, y - 2, 2, 4)
+      }
+    }
+    return
+  }
+  if (cue.kind === 'heal' && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
+  const treating = cue.kind === 'heal'
   if (treating || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
     const art = treating ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
     const image = sprite(art)

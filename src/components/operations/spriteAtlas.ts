@@ -24,3 +24,31 @@ export function engineerSiegeFrame(phase: number, contact: boolean) {
   return contact ? engineerSiege.impactFrame
     : Math.min(engineerSiege.impactFrame - 1, Math.floor(phase * engineerSiege.impactFrame))
 }
+
+export const nurseProtection = {
+  actor: 'nurse',
+  clip: 'protect',
+  frames: 6,
+  loop: false,
+  seconds: 2,
+  contactFrame: 5,
+} as const
+
+export function nurseProtectionFrame(phase: number, contact: boolean) {
+  return contact ? nurseProtection.contactFrame
+    : Math.min(nurseProtection.contactFrame - 1, Math.floor(phase * nurseProtection.contactFrame))
+}
+
+export const nurseBuild = {
+  actor: 'nurse',
+  clip: 'build',
+  frames: 8,
+  loop: true,
+  cycleSeconds: .8,
+  contactFrame: 5,
+} as const
+
+export function nurseBuildFrame(phase: number, contact: boolean, repairing: boolean) {
+  if (contact) return nurseBuild.contactFrame
+  return Math.min(nurseBuild.frames - 1, Math.floor(phase * (repairing ? nurseBuild.contactFrame : nurseBuild.frames) + 1e-9))
+}

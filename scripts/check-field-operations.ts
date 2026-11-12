@@ -1319,6 +1319,7 @@ assert.equal(staffedHospital.served, finishingHospital.served + 1)
 console.log('Verified independent Hospital conversion, Nurse staffing, refunds, and referral care across checkpoints.')
 
 const { activeWorkCue, availableSupplies } = await import('../src/components/operations/operation')
+const { nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame } = await import('../src/components/operations/spriteAtlas')
 const { vaccinationPreview, queueVaccinations, cancelVaccinations, isProtected } = await import('../src/components/operations/operation')
 const vaccineState = deployOperation(createOperation(trainingFields[0]))
 const hospital: typeof vaccineState.structures[number] = { ...reliefClinic, hospital: true, production: [] }
@@ -1371,8 +1372,19 @@ assert.ok(saveOperation('vaccination-queued', vaccineState))
 const resumedVaccination = restoreOperation('vaccination-queued', vaccineState.field)
 const resumedHospital = resumedVaccination.structures.find(item => item.id === hospital.id)!
 assert.equal(resumedHospital.vaccinations?.[0].id, patientJob)
-for (let tick = 0; tick < 39; tick++) advance(resumedVaccination, .05)
+const protectionFrames = new Set<number>([0])
 const protectedCrew = resumedVaccination.crew.find(unit => unit.id === vaccinePatient.id)!
+const resumedVaccinatingNurse = resumedVaccination.crew.find(unit => unit.id === vaccineNurse.id)!
+for (let tick = 1; tick < nurseProtection.seconds * 20; tick++) {
+  advance(resumedVaccination, .05)
+  const cue = activeWorkCue(resumedVaccination, resumedVaccinatingNurse)
+  assert.ok(cue && cue.kind === nurseProtection.clip)
+  assert.equal(cue.contact, isProtected(resumedVaccination, protectedCrew))
+  const frame = nurseProtectionFrame(cue.phase, cue.contact)
+  assert.equal(frame === nurseProtection.contactFrame, cue.contact)
+  protectionFrames.add(frame)
+}
+assert.deepEqual([...protectionFrames], Array.from({ length: nurseProtection.frames }, (_, frame) => frame))
 assert.ok(isProtected(resumedVaccination, protectedCrew))
 assert.equal(resumedVaccination.protectionDoses, 2)
 assert.equal(resumedHospital.vaccinations?.length, 1)
@@ -1401,6 +1413,30 @@ assert.equal(undosed.hp, unprotectedHp - 2)
 assert.equal(hasAche(vaccineDone, doseRecipient), false)
 assert.equal(hasAche(vaccineDone, undosed), true)
 console.log('Verified Protection Dose production, eligibility, staffing pauses, checkpoint contact, refunds and combat protection.')
+
+const medicalWork = deployOperation(createOperation(trainingFields[1]))
+const nurseBuilder = medicalWork.crew.find(unit => unit.role === 'nurse')!
+Object.assign(nurseBuilder, { x: 67.5, y: 75.5, ward: 100 })
+assert.equal(place(medicalWork, 'clinic', foundation('clinic', { x: 71, y: 77 }, 0), [nurseBuilder.id]), '')
+assert.equal(activeWorkCue(medicalWork, nurseBuilder), undefined)
+for (let step = 0; step < 400 && !activeWorkCue(medicalWork, nurseBuilder); step++) advance(medicalWork, .05)
+const medicalFrames = new Set<number>()
+for (let step = 0; step < nurseBuild.cycleSeconds * 20; step++) {
+  const cue = activeWorkCue(medicalWork, nurseBuilder)
+  assert.ok(cue && cue.kind === nurseBuild.clip)
+  const frame = nurseBuildFrame(cue.phase, cue.contact, false)
+  if (cue.contact) assert.equal(frame, nurseBuild.contactFrame)
+  medicalFrames.add(frame)
+  advance(medicalWork, .05)
+}
+assert.deepEqual([...medicalFrames], Array.from({ length: nurseBuild.frames }, (_, frame) => frame))
+const medicalFoundation = medicalWork.structures.at(-1)!
+const interruptedWork = medicalFoundation.work
+stopOrders(medicalWork, [nurseBuilder.id])
+advance(medicalWork, .05)
+assert.equal(activeWorkCue(medicalWork, nurseBuilder), undefined)
+assert.equal(medicalFoundation.work, interruptedWork)
+console.log('Verified all Nurse construction poses, mallet contact, and immediate interruption.')
 
 const { engineerSiege, engineerSiegeFrame, spriteAtlas } = await import('../src/components/operations/spriteAtlas')
 const { hostileOutpost, hostileTarget } = await import('../src/components/operations/operation')
