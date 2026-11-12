@@ -1,0 +1,765 @@
+import { battleImage } from '../battle/battleArt'
+import type { Position } from '../battle/battlefield'
+import { baseTerritory, buildings, complete, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
+import { mapSize, occupies, project, projectBase, projectDeck, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
+
+export type Camera = Position & { zoom: number }
+export type Viewport = { width: number; height: number }
+export function initialCamera(terrain: Terrain): Camera {
+  return { ...project({ x: 72, y: 77 }, terrain), zoom: 1 }
+}
+export const groundColors = { earth: '#51413b', road: '#887062', water: '#26334b', bridge: '#8d6350', marsh: '#45534b', slope: '#694c46', shore: '#696051' }
+const earth = { river: '#584842', forest: '#414839', town: '#514855', dry: '#695042' }
+
+export function toWorld(point: Position, camera: Camera, size: Viewport, terrain: Terrain) {
+  return unproject({ x: (point.x - size.width / 2) / camera.zoom + camera.x, y: (point.y - size.height / 2) / camera.zoom + camera.y }, terrain)
+}
+
+export function toScreen(point: Position, camera: Camera, size: Viewport, terrain: Terrain) {
+  const projected = project(point, terrain)
+  return { x: (projected.x - camera.x) * camera.zoom + size.width / 2, y: (projected.y - camera.y) * camera.zoom + size.height / 2 }
+}
+
+export function clampCamera(camera: Camera): Camera {
+  return { x: Math.max(-mapSize * 24, Math.min(mapSize * 24, camera.x)), y: Math.max(0, Math.min(mapSize * 24, camera.y)),
+    zoom: Math.max(.55, Math.min(1.8, camera.zoom)) }
+}
+
+const images = new Map<string, HTMLImageElement>()
+let terrainArtRevision = 0
+function sprite(name: string) {
+  if (!images.has(name)) {
+    const image = new Image()
+    const url = battleImage(name)
+    if (url) {
+      if (name.startsWith('field-') || name === 'marsh') image.addEventListener('load', () => terrainArtRevision++)
+      image.src = url
+    }
+    images.set(name, image)
+  }
+  return images.get(name)!
+}
+
+const materialImages: Record<Ground, string> = { earth: 'field-turf', road: 'field-track', water: 'field-current', bridge: 'field-track', marsh: 'marsh', slope: 'field-paving', shore: 'field-track' }
+const tileArt = new Map<string, HTMLCanvasElement>()
+const patchSize = 8
+function materialFor(ground: Ground, biome: Terrain['biome']) {
+  return sprite(ground === 'earth' && biome === 'dry' ? 'field-track'
+    : ground === 'road' && biome === 'town' ? 'field-paving' : materialImages[ground])
+}
+function sampleMaterial(ctx: CanvasRenderingContext2D, material: HTMLImageElement, x: number, y: number) {
+  const width = material.naturalWidth / patchSize
+  const height = material.naturalHeight / patchSize
+  const flipX = Math.floor(x / patchSize) % 2
+  const flipY = Math.floor(y / patchSize) % 2
+  const u = flipX ? patchSize - 1 - x % patchSize : x % patchSize
+  const v = flipY ? patchSize - 1 - y % patchSize : y % patchSize
+  ctx.save()
+  ctx.translate(flipX, flipY)
+  ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+  ctx.drawImage(material, u * width, v * height, width, height, 0, 0, 1, 1)
+  ctx.restore()
+}
+function groundTile(ground: Ground, biome: Operation['terrain']['biome'], x: number, y: number) {
+  const key = biome + ':' + ground + ':' + x % (patchSize * 2) + ':' + y % (patchSize * 2)
+  const existing = tileArt.get(key)
+  if (existing) return existing
+  const material = materialFor(ground, biome)
+  if (!material.complete || !material.naturalWidth) return
+  const tile = document.createElement('canvas')
+  tile.width = 50
+  tile.height = 26
+  const ctx = tile.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(24, 12, -24, 12, 25, 1)
+  ctx.fillStyle = ground === 'earth' ? earth[biome] : groundColors[ground]
+  ctx.fillRect(-.015, -.015, 1.03, 1.03)
+  ctx.globalAlpha = .86
+  sampleMaterial(ctx, material, x, y)
+  tileArt.set(key, tile)
+  return tile
+}
+
+function outline(ctx: CanvasRenderingContext2D, points: Position[]) {
+  ctx.beginPath()
+  ctx.moveTo(points[0].x, points[0].y)
+  for (const point of points.slice(1)) ctx.lineTo(point.x, point.y)
+  ctx.closePath()
+}
+
+function footprint(ctx: CanvasRenderingContext2D, box: Footprint, terrain: Terrain) {
+  const corners: Position[] = []
+  for (let x = box.x; x < box.x + box.width; x++) corners.push({ x, y: box.y })
+  for (let y = box.y; y < box.y + box.height; y++) corners.push({ x: box.x + box.width, y })
+  for (let x = box.x + box.width; x > box.x; x--) corners.push({ x, y: box.y + box.height })
+  for (let y = box.y + box.height; y > box.y; y--) corners.push({ x: box.x, y })
+  outline(ctx, corners.map(point => project(point, terrain)))
+}
+
+function groundCircle(ctx: CanvasRenderingContext2D, center: Position, radius: number, terrain: Terrain) {
+  outline(ctx, Array.from({ length: 64 }, (_, index) => {
+    const angle = index * Math.PI / 32
+    return project({ x: center.x + Math.cos(angle) * radius, y: center.y + Math.sin(angle) * radius }, terrain)
+  }))
+}
+
+function wardRange(ctx: CanvasRenderingContext2D, center: Position, terrain: Terrain) {
+  groundCircle(ctx, center, lanternRange, terrain)
+  ctx.fillStyle = '#a9dabc16'
+  ctx.strokeStyle = '#c0ecb5b0'
+  ctx.lineWidth = 1.5
+  ctx.fill()
+  ctx.stroke()
+}
+
+function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Operation, integrity: number, progress = 1, preview = false, marked = false) {
+  const connectsSouth = state.structures.some(item => item.kind === 'barrier' && item.x === box.x && Math.abs(item.y - box.y) === 1)
+  const alongY = box.barrierAxis === 'y' || !box.barrierAxis && connectsSouth
+  const a = project({ x: box.x + (alongY ? .5 : 0), y: box.y + (alongY ? 0 : .5) }, state.terrain)
+  const b = project({ x: box.x + (alongY ? .5 : 1), y: box.y + (alongY ? 1 : .5) }, state.terrain)
+  const height = (integrity ? 17 + 7 * integrity / 100 : 5) * (.28 + .72 * progress)
+  ctx.save()
+  ctx.globalAlpha = preview ? .6 : 1
+  ctx.strokeStyle = preview ? '#b4b1ae' : marked ? '#edc27d' : '#936439'
+  ctx.lineWidth = 2.7
+  for (const offset of [.26, .66]) {
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y - height * offset)
+    ctx.lineTo(b.x, b.y - height * offset)
+    ctx.stroke()
+  }
+  for (let index = 0; index < 5; index++) {
+    const t = (index + .5) / 5
+    const x = a.x + (b.x - a.x) * t
+    const y = a.y + (b.y - a.y) * t
+    const peak = y - height + index % 2
+    outline(ctx, [{ x: x - 2, y }, { x: x - 2, y: peak + 4 }, { x, y: peak }, { x: x + 2, y: peak + 4 }, { x: x + 2, y: y + 1 }])
+    ctx.fillStyle = preview ? '#8d8a86' : index % 2 ? '#705036' : '#845c3c'
+    ctx.fill()
+    ctx.strokeStyle = preview ? '#c8c4bd' : '#b58a55'
+    ctx.lineWidth = .8
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+function scaffold(ctx: CanvasRenderingContext2D, box: Footprint, terrain: Terrain, progress: number) {
+  const corners = [
+    { x: box.x + .12, y: box.y + .12 }, { x: box.x + box.width - .12, y: box.y + .12 },
+    { x: box.x + box.width - .12, y: box.y + box.height - .12 }, { x: box.x + .12, y: box.y + box.height - .12 },
+  ].map(point => project(point, terrain))
+  const height = (box.width + box.height) * (2.5 + progress * 2)
+  ctx.save()
+  ctx.strokeStyle = '#b18b5c'
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  for (const [index, a] of corners.entries()) {
+    const b = corners[(index + 1) % corners.length]
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(a.x, a.y - height - 4)
+    ctx.moveTo(a.x, a.y - height)
+    ctx.lineTo(b.x, b.y - height)
+    ctx.moveTo(a.x, a.y - 4)
+    ctx.lineTo(b.x, b.y - height)
+  }
+  ctx.stroke()
+  ctx.restore()
+}
+
+function drawGrade(ctx: CanvasRenderingContext2D, ground: Ground, terrain: Terrain, x: number, y: number) {
+  const a = projectBase({ x, y }, terrain)
+  const b = projectBase({ x: x + 1, y }, terrain)
+  const c = projectBase({ x, y: y + 1 }, terrain)
+  const d = projectBase({ x: x + 1, y: y + 1 }, terrain)
+  outline(ctx, [a, b, d, c])
+  ctx.fillStyle = ground === 'earth' ? earth[terrain.biome] : groundColors[ground]
+  ctx.fill()
+  const material = materialFor(ground, terrain.biome)
+  if (!material.complete || !material.naturalWidth) return
+  for (const [origin, east, south, flip] of [[a, b, c, false], [d, c, b, true]] as const) {
+    ctx.save()
+    outline(ctx, [origin, east, south])
+    ctx.clip()
+    ctx.transform(east.x - origin.x, east.y - origin.y, south.x - origin.x, south.y - origin.y, origin.x, origin.y)
+    if (flip) ctx.transform(-1, 0, 0, -1, 1, 1)
+    ctx.globalAlpha = .86
+    sampleMaterial(ctx, material, x, y)
+    ctx.restore()
+  }
+  const exposure = (b.y - a.y - 12) / 20
+  if (Math.abs(exposure) > .02) {
+    outline(ctx, [a, b, d, c])
+    ctx.fillStyle = exposure > 0 ? `rgba(30, 15, 33, ${exposure})` : `rgba(255, 205, 136, ${-exposure})`
+    ctx.fill()
+  }
+}
+
+function drawBridge(ctx: CanvasRenderingContext2D, terrain: Terrain, x: number, y: number) {
+  const tile = { x, y }
+  const corners = [tile, { x: x + 1, y }, { x: x + 1, y: y + 1 }, { x, y: y + 1 }]
+  const deck = corners.map(point => projectDeck(terrain, tile, point))
+  const base = corners.map(point => projectBase(point, terrain))
+  const isSpan = terrain.tiles[tileIndex(x, y)] === 'bridge'
+  const side = !terrain.decks.has(tileIndex(x, y + 1))
+  if (side) {
+    outline(ctx, [deck[2], deck[3], base[3], base[2]])
+    ctx.fillStyle = '#473038'
+    ctx.fill()
+  }
+  outline(ctx, deck)
+  ctx.fillStyle = isSpan ? '#89644f' : '#927461'
+  ctx.fill()
+  if (!isSpan) return
+  ctx.lineWidth = 1
+  ctx.strokeStyle = '#492f33'
+  for (const offset of [.24, .55, .86]) {
+    const start = projectDeck(terrain, tile, { x: x + offset, y })
+    const end = projectDeck(terrain, tile, { x: x + offset, y: y + 1 })
+    ctx.beginPath()
+    ctx.moveTo(start.x, start.y)
+    ctx.lineTo(end.x, end.y)
+    ctx.stroke()
+  }
+  for (const [exposed, a, b] of [[side, deck[3], deck[2]], [!terrain.decks.has(tileIndex(x, y - 1)), deck[0], deck[1]]] as const) {
+    if (!exposed) continue
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y + 1)
+    ctx.lineTo(a.x, a.y - 9)
+    ctx.lineTo(b.x, b.y - 9)
+    ctx.lineTo(b.x, b.y + 1)
+    ctx.strokeStyle = '#a37854'
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+}
+
+function drawShore(ctx: CanvasRenderingContext2D, terrain: Terrain, x: number, y: number) {
+  const hasWater = (x: number, y: number) => terrain.tiles[tileIndex(x, y)] === 'water'
+  const sides = [
+    { land: !hasWater(x - 1, y), x1: x, y1: y, x2: x, y2: y + 1 },
+    { land: !hasWater(x + 1, y), x1: x + 1, y1: y, x2: x + 1, y2: y + 1 },
+    { land: !hasWater(x, y - 1), x1: x, y1: y, x2: x + 1, y2: y },
+    { land: !hasWater(x, y + 1), x1: x, y1: y + 1, x2: x + 1, y2: y + 1 },
+  ]
+  for (const edge of sides) {
+    if (!edge.land) continue
+    const a = projectBase({ x: edge.x1, y: edge.y1 }, terrain)
+    const b = projectBase({ x: edge.x2, y: edge.y2 }, terrain)
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.quadraticCurveTo((a.x + b.x) / 2, (a.y + b.y) / 2 + ((x * 29 + y * 31) % 12 - 6), b.x, b.y)
+    ctx.lineCap = 'round'
+    ctx.lineWidth = 9
+    ctx.strokeStyle = '#445747aa'
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = '#8b9c7560'
+    ctx.stroke()
+  }
+}
+
+const specialtyMarks: Partial<Record<Role, string>> = {
+  runner: '↔', wash: '≈', ipc: '⊕', lab: '◇', animal: '△', technician: '⌘', liaison: '✦', escort: '◈',
+}
+
+const crewHeight = 40
+const buildingHeights: Partial<Record<BuildingKind, number>> = {
+  command: 124, quarters: 86, depot: 57, clinic: 91, outreach: 68, workshop: 88,
+  lab: 88, vector: 88, water: 60, lantern: 94, barrier: 25, barracks: 100,
+}
+
+function buildingHeight(kind: BuildingKind) {
+  return buildingHeights[kind] ?? 84
+}
+
+function sceneActors(state: Operation, visible: (point: Position) => boolean, sites: Site[]) {
+  const props = [
+    ...[...sites, ...state.cargo].filter(site => site.art && visible(site)).map(site => ({
+      ...site, heightPx: site.kind === 'tree' ? 126 + (site.x * 13 + site.y * 7) % 31 : site.kind === 'home' ? 80 : site.art === 'harbor-cold-store' ? 96
+        : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
+      active: site.kind !== 'cache' || state.caches[site.id] > 0,
+    })),
+    ...state.structures.filter(visible).map(item => ({ ...item, art: buildings[item.kind].art, heightPx: buildingHeight(item.kind), active: complete(item) })),
+  ]
+  return [
+    ...props.map(item => ({ id: item.id, anchor: { x: item.x + item.width / 2, y: item.y + item.height / 2 }, art: item.art, size: item.heightPx, item, unit: undefined })),
+    ...state.crew.filter(visible).map(unit => ({ id: unit.id, anchor: unit, art: unit.hp ? roles[unit.role].art : 'casualty', size: unit.hp ? crewHeight : 19, item: undefined, unit })),
+  ].sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
+}
+
+const spritePixels = new WeakMap<HTMLImageElement, ImageData>()
+function spriteBounds(art: string, point: Position, height: number, flip = false, maxWidth = Infinity) {
+  const image = sprite(art)
+  if (!image.complete || !image.naturalWidth) return
+  const width = Math.min(maxWidth, height * image.naturalWidth / image.naturalHeight)
+  height = width * image.naturalHeight / image.naturalWidth
+  return { image, x: point.x - width / 2, y: point.y - height + 3, width, height, flip }
+}
+
+function footprintWidth(item?: Footprint & { kind?: string }) {
+  return item && item.kind !== 'tree' ? (item.width + item.height) * 24 : Infinity
+}
+
+function threatSize(state: Operation) {
+  return state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse' ? 28 : 35
+}
+
+export function pickThreat(state: Operation, point: Position, camera: Camera, viewport: Viewport) {
+  const height = threatSize(state)
+  const width = height * 1.35
+  return [...state.wraiths].reverse().find(threat => {
+    if (threat.hp <= 0) return false
+    const anchor = toScreen(threat, camera, viewport, state.terrain)
+    return Math.abs(anchor.x - point.x) <= width * camera.zoom / 2 + 5
+      && point.y >= anchor.y - height * camera.zoom - 5 && point.y <= anchor.y + 6
+  })
+}
+
+function opaqueAt(bounds: NonNullable<ReturnType<typeof spriteBounds>> & { frame?: number; frameWidth?: number }, point: Position) {
+  const horizontal = (point.x - bounds.x) / bounds.width
+  const u = bounds.flip ? 1 - horizontal : horizontal
+  const v = (point.y - bounds.y) / bounds.height
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false
+  const { image } = bounds
+  let pixels = spritePixels.get(image)
+  if (!pixels) {
+    const surface = document.createElement('canvas')
+    surface.width = image.naturalWidth
+    surface.height = image.naturalHeight
+    const ctx = surface.getContext('2d', { willReadFrequently: true })
+    if (!ctx) return false
+    ctx.drawImage(image, 0, 0)
+    pixels = ctx.getImageData(0, 0, surface.width, surface.height)
+    spritePixels.set(image, pixels)
+  }
+  const frameWidth = bounds.frameWidth ?? pixels.width
+  const x = (bounds.frame ?? 0) * frameWidth + Math.floor(u * frameWidth)
+  return pixels.data[(Math.floor(v * pixels.height) * pixels.width + x) * 4 + 3] > 48
+}
+
+function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit'>) {
+  const unit = actor.unit
+  const next = unit?.path[0]
+  return Boolean(unit?.hp && (next ? next.x - next.y < unit.x - unit.y : unit.facingLeft))
+}
+
+function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean) {
+  if (!unit.hp) return
+  const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
+  if (strike && (unit.role === 'escort' || unit.role === 'rifleman')) {
+    const target = unit.strikeTarget
+    const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
+    if (pose) return pose
+  }
+  const task = unit.task
+  if (!unit.path.length && (task?.kind === 'build' || task?.kind === 'repair') && (unit.role === 'crew' || unit.role === 'engineer')) {
+    const site = state.structures.find(item => item.id === task.target)
+    const towardSite = site ? site.x + site.width / 2 - site.y - site.height / 2 < unit.x - unit.y : flip
+    if (Math.floor(state.time * 4) % 3 !== 2) {
+      const pose = spriteBounds(`work-${unit.role}`, point, crewHeight + 7, towardSite)
+      if (pose) return pose
+    }
+  }
+  const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
+  const image = sprite(`walk-${unit.role}`)
+  if (image.complete && image.naturalWidth) {
+    const frameWidth = image.naturalWidth / 4
+    const width = crewHeight * frameWidth / image.naturalHeight
+    return { image, x: point.x - width / 2, y: point.y - crewHeight + 3, width, height: crewHeight, flip,
+      frame: moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1, frameWidth }
+  }
+}
+
+export function pickActor(state: Operation, ground: Position, targetOnly = false, point = project(ground, state.terrain)) {
+  const actors = sceneActors(state, actor => Math.abs(actor.x - ground.x) < 9 && Math.abs(actor.y - ground.y) < 9,
+    sitesNear(state.terrain, ground.x - 9, ground.y - 9, ground.x + 9, ground.y + 9))
+  for (let index = actors.length - 1; index >= 0; index--) {
+    const actor = actors[index]
+    if (targetOnly && !actor.item) continue
+    const anchor = project(actor.anchor, state.terrain)
+    const flip = facesLeft(actor)
+    const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
+    const bounds = animated || spriteBounds(actor.art, anchor, actor.size, flip, footprintWidth(actor.item))
+    const progress = actor.item && 'work' in actor.item ? Math.min(1, actor.item.work / buildings[actor.item.kind].seconds) : 1
+    if (bounds && point.y >= bounds.y + bounds.height * (.88 - .88 * progress) && opaqueAt(bounds, point)) return actor
+    if (actor.item && occupies(actor.item, ground)) return actor
+  }
+}
+
+function visibleTerrain(terrain: Terrain, camera: Camera, width: number, height: number) {
+  const corners = [{ x: -120, y: -150 }, { x: width + 120, y: -150 }, { x: -120, y: height + 150 }, { x: width + 120, y: height + 150 }]
+    .map(point => toWorld(point, camera, { width, height }, terrain))
+  return {
+    left: Math.max(0, Math.floor(Math.min(...corners.map(point => point.x)))),
+    right: Math.min(mapSize, Math.ceil(Math.max(...corners.map(point => point.x)))),
+    top: Math.max(0, Math.floor(Math.min(...corners.map(point => point.y)))),
+    bottom: Math.min(mapSize, Math.ceil(Math.max(...corners.map(point => point.y)))),
+  }
+}
+
+const terrainMargin = 192
+const terrainLayers = new WeakMap<HTMLCanvasElement, {
+  surface: HTMLCanvasElement; terrain: Terrain; camera: Camera; width: number; height: number; ratio: number; revision: number
+}>()
+
+function drawTerrainLayer(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, terrain: Terrain, camera: Camera, width: number, height: number, pixelRatio: number) {
+  let layer = terrainLayers.get(canvas)
+  const ratio = Math.min(pixelRatio, 1.5, 4096 / Math.max(width + 2 * terrainMargin, height + 2 * terrainMargin))
+  if (!layer || layer.terrain !== terrain || layer.revision !== terrainArtRevision || layer.width !== width || layer.height !== height
+    || layer.ratio !== ratio || layer.camera.zoom !== camera.zoom || Math.abs(layer.camera.x - camera.x) * camera.zoom > terrainMargin - 4
+    || Math.abs(layer.camera.y - camera.y) * camera.zoom > terrainMargin - 4) {
+    const surface = layer?.surface ?? document.createElement('canvas')
+    const paddedWidth = width + 2 * terrainMargin
+    const paddedHeight = height + 2 * terrainMargin
+    if (surface.width !== Math.ceil(paddedWidth * ratio) || surface.height !== Math.ceil(paddedHeight * ratio)) {
+      surface.width = Math.ceil(paddedWidth * ratio)
+      surface.height = Math.ceil(paddedHeight * ratio)
+    }
+    const ground = surface.getContext('2d')
+    if (!ground) return
+    ground.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ground.fillStyle = '#241d28'
+    ground.fillRect(0, 0, paddedWidth, paddedHeight)
+    ground.save()
+    ground.translate(paddedWidth / 2, paddedHeight / 2)
+    ground.scale(camera.zoom, camera.zoom)
+    ground.translate(-camera.x, -camera.y)
+    paintTerrain(ground, terrain, camera, paddedWidth, paddedHeight)
+    ground.restore()
+    ground.fillStyle = '#12274546'
+    ground.fillRect(0, 0, paddedWidth, paddedHeight)
+    layer = { surface, terrain, camera, width, height, ratio, revision: terrainArtRevision }
+    terrainLayers.set(canvas, layer)
+  }
+  const sourceX = (terrainMargin + (camera.x - layer.camera.x) * camera.zoom) * ratio
+  const sourceY = (terrainMargin + (camera.y - layer.camera.y) * camera.zoom) * ratio
+  ctx.drawImage(layer.surface, sourceX, sourceY, width * ratio, height * ratio, 0, 0, width, height)
+}
+
+function paintTerrain(ctx: CanvasRenderingContext2D, terrain: Terrain, camera: Camera, width: number, height: number) {
+  const { left, right, top, bottom } = visibleTerrain(terrain, camera, width, height)
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const surface = terrain.tiles[tileIndex(x, y)]
+      const tile = surface === 'bridge' ? 'water' : surface
+      const anchor = projectBase({ x, y }, terrain)
+      const staged = terrain.layout === 'lakeshore' && tile === 'earth' && x >= 59 && x < 69 && y >= 76 && y < 83
+      const art = groundTile(staged ? 'slope' : tile, terrain.biome, x, y)
+      if (terrain.grades[tileIndex(x, y)] > .01) drawGrade(ctx, tile, terrain, x, y)
+      else if (art) ctx.drawImage(art, anchor.x - 25, anchor.y - 1)
+      else {
+        outline(ctx, [{ x, y }, { x: x + 1, y }, { x: x + 1, y: y + 1 }, { x, y: y + 1 }].map(point => projectBase(point, terrain)))
+        ctx.fillStyle = tile === 'earth' ? earth[terrain.biome] : groundColors[tile]
+        ctx.fill()
+        ctx.strokeStyle = ctx.fillStyle
+        ctx.stroke()
+      }
+      if (terrain.woodland.has(tileIndex(x, y))) {
+        outline(ctx, [{ x, y }, { x: x + 1, y }, { x: x + 1, y: y + 1 }, { x, y: y + 1 }].map(point => projectBase(point, terrain)))
+        ctx.fillStyle = '#192d2858'
+        ctx.fill()
+      }
+      const point = projectBase({ x: x + .5, y: y + .5 }, terrain)
+      if (tile === 'slope' && (x + y) % 2 === 0) {
+        ctx.beginPath()
+        ctx.moveTo(point.x - 12, point.y + 4)
+        ctx.lineTo(point.x, point.y - 4)
+        ctx.lineTo(point.x + 10, point.y + 1)
+        ctx.strokeStyle = '#bf9a6f55'
+        ctx.stroke()
+      }
+    }
+  }
+
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      if (terrain.tiles[tileIndex(x, y)] === 'water') drawShore(ctx, terrain, x, y)
+      if (terrain.decks.has(tileIndex(x, y))) drawBridge(ctx, terrain, x, y)
+    }
+  }
+
+}
+
+export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camera: Camera, selected: string[], selectedTarget: string | undefined,
+  preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position }, hoverTarget?: string) {
+  const width = canvas.clientWidth
+  const height = canvas.clientHeight
+  const ratio = Math.min(2, window.devicePixelRatio || 1)
+  if (!width || !height) return
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio)
+    canvas.height = Math.round(height * ratio)
+  }
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+  drawTerrainLayer(ctx, canvas, state.terrain, camera, width, height, ratio)
+  const { left, right, top, bottom } = visibleTerrain(state.terrain, camera, width, height)
+  ctx.save()
+  ctx.translate(width / 2, height / 2)
+  ctx.scale(camera.zoom, camera.zoom)
+  ctx.translate(-camera.x, -camera.y)
+  const visible = (point: Position) => point.x >= left - 4 && point.x <= right && point.y >= top - 4 && point.y <= bottom
+  const territory = baseTerritory(state)
+  if (territory) {
+    groundCircle(ctx, territory.center, territory.radius, state.terrain)
+    ctx.fillStyle = '#d7b26812'
+    ctx.fill()
+    ctx.strokeStyle = preview ? '#f1cb7c' : '#d5ae658c'
+    ctx.lineWidth = preview ? 2.5 : 1.6
+    ctx.stroke()
+  }
+  // A broad pool of warm light grounds the staging area in the cooler terrain.
+  const camp = project(state.terrain.sites[0], state.terrain)
+  ctx.save()
+  ctx.translate(camp.x, camp.y)
+  ctx.scale(1, .58)
+  const lanternLight = ctx.createRadialGradient(0, 0, 8, 0, 0, 245)
+  lanternLight.addColorStop(0, '#f8bb6b75')
+  lanternLight.addColorStop(.5, '#bc744132')
+  lanternLight.addColorStop(1, '#bc744100')
+  ctx.fillStyle = lanternLight
+  ctx.fillRect(-245, -245, 490, 490)
+  ctx.restore()
+  const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined })[] =
+    sceneActors(state, visible, sitesNear(state.terrain, left - 4, top - 4, right, bottom))
+  if (state.terrain.layout === 'lakeshore') {
+    for (let y = Math.max(1, top); y < Math.min(mapSize - 1, bottom); y++) {
+      for (let x = Math.max(1, left); x < Math.min(mapSize - 1, right); x++) {
+        const tile = state.terrain.tiles[tileIndex(x, y)]
+        const seed = (x * 101 + y * 313 + x * y * 47) % 97
+        const reedBed = tile === 'shore' && Math.sin(y * .48 + x * .18) > -.12
+        const understory = state.terrain.woodland.has(tileIndex(x, y)) && seed < 20
+        if (!reedBed && !understory) continue
+        actors.push({
+          id: `scenery-${x}-${y}`, anchor: { x: x + .25 + seed % 4 / 9, y: y + .35 }, size: 17 + seed % 19,
+          art: reedBed ? (seed % 6 === 0 ? 'boulder' : 'shore-papyrus') : (seed < 3 ? 'boulder' : 'dry-scrub'),
+          item: undefined, unit: undefined,
+        })
+      }
+    }
+    actors.sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
+  }
+  const selectedTower = state.structures.find(item => item.id === selectedTarget && item.kind === 'lantern')
+  if (selectedTower && complete(selectedTower)) {
+    wardRange(ctx, { x: selectedTower.x + selectedTower.width / 2, y: selectedTower.y + selectedTower.height / 2 }, state.terrain)
+  }
+  for (const actor of actors) {
+    const point = project(actor.anchor, state.terrain)
+    if (actor.item?.kind === 'home' || actor.art === 'lantern' || actor.id === 'drop') {
+      ctx.save()
+      ctx.translate(point.x, point.y)
+      ctx.scale(1, .53)
+      const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 64)
+      glow.addColorStop(0, '#ffc37d68')
+      glow.addColorStop(1, '#ffad5600')
+      ctx.fillStyle = glow
+      ctx.fillRect(-64, -64, 128, 128)
+      ctx.restore()
+    }
+    const marked = selected.includes(actor.id) || actor.id === selectedTarget
+    const progress = actor.item && 'work' in actor.item && actor.item.work < buildings[actor.item.kind].seconds
+      ? actor.item.work / buildings[actor.item.kind].seconds : undefined
+    if (actor.item && !actor.item.active && 'queue' in actor.item) {
+      footprint(ctx, actor.item, state.terrain)
+      ctx.strokeStyle = marked ? '#ffe3a2' : '#bf9a6f'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    if (actor.unit) {
+      ctx.beginPath()
+      ctx.ellipse(point.x, point.y + 1, 8, 3, 0, 0, Math.PI * 2)
+      ctx.fillStyle = '#0e10116e'
+      ctx.fill()
+    }
+    if (marked && actor.unit) {
+      ctx.beginPath()
+      ctx.ellipse(point.x, point.y, 10, 5, 0, 0, Math.PI * 2)
+      ctx.strokeStyle = '#ffda93'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+    const flip = facesLeft(actor)
+    const animation = actor.unit && unitAnimation(actor.unit, point, state, flip)
+    const bounds = animation || spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item))
+    if (actor.item?.kind === 'barrier' && 'integrity' in actor.item) {
+      drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked)
+    } else if (bounds) {
+      const concealing = actor.item?.kind === 'tree' && state.crew.some(unit =>
+        selected.includes(unit.id) && unit.x + unit.y < actor.anchor.x + actor.anchor.y
+        && opaqueAt(bounds, project(unit, state.terrain)))
+      ctx.save()
+      ctx.globalAlpha = concealing ? .38 : actor.item && !actor.item.active && progress === undefined ? .35 : 1
+      if (marked && actor.item || actor.id === hoverTarget) {
+        ctx.shadowColor = actor.id === hoverTarget ? '#bce3a4' : '#ffe08c'
+        ctx.shadowBlur = 10
+      }
+      if (progress !== undefined) {
+        const revealed = bounds.height * (.12 + .88 * progress)
+        ctx.beginPath()
+        ctx.rect(bounds.x - 2, bounds.y + bounds.height - revealed, bounds.width + 4, revealed + 2)
+        ctx.clip()
+      }
+      ctx.translate(bounds.flip ? bounds.x + bounds.width : bounds.x, bounds.y)
+      if (bounds.flip) ctx.scale(-1, 1)
+      if (animation && 'frame' in animation) {
+        ctx.drawImage(bounds.image, animation.frame * animation.frameWidth, 0, animation.frameWidth, bounds.image.naturalHeight, 0, 0, bounds.width, bounds.height)
+      } else ctx.drawImage(bounds.image, 0, 0, bounds.width, bounds.height)
+      ctx.restore()
+    }
+    if (progress !== undefined && actor.item) {
+      if (progress < .9 && actor.item.kind !== 'barrier') scaffold(ctx, actor.item, state.terrain, progress)
+      const barY = point.y - Math.max(18, actor.size * progress) - 7
+      ctx.fillStyle = '#19151c'
+      ctx.fillRect(point.x - 24, barY - 11, 48, 15)
+      ctx.fillStyle = '#f4c779'
+      ctx.fillRect(point.x - 22, barY + 1, 44 * progress, 2)
+      ctx.font = '600 10px system-ui'
+      ctx.textAlign = 'center'
+      ctx.fillText(`${Math.floor(progress * 100)}%`, point.x, barY - 2)
+    }
+    if (progress === undefined && actor.item && 'integrity' in actor.item
+      && actor.item.integrity > 0 && actor.item.integrity < 100) {
+      const barY = point.y - (actor.item.kind === 'barrier' ? 29 : actor.size + 5)
+      ctx.fillStyle = '#19151c'
+      ctx.fillRect(point.x - 16, barY, 32, 4)
+      ctx.fillStyle = actor.item.integrity > 35 ? '#e2ae58' : '#e26b55'
+      ctx.fillRect(point.x - 15, barY + 1, 30 * actor.item.integrity / 100, 2)
+    }
+    const unit = actor.unit
+    if (unit?.hp) {
+      if (unit.strikeAt !== undefined && state.time - unit.strikeAt < .24) {
+        const strength = 1 - (state.time - unit.strikeAt) / .24
+        const target = unit.strikeTarget && project(unit.strikeTarget, state.terrain)
+        const ranged = unit.role === 'escort' || unit.role === 'rifleman'
+        const mist = unit.role === 'technician'
+        const x = point.x + (target && target.x < point.x ? -1 : 1) * (unit.role === 'rifleman' ? 22 : 12)
+        const y = point.y - 23
+        const radius = mist ? 22 : ranged ? 14 : 9
+        const flare = ctx.createRadialGradient(x, y, 0, x, y, radius)
+        flare.addColorStop(0, mist ? `rgba(160, 229, 189, ${strength})` : `rgba(255, 227, 155, ${strength})`)
+        flare.addColorStop(1, '#ffc76500')
+        ctx.fillStyle = flare
+        ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+        if (ranged && target) {
+          const elapsed = Math.min(1, (state.time - unit.strikeAt) / .18)
+          ctx.globalAlpha = strength
+          ctx.fillStyle = '#ffd594'
+          ctx.fillRect(x + (target.x - x) * elapsed, y + (target.y - 17 - y) * elapsed, 4, 2)
+          ctx.globalAlpha = 1
+        }
+      } else if (!unit.path.length && (unit.task?.kind === 'build' || unit.task?.kind === 'repair')) {
+        const phase = (state.time * 3) % 1
+        if (phase > .42) {
+          ctx.fillStyle = `rgba(216, 170, 111, ${(1 - phase) * .7})`
+          for (let index = 0; index < 3; index++) ctx.fillRect(point.x + (flip ? -1 : 1) * (11 + index * 4), point.y - phase * 12 - index * 2, 2, 2)
+        }
+      }
+      const mark = specialtyMarks[unit.role]
+      if (mark) {
+        ctx.fillStyle = '#ffe1a5'
+        ctx.font = 'bold 14px sans-serif'
+        ctx.textAlign = 'center'
+        ctx.fillText(mark, point.x, point.y - actor.size - 4)
+      }
+      if (unit.load && unit.role !== 'runner' || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
+        const cargo = sprite(unit.task?.kind === 'referral' ? 'treatment' : 'supplies')
+        if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + 8, point.y - 20, 20, 20)
+      }
+      if (unit.hp < maxHealth(state, unit.role)) {
+        ctx.fillStyle = '#f5b8da'
+        ctx.fillRect(point.x - 11, point.y + 8, 22 * unit.hp / maxHealth(state, unit.role), 2)
+      }
+    }
+    const district = state.districts.find(item => item.id === actor.id)
+    if (district) {
+      const protectedDistrict = districtProtected(state, district)
+      ctx.fillStyle = protectedDistrict ? '#ffe1a5' : '#f5b8da'
+      ctx.font = 'bold 15px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(protectedDistrict ? '✓' : district.immunizationDue !== undefined ? '◷' : '◇', point.x, point.y - actor.size - 7)
+      if (!protectedDistrict && district.pressure > 40 && (state.prevention.pathway === 'contact' || state.prevention.pathway === 'immunization')) {
+        ctx.fillText('!', point.x + 14, point.y - actor.size - 7)
+      }
+    } else if (state.prevention.pathway === 'container' && actor.id.startsWith('survey-')) {
+      const covered = state.districts.find(item => item.id === districtForSite(actor.id))?.coverage
+      ctx.fillStyle = '#ffe1a5'
+      ctx.font = 'bold 14px sans-serif'
+      ctx.textAlign = 'center'
+      ctx.fillText(covered ? '✓' : '◇', point.x, point.y - actor.size - 5)
+    }
+  }
+  const raid = swarmSchedule(state)
+  if (raid && visible(raid.source)) {
+    const gate = project({ x: raid.source.x + .5, y: raid.source.y + .5 }, state.terrain)
+    ctx.fillStyle = '#2e1820'
+    ctx.strokeStyle = '#ef9a7c'
+    ctx.lineWidth = 1
+    ctx.fillRect(gate.x - 47, gate.y - 48, 94, 21)
+    ctx.strokeRect(gate.x - 47, gate.y - 48, 94, 21)
+    ctx.font = '600 12px Georgia'
+    ctx.textAlign = 'center'
+    ctx.fillStyle = '#f8c3a1'
+    ctx.fillText('Enemy entry', gate.x, gate.y - 34)
+  }
+  for (const threat of state.wraiths.filter(visible)) {
+    const point = project(threat, state.terrain)
+    const image = sprite(state.field.threat.art)
+    const size = threatSize(state)
+    ctx.globalAlpha = .78
+    if (image.complete && image.naturalWidth) {
+      const width = size * image.naturalWidth / image.naturalHeight
+      ctx.drawImage(image, point.x - width / 2, point.y - size, width, size)
+    }
+    ctx.globalAlpha = 1
+    if (threat.id === hoverTarget || threat.id === selectedTarget) {
+      ctx.strokeStyle = '#ff957d'
+      ctx.lineWidth = 1.5
+      ctx.strokeRect(point.x - 17, point.y - size - 2, 34, size + 3)
+    }
+    ctx.fillStyle = threat.id === hoverTarget ? '#ff957d' : '#f5b8da'
+    ctx.fillRect(point.x - 13, point.y - size - 5, 26 * threat.hp / (size === 28 ? 14 : 24), 2)
+  }
+  if (preview) for (const box of preview.boxes) {
+    const anchorPoint = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    if (preview.kind === 'lantern') wardRange(ctx, anchorPoint, state.terrain)
+    footprint(ctx, box, state.terrain)
+    ctx.strokeStyle = preview.valid ? '#b5e889' : '#ff9eaa'
+    ctx.fillStyle = preview.valid ? '#b5e88935' : '#ff9eaa28'
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.stroke()
+    ctx.strokeStyle = preview.valid ? '#b5e88955' : '#ff9eaa55'
+    ctx.lineWidth = 1
+    for (let x = box.x; x < box.x + box.width; x++) {
+      for (let y = box.y; y < box.y + box.height; y++) {
+        footprint(ctx, { x, y, width: 1, height: 1 }, state.terrain)
+        ctx.stroke()
+      }
+    }
+    const anchor = project(anchorPoint, state.terrain)
+    const ghost = spriteBounds(buildings[preview.kind].art, anchor, buildingHeight(preview.kind), box.width !== buildings[preview.kind].width, footprintWidth(box))
+    if (preview.kind === 'barrier') drawBarrier(ctx, box, state, 100, 1, true)
+    else if (ghost) {
+      ctx.save()
+      ctx.globalAlpha = .65
+      ctx.filter = preview.valid ? 'grayscale(1) brightness(1.2)' : 'grayscale(1) sepia(1) saturate(4) hue-rotate(305deg)'
+      ctx.translate(ghost.flip ? ghost.x + ghost.width : ghost.x, ghost.y)
+      if (ghost.flip) ctx.scale(-1, 1)
+      ctx.drawImage(ghost.image, 0, 0, ghost.width, ghost.height)
+      ctx.restore()
+    }
+  }
+  ctx.restore()
+  const shade = ctx.createRadialGradient(width / 2, height * .53, height * .25, width / 2, height * .53, Math.max(width, height) * .68)
+  shade.addColorStop(0, '#080e1600')
+  shade.addColorStop(1, '#080e16a0')
+  ctx.fillStyle = shade
+  ctx.fillRect(0, 0, width, height)
+  if (drag) {
+    ctx.strokeStyle = '#ffe1a5'
+    ctx.setLineDash([4, 4])
+    ctx.strokeRect(drag.from.x, drag.from.y, drag.to.x - drag.from.x, drag.to.y - drag.from.y)
+    ctx.setLineDash([])
+  }
+}

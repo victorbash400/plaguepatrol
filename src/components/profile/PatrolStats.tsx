@@ -1,4 +1,4 @@
-import { Award, Flame, Flag } from 'lucide-react'
+import { Award, Flame, Flag, ClipboardCheck } from 'lucide-react'
 import { patrolAchievements } from '../../lib/patrolAchievements'
 import type { PatrolProgress } from '../../lib/patrolProgress'
 import { PatrolAchievements } from './PatrolAchievements'
@@ -19,6 +19,10 @@ export function PatrolStats({ progress, error }: { progress: PatrolProgress; err
         <div>
           <dt><Flag size={17} aria-hidden="true" /> Battles entered</dt>
           <dd>{progress.counts.battle}</dd>
+        </div>
+        <div>
+          <dt><ClipboardCheck size={17} aria-hidden="true" /> Operations completed</dt>
+          <dd>{progress.counts.operation}</dd>
         </div>
         <div>
           <dt><Award size={17} aria-hidden="true" /> Badges earned</dt>

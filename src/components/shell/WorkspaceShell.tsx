@@ -34,8 +34,8 @@ export function WorkspaceShell({ sidebar, header, profileSurface, battleSurface,
 }) {
   return (
     <main className={`${skin.theme} ${styles.shell}`} data-workspace-paused={animationPaused}>
-      <WorkspaceAtmosphere paused={animationPaused} />
-      {sidebar}
+      {!battleSurface && <WorkspaceAtmosphere paused={animationPaused} />}
+      {!battleSurface && sidebar}
       <div className={styles.main} data-window-motion-root>
         {profileSurface || battleSurface || header}
         <div className={styles.workspace} hidden={Boolean(profileSurface || battleSurface)}>
@@ -70,7 +70,7 @@ export function WorkspaceShell({ sidebar, header, profileSurface, battleSurface,
           </div>
           <FieldChatTray open={chatOpen} target={chatButton}>{chatSurface}</FieldChatTray>
         </div>
-        <WorkspaceEffects paused={animationPaused} onToggle={onToggleAnimation} />
+        {!battleSurface && <WorkspaceEffects paused={animationPaused} onToggle={onToggleAnimation} />}
       </div>
     </main>
   )

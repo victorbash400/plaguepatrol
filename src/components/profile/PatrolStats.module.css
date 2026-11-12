@@ -7,7 +7,7 @@
 }
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
   align-items: start;
   gap: clamp(7px, 2.5cqw, 28px);
 }
@@ -19,7 +19,7 @@
 .overview .xp { display: grid; gap: 5px; width: min(100%, 210px); margin-top: 8px; font: 400 12px / 1.2 var(--font-sans); color: var(--text-secondary); }
 .error { color: var(--patrol-danger); font-size: 13px; }
 @container workspace (max-width: 470px) {
-  .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview dt { font-size: 11px; }
   .overview dt svg { width: 13px; }
   .overview .xp { font-size: 10px; }

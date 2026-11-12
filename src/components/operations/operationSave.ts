@@ -1,0 +1,93 @@
+import { z } from 'zod'
+import type { Battlefield } from '../battle/battlefield'
+import { createOperation, difficulties, floodAt, operationWalkMask, type Difficulty, roles, buildings, upgrades, type Operation } from './operation'
+import { layouts, type Layout } from './geography'
+import { floodLowCrossing, mapSize, occupies, tileIndex } from './terrain'
+
+const coordinate = z.number().min(0).max(mapSize - .01)
+const point = z.object({ x: coordinate, y: coordinate })
+const cell = z.object({ x: coordinate.int(), y: coordinate.int() })
+const role = z.enum(Object.keys(roles) as (keyof typeof roles)[])
+const upgrade = z.enum(Object.keys(upgrades) as (keyof typeof upgrades)[])
+const quantity = z.number().int().nonnegative()
+const seconds = z.number().nonnegative()
+const id = z.string().min(1)
+const stock = z.tuple([quantity, quantity, quantity])
+const crew = point.extend({
+  id, role, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
+  stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
+  task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), elapsed: seconds }).optional(),
+  orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
+  load: z.object({ resource: quantity.max(2), amount: quantity }).optional(),
+})
+const structures = cell.extend({
+  id, kind: z.enum(Object.keys(buildings) as (keyof typeof buildings)[]),
+  width: quantity.min(1).max(4), height: quantity.min(1).max(4), barrierAxis: z.enum(['x', 'y']).optional(), work: seconds,
+  integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0),
+  active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds }).optional(),
+  queue: z.array(z.object({ role, remaining: seconds })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
+}).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize)
+
+const checkpoint = z.object({
+  version: z.literal(1),
+  difficulty: z.enum(Object.keys(difficulties) as Difficulty[]).default('standard'),
+  layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
+  state: z.object({
+    stock, crew: z.array(crew).max(42), structures: z.array(structures).max(300),
+    caches: z.object({ materials: quantity, supplies: quantity, kits: quantity }),
+    surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
+    timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
+    served: quantity.default(0), deliveries: quantity.default(0), relief: z.boolean().default(false),
+    emergencyDrop: z.boolean().default(false), shortageSince: seconds.optional(), upgraded: z.boolean(),
+    districts: z.array(z.object({ id, fleaControlled: z.boolean().default(false), lotHeld: z.boolean().optional(), replacementDelivered: z.boolean().optional(), outreach: seconds.max(210).optional(), immunizationDue: seconds.optional(), habitat: seconds.max(150).default(0), pressure: seconds.max(100), coverage: seconds.max(240), trust: seconds.max(100), referrals: quantity.max(6) })).min(2).max(3),
+    cargo: z.array(cell.extend({
+      id, name: z.literal('Dropped field cargo'), kind: z.literal('cargo'), art: z.literal('supplies'),
+      width: z.literal(1), height: z.literal(1), resource: quantity.max(2), amount: quantity.min(1),
+    })).max(1000).default([]),
+    wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
+    message: z.string().max(500),
+  }),
+})
+
+function key(account: string, field: Battlefield) {
+  return 'plaguepatrol:operation:' + JSON.stringify([account, field.id])
+}
+
+export function restoreOperation(account: string, field: Battlefield): Operation {
+  try {
+    const raw = localStorage.getItem(key(account, field))
+    if (!raw) return createOperation(field)
+    const saved = checkpoint.safeParse(JSON.parse(raw))
+    if (!saved.success) return createOperation(field)
+    const initial = createOperation(field, saved.data.layout, saved.data.difficulty)
+    if (initial.districts.length !== saved.data.state.districts.length || initial.districts.some(district =>
+      !saved.data.state.districts.some(savedDistrict => savedDistrict.id === district.id))) return initial
+    const terrain = saved.data.state.time >= floodAt ? floodLowCrossing(initial.terrain) : initial.terrain
+    const reserved = new Set<number>()
+    const reserve = (point: { x: number; y: number }) => reserved.add(tileIndex(Math.floor(point.x), Math.floor(point.y)))
+    for (const unit of saved.data.state.crew) {
+      reserve(unit)
+      if (unit.resume) reserve(unit.resume)
+      const destination = unit.path.at(-1)
+      if (destination) reserve(destination)
+      for (const order of unit.orders ?? []) reserve(order.point)
+    }
+    for (const item of saved.data.state.structures) if (item.rally) reserve(item.rally)
+    terrain.sites = terrain.sites.filter(site => site.kind !== 'tree' || (
+      !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
+    ))
+    return { ...initial, ...saved.data.state, crew: saved.data.state.crew.map(unit => ({ ...unit, hp: unit.hp ?? roles[unit.role].hp })), terrain, walk: operationWalkMask(terrain, saved.data.state.structures) }
+  } catch {
+    return createOperation(field)
+  }
+}
+
+export function saveOperation(account: string, operation: Operation) {
+  const { field, difficulty, terrain: _terrain, walk: _walk, prevention: _prevention, territorial: _territorial, ...state } = operation
+  try {
+    localStorage.setItem(key(account, field), JSON.stringify({ version: 1, difficulty, layout: operation.terrain.layout, state }))
+    return true
+  } catch {
+    return false
+  }
+}

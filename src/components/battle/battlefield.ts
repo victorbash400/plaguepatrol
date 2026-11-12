@@ -4,7 +4,7 @@ import { reportScope } from '../../lib/outbreaks'
 import { mapCountries } from '../map/outbreakFeatures'
 
 export type Biome = 'river' | 'forest' | 'town' | 'dry'
-export type EnemyArt = 'mosquito' | 'filament' | 'virus-violet' | 'virus-orange' | 'bacterium' | 'tsetse' | 'midge' | 'mouse' | 'pox' | 'influenza' | 'diphtheria' | 'spore'
+export type EnemyArt = 'flea' | 'mosquito' | 'filament' | 'virus-violet' | 'virus-orange' | 'bacterium' | 'tsetse' | 'midge' | 'mouse' | 'pox' | 'influenza' | 'diphtheria' | 'spore'
 export type Sector = 'crossing' | 'center' | 'camp'
 export type Position = { x: number; y: number }
 type Threat = { art: EnemyArt; name: string; biome: Biome; health: number; speed: number; damage: number; swarm: number }
@@ -70,6 +70,13 @@ export type Battlefield = {
   title: string
   location: string
   coordinates?: [number, number]
+  diseaseId?: string
+  precision?: 'point' | 'country' | 'regional' | 'global' | 'unknown'
+  countryId?: string
+  sourceId?: string
+  sourceUrl?: string
+  publishedAt?: string
+  trainingMap?: 'lakeshore' | 'courtyard'
   zoom: number
   threat: Threat
 }
@@ -116,6 +123,12 @@ export function battlefieldForReport(report: Outbreak, selectedCountry?: string)
     title: disease?.name ?? report.title,
     location: report.point?.name ?? country?.name ?? region?.name ?? scope ?? 'Unmapped location',
     coordinates,
+    diseaseId: disease?.id,
+    precision: report.point ? 'point' : country ? 'country' : (region?.name ?? scope) === 'Global' ? 'global' : region || scope ? 'regional' : 'unknown',
+    countryId: country?.id,
+    sourceId: report.id,
+    sourceUrl: report.url,
+    publishedAt: report.publishedAt,
     zoom: report.point ? 8 : country ? 5.7 : 3.5,
     threat: (disease && threats[disease.id]) || unidentified,
   }

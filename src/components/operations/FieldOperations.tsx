@@ -1,0 +1,1103 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { reportDate } from '../../lib/outbreaks'
+import { layouts, scopeLabel } from './geography'
+import { battleImage } from '../battle/battleArt'
+import type { Position } from '../battle/battlefield'
+import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, constructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { clampCamera, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
+import { createOperationClock, renderStepMs } from './operationClock'
+import { buildingDetails, roleDetails } from './operationCatalog'
+import { saveOperation } from './operationSave'
+import { mapSize, occupies, origin, project } from './terrain'
+import styles from './FieldOperations.module.css'
+
+type Gesture = { id: number; from: Position; to: Position; kind: 'pan' | 'right' | 'select'; x: number; y: number }
+const dragThreshold = 5
+const rightDragThreshold = 9
+const stances = [
+  { value: 'hold', label: 'Hold ground', icon: 'stop', detail: 'Defend in range and stay in position' },
+  { value: 'pursue', label: 'Pursue', icon: 'attack', detail: 'Idle crew chase nearby threats, then return' },
+  { value: 'passive', label: 'Hold fire', icon: 'select', detail: 'Attack only on command' },
+] as const satisfies readonly { value: Stance; label: string; icon: string; detail: string }[]
+
+const portraits = import.meta.glob<string>('./assets/portraits/*.webp', { eager: true, query: '?url', import: 'default' })
+
+function crewPortrait(role: keyof typeof roles) {
+  return portraits[`./assets/portraits/${role}.webp`] ?? battleImage(roles[role].art)
+}
+
+const hudImages = import.meta.glob<string>('./assets/hud/*.webp', { eager: true, query: '?url', import: 'default' })
+
+function FieldGlyph({ name }: { name: string }) {
+  const file = name.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase())
+  return <img className={styles.hudArt} src={hudImages[`./assets/hud/${file}.webp`]} alt="" draggable={false} />
+}
+
+const edges = [
+  { side: 'left', x: -1, y: 0 }, { side: 'right', x: 1, y: 0 },
+  { side: 'top', x: 0, y: -1 }, { side: 'bottom', x: 0, y: 1 },
+] as const
+
+function CatalogCost({ cost, seconds }: { cost: readonly number[]; seconds: number }) {
+  return <div className={styles.catalogCost}>
+    {(['materials', 'supplies', 'kits'] as const).map((name, index) => cost[index] > 0 && <span key={name} aria-label={cost[index] + ' ' + name}><FieldGlyph name={name} />{cost[index]}</span>)}
+    <span aria-label={seconds + ' seconds'}><FieldGlyph name="clock" />{seconds}s</span>
+  </div>
+}
+
+type CatalogEntry = { kind: 'building'; id: BuildingKind } | { kind: 'crew' | 'training'; id: Role }
+
+export function FieldOperations({ state, accountId, reducedMotion, onClose, onRestart, onComplete }: {
+  state: Operation
+  accountId: string
+  reducedMotion: boolean
+  onClose: () => void
+  onRestart: (difficulty: Difficulty) => void
+  onComplete: (id: string) => void
+}) {
+  const { field, outcome } = state
+  const ended = operationEnded(state)
+  const cleanDeployment = state.time < 15 && !ended && state.structures.every(item => ['command', 'barrier'].includes(item.kind) && complete(item)) && !state.crew.some(unit => unit.task || unit.orders?.length)
+  const [nextDifficulty, setNextDifficulty] = useState(state.difficulty)
+  const [, refresh] = useState(0)
+  const [paused, setPaused] = useState(true)
+  const deploymentStarted = useRef(state.time > 0)
+  const [speed, setSpeed] = useState(1)
+  const [selected, setSelected] = useState<string[]>(() => {
+    const first = state.crew.find(unit => unit.hp > 0)
+    return first ? [first.id] : []
+  })
+  const [targetId, setTargetId] = useState<string>()
+  const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; rotated: boolean; point: Position; wallAnchor?: Position }>()
+  const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair'>('select')
+  const [multi, setMulti] = useState(false)
+  const [groundMoves, setGroundMoves] = useState(true)
+  const [query, setQuery] = useState('')
+  const buildCatalog = useRef<HTMLDivElement>(null)
+  const [card, setCard] = useState<{ entry: CatalogEntry; left: number; bottom: number; unavailable?: string }>()
+  const [actionOpen, setActionOpen] = useState<string>()
+  const [edgePan, setEdgePan] = useState(true)
+  const aim = useRef<{ point: Position; attackMove: boolean }>()
+  const pendingCamera = useRef<ReturnType<typeof initialCamera>>()
+  const cursorOrder = useRef<HTMLDivElement>(null)
+  const hoverKey = useRef('')
+  const [hover, setHover] = useState<{ label: string; icon: string }>()
+  const sampleAim = useRef<() => void>(() => undefined)
+  const hoveredTarget = useRef<string>()
+  const [hoveredEdges, setHoveredEdges] = useState('')
+  const edgeDirection = useRef<Position>()
+  const lastGroup = useRef<{ key: string; time: number }>()
+  const [camera, setCamera] = useState(() => initialCamera(state.terrain))
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [indexOpen, setIndexOpen] = useState(false)
+  const settings = useRef<HTMLDialogElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const [briefing, setBriefing] = useState(false)
+  const [confirmEvacuate, setConfirmEvacuate] = useState(false)
+  const [confirmRestart, setConfirmRestart] = useState(false)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const gesture = useRef<Gesture>()
+  const touches = useRef(new Map<number, Position>())
+  const pinch = useRef<{ center: Position; distance: number }>()
+  const groups = useRef(new Map<string, string[]>())
+  const snapshot = useRef({ camera, selected, targetId, blueprint })
+  snapshot.current = { camera, selected, targetId, blueprint }
+  const timing = useRef({ running: false, speed, mode, edgePan, settingsOpen })
+  timing.current = { running: !paused && !settingsOpen && !ended, speed, mode, edgePan, settingsOpen }
+
+  useEffect(() => {
+    if (!ended) return
+    setSaveFailed(!saveOperation(accountId, state))
+    if (outcome) onComplete(field.id)
+  }, [accountId, ended, field.id, onComplete, outcome, state])
+  useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => {
+    if (settingsOpen) settings.current?.showModal()
+    else settings.current?.close()
+  }, [settingsOpen])
+  useEffect(() => {
+    const save = () => { setSaveFailed(!saveOperation(accountId, state)) }
+    const flush = () => { saveOperation(accountId, state) }
+    const interval = window.setInterval(save, 15_000)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('pagehide', flush)
+      flush()
+    }
+  }, [accountId, state])
+  useEffect(() => {
+    if (paused) setSaveFailed(!saveOperation(accountId, state))
+  }, [accountId, paused, state])
+  useEffect(() => {
+    const clock = createOperationClock(performance.now())
+    let nextUi = 0
+    let running = false
+    let speed = 1
+    function pump() {
+      const now = performance.now()
+      const controls = timing.current
+      const active = controls.running && !document.hidden
+      if (active !== running || controls.speed !== speed) {
+        clock.reset(now)
+        running = active
+        speed = controls.speed
+      }
+      clock.pump(now, active ? speed : 0, step => advance(state, step))
+      if (now >= nextUi && !document.hidden) {
+        nextUi = now + 200
+        refresh(tick => tick + 1)
+      }
+    }
+    const timer = window.setInterval(pump, 16)
+    document.addEventListener('visibilitychange', pump)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', pump)
+    }
+  }, [state])
+
+  useEffect(() => {
+    const element = canvas.current
+    if (!element) return
+    let frame: number
+    let last = performance.now()
+    let nextRender = 0
+    function run(now: number) {
+      frame = requestAnimationFrame(run)
+      if (now + .5 < nextRender) return
+      const delta = Math.min(.1, Math.max(0, now - last) / 1000)
+      last = now
+      nextRender = nextRender ? Math.max(nextRender + renderStepMs, now + 1) : now + renderStepMs
+      const controls = timing.current
+      if (!controls.settingsOpen && controls.edgePan && edgeDirection.current && !gesture.current && !snapshot.current.blueprint) {
+        const { x, y } = edgeDirection.current
+        setCamera(current => clampCamera({ ...current, x: current.x + x * delta * 360 / current.zoom,
+          y: current.y + y * delta * 360 / current.zoom }))
+      }
+      let view = snapshot.current
+      if (pendingCamera.current) {
+        const nextCamera = pendingCamera.current
+        pendingCamera.current = undefined
+        view = { ...view, camera: nextCamera }
+        snapshot.current = view
+        setCamera(nextCamera)
+      }
+      sampleAim.current()
+      const selection = gesture.current
+      const preview = view.blueprint
+      const dragAnchor = preview?.kind === 'barrier' && selection?.kind === 'select'
+        && Math.hypot(selection.to.x - selection.from.x, selection.to.y - selection.from.y) > dragThreshold
+        ? toWorld(selection.from, view.camera, { width: element!.clientWidth, height: element!.clientHeight }, state.terrain) : undefined
+      const anchor = preview?.wallAnchor ?? dragAnchor
+      const boxes = preview && (anchor ? wallFootprints(state, anchor, preview.point) : [foundation(preview.kind, preview.point, preview.rotated)])
+      drawOperation(element!, state, view.camera, view.selected, view.targetId,
+        boxes && preview ? { boxes, kind: preview.kind, valid: !constructionError(state, boxes, preview.kind) } : undefined,
+        selection?.kind === 'select' && !preview && controls.mode === 'select' ? selection : undefined, hoveredTarget.current)
+    }
+    frame = requestAnimationFrame(run)
+    return () => cancelAnimationFrame(frame)
+  }, [state])
+
+  useEffect(() => {
+    function updateModifiers(event: globalThis.KeyboardEvent) {
+      if (aim.current) aim.current.attackMove = event.ctrlKey || event.metaKey
+    }
+    window.addEventListener('keydown', updateModifiers)
+    window.addEventListener('keyup', updateModifiers)
+    return () => {
+      window.removeEventListener('keydown', updateModifiers)
+      window.removeEventListener('keyup', updateModifiers)
+    }
+  }, [])
+
+  useEffect(() => {
+    const element = canvas.current
+    if (!element) return
+    function wheel(event: WheelEvent) {
+      event.preventDefault()
+      const bounds = element!.getBoundingClientRect()
+      zoomAt(Math.exp(-event.deltaY * .0015), { x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    }
+    element.addEventListener('wheel', wheel, { passive: false })
+    return () => element.removeEventListener('wheel', wheel)
+  }, [])
+
+  const size = () => ({ width: canvas.current?.clientWidth ?? 0, height: canvas.current?.clientHeight ?? 0 })
+
+  function zoomAt(factor: number, point?: Position, previousPoint = point) {
+    const viewport = size()
+    const anchor = point ?? { x: viewport.width / 2, y: viewport.height / 2 }
+    const before = previousPoint ?? anchor
+    setCamera(current => {
+      const zoom = clampCamera({ ...current, zoom: current.zoom * factor }).zoom
+      const x = (before.x - viewport.width / 2) / current.zoom - (anchor.x - viewport.width / 2) / zoom
+      const y = (before.y - viewport.height / 2) / current.zoom - (anchor.y - viewport.height / 2) / zoom
+      return clampCamera({ x: current.x + x, y: current.y + y, zoom })
+    })
+  }
+
+  const relative = (event: { clientX: number; clientY: number }) => {
+    const bounds = canvas.current?.getBoundingClientRect()
+    return { x: event.clientX - (bounds?.left ?? 0), y: event.clientY - (bounds?.top ?? 0) }
+  }
+  const worldAt = (point: Position) => toWorld(point, camera, size(), state.terrain)
+
+  function targetAt(point: Position) {
+    const hit = pickActor(state, point, true)
+    return hit?.item ? entity(state, hit.id) : state.terrain.sites.find(item => item.kind === 'landmark' && occupies(item, point))
+  }
+
+  function actorAt(point: Position) {
+    const viewport = size()
+    return pickActor(state, worldAt(point), false, {
+      x: camera.x + (point.x - viewport.width / 2) / camera.zoom,
+      y: camera.y + (point.y - viewport.height / 2) / camera.zoom,
+    })
+  }
+
+  function nearbyUnit(point: Position, includeSelected = true) {
+    const viewport = size()
+    let closest = 18
+    let unit: Operation['crew'][number] | undefined
+    for (const candidate of state.crew) {
+      if (!includeSelected && selected.includes(candidate.id)) continue
+      const anchor = toScreen(candidate, camera, viewport, state.terrain)
+      const distance = Math.hypot(point.x - anchor.x, point.y - (anchor.y - (candidate.hp ? 17 : 7) * camera.zoom))
+      if (distance >= closest) continue
+      closest = distance
+      unit = candidate
+    }
+    return unit
+  }
+
+  function contextualAction(point: Position, attackMove = false) {
+    const world = worldAt(point)
+    const threat = pickThreat(state, point, camera, size())
+    const attackers = threat && state.crew.filter(unit => selected.includes(unit.id) && canAttack(state, unit)).map(unit => unit.id)
+    if (threat && attackers?.length) {
+      return { kind: 'attack' as const, icon: 'attack', label: 'Attack', id: threat.id, threat, ids: attackers }
+    }
+    const actor = actorAt(point)
+    const patient = actor?.unit ?? (!actor ? nearbyUnit(point) : undefined)
+    const nurses = patient && selected.filter(id => canTreat(state, [id], patient))
+    if (patient && nurses?.length) {
+      return { kind: 'heal' as const, icon: 'kits', label: 'Treat', id: patient.id, patient, ids: nurses }
+    }
+    const target = actor?.item ? entity(state, actor.id) : targetAt(world)
+    const interaction = target && targetOrder(state, selected, target)
+    if (interaction && target) {
+      const labels: Partial<Record<typeof interaction.kind, [string, string]>> = {
+        repair: ['Repair', 'repair'], build: ['Build', 'build'], haul: ['Gather', 'supplies'], deliver: ['Deliver', 'supplies'],
+        survey: ['Survey', 'inspect'], sample: ['Collect sample', 'kits'], visit: ['Visit', 'home'],
+        habitat: ['Service habitat', 'inspect'], recover: ['Recover', 'kits'], activate: ['Activate', 'settings'], 'food-pickup': ['Deliver food', 'supplies'],
+      }
+      const [label, icon] = labels[interaction.kind] ?? ['Interact', 'order']
+      return { kind: 'interact' as const, icon, label, id: target.id, target, interaction }
+    }
+    if (attackMove && selected.length) return { kind: 'advance' as const, icon: 'attack', label: 'Attack-move', id: undefined }
+  }
+
+  function resumeOperation() {
+    deploymentStarted.current = true
+    setPaused(false)
+  }
+
+  function startOnOrder() {
+    if (!deploymentStarted.current && state.time === 0 && !ended) resumeOperation()
+  }
+
+  function issueAt(point: Position, queued = false, attackMove = false, single = false) {
+    const action = contextualAction(point, attackMove)
+    const world = worldAt(point)
+    const choose = (ids: string[]) => single ? ids.slice(0, 1) : ids
+    if (mode === 'repair' && (action?.kind !== 'interact' || action.interaction.kind !== 'repair' && action.interaction.kind !== 'build')) {
+      state.message = 'Choose a damaged structure or foundation.'
+    } else if (action?.kind === 'attack') attack(state, choose(action.ids), action.threat, queued)
+    else if (action?.kind === 'heal') treat(state, choose(action.ids), action.patient, queued)
+    else if (action?.kind === 'interact') {
+      order(state, choose(action.interaction.ids), { x: Math.floor(world.x), y: Math.floor(world.y) }, action.target, queued)
+      if (action.interaction.kind === 'repair' && state.message === 'Order assigned.') state.message = 'Repair ordered.'
+      if (action.interaction.kind === 'repair' && state.message === 'Order queued.') state.message = 'Repair queued.'
+    }
+    else if (selected.length) order(state, choose(selected), { x: Math.floor(world.x), y: Math.floor(world.y) }, undefined, queued, action?.kind === 'advance')
+    else command(world)
+    if (/ordered\.$|assigned\.$/i.test(state.message)) startOnOrder()
+    refresh(tick => tick + 1)
+  }
+
+  function command(point: Position, target = targetAt(point), queued = mode === 'queue') {
+    const tile = { x: Math.floor(point.x), y: Math.floor(point.y) }
+    if (selected.length) {
+      order(state, selected, tile, target, queued)
+      if (state.message === 'Order assigned.') startOnOrder()
+    }
+    else {
+      const facility = state.structures.find(item => item.id === targetId && complete(item))
+      if (facility) setRally(state, facility, tile, target)
+    }
+    refresh(tick => tick + 1)
+  }
+
+  function updateBlueprintPoint(point: Position) {
+    const snapped = { x: Math.floor(point.x), y: Math.floor(point.y) }
+    setBlueprint(current => current && (current.point.x !== snapped.x || current.point.y !== snapped.y)
+      ? { ...current, point: snapped } : current)
+  }
+
+  function confirm(point: Position, queued = false, dragAnchor?: Position) {
+    if (!blueprint) return
+    const snapped = { x: Math.floor(point.x), y: Math.floor(point.y) }
+    const anchor = blueprint.wallAnchor ?? dragAnchor
+    if (blueprint.kind === 'barrier' && queued && !anchor) {
+      setBlueprint({ ...blueprint, point: snapped, wallAnchor: snapped })
+      return
+    }
+    const error = anchor && blueprint.kind === 'barrier'
+      ? placeWall(state, anchor, snapped, selected, queued)
+      : place(state, blueprint.kind, foundation(blueprint.kind, snapped, blueprint.rotated), selected, queued)
+    state.message = error || 'Foundation placed. Builders are on their way.'
+    if (!error) {
+      setBlueprint(queued ? { ...blueprint, point: snapped, wallAnchor: undefined } : undefined)
+      startOnOrder()
+    }
+    refresh(tick => tick + 1)
+  }
+
+  function begin(kind: BuildingKind) {
+    if (buildAvailability(state, kind) || !state.crew.some(unit => selected.includes(unit.id) && canBuild(unit) && !unit.retreat)) return
+    setCard(undefined)
+    setMode('select')
+    const nearBase = baseTerritory(state)?.center ?? origin
+    const candidates = [{ x: Math.floor(nearBase.x) - 8, y: Math.floor(nearBase.y) - 2 }]
+    for (const distance of [5, 7, 9]) {
+      for (let angle = 0; angle < 8; angle++) {
+        candidates.push({ x: Math.floor(nearBase.x + Math.cos(angle * Math.PI / 4) * distance), y: Math.floor(nearBase.y + Math.sin(angle * Math.PI / 4) * distance) })
+      }
+    }
+    const point = candidates.find(candidate => !placementError(state, foundation(kind, candidate, false), kind)) ?? candidates[0]
+    setBlueprint({ kind, rotated: false, point })
+  }
+
+  function clearAim() {
+    aim.current = undefined
+    if (hoverKey.current) {
+      hoverKey.current = ''
+      setHover(undefined)
+    }
+  }
+
+  function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.pointerType === 'mouse' && event.button > 2) return
+    clearAim()
+    event.currentTarget.focus()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    const point = relative(event)
+    if (event.pointerType === 'touch') {
+      touches.current.set(event.pointerId, point)
+      if (touches.current.size === 2) {
+        gesture.current = undefined
+        pinch.current = touchFrame()
+        return
+      }
+    }
+    const kind = event.button === 2 ? 'right' : event.button === 1 || mode === 'pan' ? 'pan' : 'select'
+    gesture.current = { id: event.pointerId, from: point, to: point, kind, x: camera.x, y: camera.y }
+  }
+
+  function touchFrame() {
+    const [a, b] = [...touches.current.values()]
+    if (!a || !b) return
+    return { center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(a.x - b.x, a.y - b.y) }
+  }
+
+  function pointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const point = relative(event)
+    if (touches.current.has(event.pointerId)) {
+      touches.current.set(event.pointerId, point)
+      const next = touchFrame()
+      if (next && pinch.current) {
+        zoomAt(next.distance / Math.max(1, pinch.current.distance), next.center, pinch.current.center)
+        pinch.current = next
+        return
+      }
+    }
+    if (blueprint && (!gesture.current || gesture.current.kind === 'select')) updateBlueprintPoint(worldAt(point))
+    const start = gesture.current
+    if (!start || start.id !== event.pointerId) {
+      if (event.pointerType === 'mouse' && !blueprint) aim.current = { point, attackMove: event.ctrlKey || event.metaKey }
+      return
+    }
+    start.to = point
+    if (start.kind === 'right' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > rightDragThreshold) start.kind = 'pan'
+    if (start.kind === 'pan') pendingCamera.current = clampCamera({ ...camera,
+      x: start.x - (point.x - start.from.x) / camera.zoom, y: start.y - (point.y - start.from.y) / camera.zoom })
+  }
+
+  function release(event: PointerEvent<HTMLCanvasElement>, canceled = false) {
+    touches.current.delete(event.pointerId)
+    if (touches.current.size < 2) pinch.current = undefined
+    const start = gesture.current
+    if (start?.id !== event.pointerId) return
+    gesture.current = undefined
+    if (canceled) { pendingCamera.current = undefined; return }
+    if (start.kind === 'pan') {
+      if (pendingCamera.current) setCamera(pendingCamera.current)
+      pendingCamera.current = undefined
+      return
+    }
+    const point = relative(event)
+    const world = worldAt(point)
+    if (start.kind === 'right') {
+      if (blueprint) { setBlueprint(undefined); return }
+      issueAt(start.from, event.shiftKey || mode === 'queue', event.ctrlKey || event.metaKey, event.altKey)
+      if (mode === 'attack' || mode === 'repair') setMode('select')
+      return
+    }
+    if (blueprint) {
+      const dragAnchor = blueprint.kind === 'barrier' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > dragThreshold
+        ? worldAt(start.from) : undefined
+      confirm(world, event.shiftKey, dragAnchor)
+      return
+    }
+    if (mode === 'attack') { attack(state, selected, pickThreat(state, point, camera, size()) ?? world, event.shiftKey); setMode('select'); return }
+    if (mode === 'order' || mode === 'queue' || mode === 'repair') {
+      issueAt(point, mode === 'queue' || event.shiftKey, event.ctrlKey || event.metaKey, event.altKey)
+      if (mode !== 'queue') setMode('select')
+      return
+    }
+    if (start.kind === 'select' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > dragThreshold) {
+      const viewport = size()
+      const inBox = (position: Position, halfWidth = 0, height = 0) => {
+        const p = toScreen(position, camera, viewport, state.terrain)
+        return p.x + halfWidth >= Math.min(point.x, start.from.x) && p.x - halfWidth <= Math.max(point.x, start.from.x) &&
+          p.y >= Math.min(point.y, start.from.y) && p.y - height <= Math.max(point.y, start.from.y)
+      }
+      const within = state.crew.filter(unit => inBox(unit, 10 * camera.zoom, (unit.hp ? 32 : 15) * camera.zoom)).map(unit => unit.id)
+      const subtractive = event.ctrlKey || event.metaKey
+      const additive = !subtractive && (event.shiftKey || multi)
+      setSelected(subtractive ? selected.filter(id => !within.includes(id)) : additive ? [...new Set([...selected, ...within])] : within)
+      const asset = !subtractive && !additive && !within.length && [
+        ...state.structures,
+        ...state.cargo,
+        ...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && site.kind !== 'landmark'),
+      ].find(item => inBox({ x: item.x + item.width / 2, y: item.y + item.height / 2 }))
+      setTargetId(asset ? asset.id : undefined)
+      return
+    }
+    const actor = actorAt(point)
+    const threat = pickThreat(state, point, camera, size())
+    const hit = actor?.unit ?? ((!actor?.item || actor.item.kind === 'tree' || actor.item.kind === 'prop') && !threat
+      ? nearbyUnit(point, event.ctrlKey || event.metaKey) : undefined)
+    if (hit) {
+      if (event.ctrlKey || event.metaKey) setSelected(selected.filter(id => id !== hit.id))
+      else if (event.shiftKey || multi) setSelected([...new Set([...selected, hit.id])])
+      else setSelected([hit.id])
+      setTargetId(undefined)
+    } else {
+      const target = threat?.id ?? actor?.id ?? targetAt(world)?.id
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (!target && selected.length && groundMoves) { issueAt(point, false, false, event.altKey); return }
+      setSelected([])
+      setTargetId(target)
+    }
+  }
+
+  function focusPoint(point: Position) {
+    setCamera(current => clampCamera({ ...project(point, state.terrain), zoom: current.zoom }))
+  }
+
+  function selectAll() {
+    setSelected(state.crew.filter(unit => unit.hp > 0).map(unit => unit.id))
+    setTargetId(undefined)
+  }
+
+  function chooseGroup(key: string, center = false) {
+    const ids = groups.current.get(key) ?? []
+    setSelected(ids)
+    setTargetId(undefined)
+    if (center) {
+      const units = state.crew.filter(unit => ids.includes(unit.id))
+      if (units.length) focusPoint({ x: units.reduce((sum, unit) => sum + unit.x, 0) / units.length,
+        y: units.reduce((sum, unit) => sum + unit.y, 0) / units.length })
+    }
+  }
+
+  function selectRole(event: { clientX: number; clientY: number }) {
+    if (blueprint || mode !== 'select') return
+    const unit = pickActor(state, worldAt(relative(event)))?.unit
+    if (!unit) return
+    const viewport = size()
+    setSelected(state.crew.filter(other => {
+      if (other.role !== unit.role || !other.hp) return false
+      const point = toScreen(other, camera, viewport, state.terrain)
+      return point.x >= 0 && point.x <= viewport.width && point.y >= 0 && point.y <= viewport.height
+    }).map(other => other.id))
+    setTargetId(undefined)
+  }
+
+  function moveMinimap(event: PointerEvent<SVGSVGElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    focusPoint({ x: (event.clientX - bounds.left) * mapSize / bounds.width, y: (event.clientY - bounds.top) * mapSize / bounds.height })
+  }
+
+  function keyDown(event: KeyboardEvent<HTMLCanvasElement>) {
+    const key = event.key.toLowerCase()
+    const directions: Record<string, Position> = {
+      arrowup: { x: 0, y: -1 }, w: { x: 0, y: -1 }, arrowdown: { x: 0, y: 1 }, s: { x: 0, y: 1 },
+      arrowleft: { x: -1, y: 0 }, a: { x: -1, y: 0 }, arrowright: { x: 1, y: 0 }, d: { x: 1, y: 0 },
+    }
+    if ((event.ctrlKey || event.metaKey) && key === 'a' && !event.altKey) {
+      selectAll()
+      event.preventDefault()
+      return
+    }
+    if ((event.ctrlKey || event.metaKey) && !/^[1-9]$/.test(key) || event.altKey) return
+    const direction = directions[key]
+    if (key === 'h' && selected.length && !blueprint) stopOrders(state, selected)
+    else if (direction) {
+      if (blueprint) setBlueprint({ ...blueprint, point: { x: blueprint.point.x + direction.x, y: blueprint.point.y + direction.y } })
+      else setCamera(clampCamera({ ...camera, x: camera.x + direction.x * 55 / camera.zoom, y: camera.y + direction.y * 55 / camera.zoom }))
+    } else if (key === ' ' && !event.repeat) { if (paused) resumeOperation(); else setPaused(true) }
+    else if (key === 'home') focusPoint(origin)
+    else if (key === 'f') {
+      const focus = state.crew.find(unit => selected.includes(unit.id)) ?? (targetId && entity(state, targetId))
+      if (focus) focusPoint(focus)
+    } else if (key === '+' || key === '=') zoomAt(1.2)
+    else if (key === '-') zoomAt(1 / 1.2)
+    else if (key === 'b' && selected.some(id => state.crew.some(unit => unit.id === id && canBuild(unit)))) {
+      focusBuildCatalog()
+    } else if (key === 't' && !blueprint && state.crew.some(unit => selected.includes(unit.id) && canAttack(state, unit))) {
+      setMode('attack')
+    } else if (key === 'j' && !blueprint && state.crew.some(unit => selected.includes(unit.id) && canBuild(unit))) {
+      setMode('repair')
+    } else if (key === 'o' && !blueprint && (selected.length || targetId)) {
+      setMode(event.shiftKey ? 'queue' : 'order')
+    } else if (key === 'r' && blueprint) setBlueprint({ ...blueprint, rotated: !blueprint.rotated })
+    else if (key === 'enter' && blueprint) confirm(blueprint.point, event.shiftKey)
+    else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair')) {
+      const viewport = size()
+      const point = { x: viewport.width / 2, y: viewport.height / 2 }
+      if (mode === 'attack') attack(state, selected, pickThreat(state, point, camera, viewport) ?? worldAt(point))
+      else issueAt(point, mode === 'queue')
+      if (mode !== 'queue') setMode('select')
+    } else if (/^[1-9]$/.test(key)) {
+      if (event.ctrlKey || event.metaKey) groups.current.set(key, selected)
+      else if (!event.repeat) {
+        const now = performance.now()
+        chooseGroup(key, lastGroup.current?.key === key && now - lastGroup.current.time < 420)
+        lastGroup.current = { key, time: now }
+      }
+    } else return
+    event.preventDefault()
+  }
+
+  function clearSelection() {
+    clearAim()
+    setSelected([])
+    setTargetId(undefined)
+    setActionOpen(undefined)
+    setCard(undefined)
+    setBlueprint(undefined)
+    setMode('select')
+  }
+
+  function escapeField(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Escape' || settingsOpen) return
+    if (indexOpen) setIndexOpen(false)
+    else if (briefing) setBriefing(false)
+    else if (blueprint) setBlueprint(undefined)
+    else if (mode !== 'select') setMode('select')
+    else clearSelection()
+    event.preventDefault()
+  }
+
+  function focusBuildCatalog() {
+    buildCatalog.current?.querySelector<HTMLButtonElement>('button[aria-disabled="false"]')?.focus()
+  }
+
+  function catalogControl(entry: CatalogEntry, unavailable?: string) {
+    function show(button: HTMLButtonElement) {
+      const rect = button.getBoundingClientRect()
+      setCard({ entry, unavailable, left: Math.max(8, Math.min(rect.left, window.innerWidth - 303)), bottom: window.innerHeight - rect.top + 8 })
+    }
+    return {
+      onPointerEnter: (event: PointerEvent<HTMLButtonElement>) => show(event.currentTarget),
+      onPointerLeave: (event: PointerEvent<HTMLButtonElement>) => { if (event.currentTarget !== document.activeElement) setCard(undefined) },
+      onFocus: (event: { currentTarget: HTMLButtonElement }) => show(event.currentTarget),
+      onBlur: () => setCard(undefined),
+      'aria-describedby': card?.entry.kind === entry.kind && card.entry.id === entry.id ? 'field-catalog-tooltip' : undefined,
+    }
+  }
+
+  const target = targetId ? entity(state, targetId) : undefined
+  const selectedThreat = state.wraiths.find(item => item.id === targetId)
+  const facility = target && 'queue' in target ? target : undefined
+  const salvageMaterials = facility ? salvageValue(state, facility) : 0
+  const rosterQuery = query.trim().toLowerCase()
+  const visibleCrew = state.crew.filter(unit => roles[unit.role].name.toLowerCase().includes(rosterQuery))
+  const visibleFacilities = state.structures.filter(item => buildings[item.kind].name.toLowerCase().includes(rosterQuery))
+  const selectedUnits = state.crew.filter(unit => selected.includes(unit.id))
+  const builder = selectedUnits.some(unit => canBuild(unit) && !unit.retreat)
+  const attacker = selectedUnits.some(unit => canAttack(state, unit))
+  const sites = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop'), ...state.cargo]
+  const incoming = state.crew.reduce((total, unit) => {
+    if (unit.load) total[unit.load.resource] += unit.load.amount
+    return total
+  }, [0, 0, 0])
+  const layout = layouts[state.terrain.layout]
+  const mapRelief = useMemo(() => state.terrain.tiles.map((tile, index) =>
+    tile === 'marsh' || tile === 'shore' || tile === 'slope' || state.terrain.grades[index] > 2.4
+      ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
+  const mapWoods = useMemo(() => Array.from(state.terrain.woodland, index =>
+    `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z`).join(''), [state.terrain])
+  const unitActions = [
+    { label: 'Gather supplies', glyph: 'supplies' as const, enabled: selectedUnits.some(unit => canBuild(unit) || unit.role === 'runner'),
+      matches: (site: (typeof sites)[number]) => site.kind === 'cache' || site.kind === 'cargo' },
+    { label: 'Survey site', glyph: 'inspect' as const, enabled: selectedUnits.some(unit => unit.hp && unit.role === 'scout'),
+      matches: (site: (typeof sites)[number]) => site.kind === 'survey' },
+    { label: 'Visit district', glyph: 'kits' as const, enabled: selectedUnits.some(unit => unit.hp && ['nurse', 'liaison', state.prevention.lead].includes(unit.role)),
+      matches: (site: (typeof sites)[number]) => site.kind === 'home' || site.kind === state.prevention.site },
+  ].filter(action => action.enabled)
+  const mapRoutes = useMemo(() => state.terrain.tiles.map((tile, index) => tile === 'road' || tile === 'bridge' ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
+  const mapWater = useMemo(() => state.terrain.tiles.map((tile, index) =>
+    tile === 'water' ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
+  const viewport = size()
+  const mapView = [{ x: 0, y: 0 }, { x: viewport.width, y: 0 }, { x: viewport.width, y: viewport.height }, { x: 0, y: viewport.height }]
+    .map(point => worldAt(point)).map(point => `${point.x},${point.y}`).join(' ')
+  const time = Math.floor(state.time)
+  const lead = selectedUnits[0]
+  const surveyed = state.surveyed.length
+  const surveyCount = sites.filter(site => site.kind === 'survey').length
+  const protectedCount = state.districts.filter(district => districtProtected(state, district)).length
+  const commandPost = state.structures.find(item => item.kind === 'command' && complete(item))
+  const clinic = state.structures.find(item => (item.kind === 'clinic' || item.kind === 'annex' && item.active) && complete(item))
+  const wave = swarmSchedule(state)
+  const shelter = threatenedShelter(state)
+  const flying = field.threat.art === 'mosquito' || field.threat.art === 'tsetse'
+  const threatName = flying ? 'Swarm' : 'Wraiths'
+  const threatActive = state.wraiths.length > 0
+  const untilWave = wave ? Math.max(0, Math.ceil(wave.next - state.time)) : 0
+  const showRaid = !ended && wave && (wave.exposed.length > 0 || threatActive)
+  const raidTime = `${Math.floor(untilWave / 60)}:${String(untilWave % 60).padStart(2, '0')}`
+  function cursorPosition(point: Position) {
+    return { left: Math.max(2, Math.min(point.x + 15, size().width - 112)), top: Math.max(4, point.y - 30) }
+  }
+
+  sampleAim.current = () => {
+    const pointer = aim.current
+    const action = pointer && selected.length > 0 && !blueprint && mode !== 'pan'
+      ? contextualAction(pointer.point, pointer.attackMove) : undefined
+    const visible = mode === 'attack' && action?.kind !== 'attack'
+      || mode === 'repair' && (action?.kind !== 'interact' || !['repair', 'build'].includes(action.interaction.kind))
+      ? undefined : action
+    hoveredTarget.current = visible?.id ?? state.crew.find(unit => selected.includes(unit.id) && unit.task?.kind === 'attack')?.task?.target
+    const key = visible ? visible.label + ':' + (visible.id ?? '') : ''
+    if (key !== hoverKey.current) {
+      hoverKey.current = key
+      setHover(visible ? { label: visible.label, icon: visible.icon } : undefined)
+    }
+    if (pointer && cursorOrder.current && visible) {
+      const position = cursorPosition(pointer.point)
+      cursorOrder.current.style.left = position.left + 'px'
+      cursorOrder.current.style.top = position.top + 'px'
+    }
+  }
+  const territory = baseTerritory(state)
+  const buildBoxes = blueprint && (blueprint.wallAnchor
+    ? wallFootprints(state, blueprint.wallAnchor, blueprint.point)
+    : [foundation(blueprint.kind, blueprint.point, blueprint.rotated)])
+  const buildProblem = blueprint && buildBoxes && constructionError(state, buildBoxes, blueprint.kind)
+  const focusObjective = (point: Position) => { focusPoint(point); canvas.current?.focus() }
+  const objectives = [
+    { icon: 'build', label: 'Command Post', detail: commandPost ? 'Base perimeter secured' : 'Restore the Command Post', done: !!commandPost, point: commandPost ?? origin },
+    { icon: 'inspect', label: 'Survey the districts', detail: `${surveyed}/${surveyCount} sites mapped`, done: surveyed >= surveyCount, point: sites.find(site => site.kind === 'survey' && !state.surveyed.includes(site.id)) },
+    ...(state.prevention.evidence ? [{ icon: 'kits', label: 'Collect evidence', detail: `${state.confirmed.length}/${surveyCount} samples analyzed`, done: state.confirmed.length >= surveyCount, point: sites.find(site => site.kind === 'survey' && !state.confirmed.includes(site.id)) }] : []),
+    { icon: 'kits', label: 'Open a clinic', detail: clinic ? 'Referral care available' : 'Build a clinic for referrals', done: !!clinic, point: clinic ?? origin },
+    { icon: 'home', label: 'Protect the districts', detail: `${protectedCount}/${state.districts.length} protected`, done: protectedCount === state.districts.length, point: sites.find(site => state.districts.some(district => district.id === site.id && !districtProtected(state, district))) },
+  ]
+  return <section className={styles.field} aria-labelledby="operation-heading" data-quiet={reducedMotion || undefined} onKeyDown={escapeField}>
+    <header className={styles.header}>
+      <button type="button" onClick={onClose} aria-label="Return to map" title="Return to map"><FieldGlyph name="back" /></button>
+      <div className={styles.identity}>
+        <h1 id="operation-heading" ref={heading} tabIndex={-1}>{field.title}</h1>
+        <span>{field.location}</span>
+      </div>
+      <div className={styles.stock} aria-label="Field inventory">
+        {(['materials', 'supplies', 'kits'] as const).map((name, index) => <span key={name} title={name + (incoming[index] ? ' · +' + incoming[index] + ' carried' : '')}
+          aria-label={name + ' ' + state.stock[index]}><FieldGlyph name={name} /><strong>{state.stock[index]}</strong>
+          {incoming[index] > 0 && <small>+{incoming[index]}</small>}</span>)}
+        <span title="Lab findings"><FieldGlyph name="inspect" /><strong>{state.confirmed.length}</strong></span>
+        <span title="Crew capacity" aria-label="Crew capacity"><FieldGlyph name="crew" /><strong>{state.crew.length}/{capacity(state)}</strong></span>
+      </div>
+      {showRaid && <button type="button" className={styles.raidClock} data-active={threatActive}
+        onClick={() => focusObjective(wave.source)} title="View enemy entry"
+        aria-label={(wave.exposed.length ? 'Next raid in ' + raidTime : threatName + ' active') + ' · View enemy entry'}>
+        <FieldGlyph name="attack" /><span><small>{paused || settingsOpen ? 'Raid paused' : threatActive ? state.wraiths.length + ' hostile · next' : 'Next raid'}</small>
+          <strong>{wave.exposed.length ? raidTime : state.wraiths.length + ' hostile'}</strong></span>
+      </button>}
+      <time className={styles.clock} aria-label="Operation time"><FieldGlyph name="clock" />{Math.floor(time / 60)}:{String(time % 60).padStart(2, '0')}</time>
+      <button type="button" onClick={() => { if (paused) resumeOperation(); else setPaused(true) }} disabled={ended} aria-label={paused ? !deploymentStarted.current ? 'Begin operation' : 'Resume operation' : 'Pause operation'}
+        title={paused ? !deploymentStarted.current ? 'Begin operation (Space)' : 'Resume operation (Space)' : 'Pause operation (Space)'}>
+        <FieldGlyph name={paused ? 'play' : 'pause'} />
+      </button>
+      <button type="button" aria-label="Change simulation speed" title="Change simulation speed" onClick={() => setSpeed(speed === 1 ? .75 : speed === .75 ? .5 : speed === .5 ? 1 : .75)}>{speed}×</button>
+      <button type="button" aria-label="Briefing" title={field.title + ' · Briefing'} aria-expanded={briefing} onClick={() => { setIndexOpen(false); setBriefing(!briefing) }}><FieldGlyph name="briefing" /></button>
+      <button type="button" aria-label="Field index" title="Field index" aria-expanded={indexOpen}
+        onClick={() => { setBriefing(false); setIndexOpen(!indexOpen) }}><FieldGlyph name="inspect" /></button>
+      <button type="button" aria-label="Clear selection" title="Clear selection (Esc)" disabled={!selected.length && !targetId && !blueprint}
+        onClick={clearSelection}>×</button>
+      <button type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" ref={settingsButton}
+        onClick={() => setSettingsOpen(true)}><FieldGlyph name="settings" /></button>
+    </header>
+    <div className={styles.layout}>
+      <div className={styles.stage} data-action={hover?.label} data-mode={mode} data-building={!!blueprint} data-edges={hoveredEdges}
+        onPointerMove={event => {
+          if (event.pointerType !== 'mouse') return
+          const bounds = event.currentTarget.getBoundingClientRect()
+          const x = event.clientX - bounds.left
+          const y = event.clientY - bounds.top
+          const horizontal = x < 28 ? 'left' : x > bounds.width - 28 ? 'right' : ''
+          const vertical = y < 28 ? 'top' : y > bounds.height - 28 ? 'bottom' : ''
+          setHoveredEdges([horizontal, vertical].filter(Boolean).join(' '))
+          const direction = {
+            x: horizontal === 'left' ? -1 : horizontal === 'right' ? 1 : 0,
+            y: vertical === 'top' ? -1 : vertical === 'bottom' ? 1 : 0,
+          }
+          edgeDirection.current = edgePan && event.target === canvas.current && (direction.x || direction.y) ? direction : undefined
+        }}
+        onPointerLeave={() => { edgeDirection.current = undefined; setHoveredEdges(''); clearAim() }}>
+        <canvas ref={canvas} tabIndex={0} aria-label="Field terrain. Use the crew and site lists to issue orders with the keyboard."
+          onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerLeave={() => clearAim()} onPointerUp={event => release(event)}
+          onDoubleClick={selectRole}
+          onPointerCancel={event => release(event, true)} onLostPointerCapture={event => release(event, true)}
+          onContextMenu={event => event.preventDefault()}
+          onDragOver={event => { if (blueprint) { event.preventDefault(); updateBlueprintPoint(worldAt(relative(event))) } }}
+          onDrop={event => { event.preventDefault(); confirm(worldAt(relative(event)), event.shiftKey) }}
+          onKeyDown={keyDown} />
+        {edges.map(({ side, x, y }) => <button type="button" key={side} className={styles.edgeArrow}
+          data-side={side} aria-label={`Pan camera ${side}`} title={`Pan ${side}`}
+          onPointerEnter={() => { edgeDirection.current = undefined }}
+          onClick={() => setCamera(current => clampCamera({ ...current, x: current.x + x * 260 / current.zoom, y: current.y + y * 260 / current.zoom }))}>
+          <FieldGlyph name="edge" />
+        </button>)}
+        <section className={styles.objectives} aria-label="Primary objectives">
+          <h2><FieldGlyph name="inspect" /> Primary objectives</h2>
+          {objectives.map(objective => <button type="button" key={objective.label}
+            onClick={() => {
+              if (objective.point) focusObjective(objective.point)
+              if (objective.label === 'Command Post' && commandPost) { setSelected([]); setTargetId(commandPost.id) }
+            }} disabled={!objective.point}
+            className={styles.objective} data-complete={objective.done}>
+            <span className={styles.check} aria-label={objective.done ? 'Complete' : 'Incomplete'}>{objective.done ? '✓' : ''}</span>
+            <FieldGlyph name={objective.icon} />
+            <span><strong>{objective.label}</strong><small>{objective.detail}</small></span>
+          </button>)}
+          {state.hold > 0 && <p className={styles.hold}>Hold stability <progress max={90} value={state.hold} /> {Math.floor(state.hold)}/90s</p>}
+        </section>
+        {showRaid && threatActive && <button type="button" className={styles.warning}
+          data-active={threatActive} onClick={() => focusObjective(wave.source)}>
+          <FieldGlyph name="attack" />
+          <span><strong>{threatName + ' inbound'}</strong>
+            <small>Defend {shelter ? 'the west district shelter' : commandPost ? 'the Command Post' : 'the staging area'}{threatActive ? ' · ' + state.wraiths.length + ' active' : ''}</small>
+            <small>East approach · View enemy entry</small></span>
+        </button>}
+        {!ended && paused && !settingsOpen && <button type="button" className={styles.deployment} onClick={resumeOperation}>
+          <FieldGlyph name="play" /><span><strong>Game paused</strong><small>Click to continue</small></span>
+        </button>}
+        {hover && aim.current && <div ref={cursorOrder} className={styles.cursorOrder} data-action={hover.label}
+          style={cursorPosition(aim.current.point)}>
+          <FieldGlyph name={hover.icon} />{hover.label}
+        </div>}
+        <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|disabled|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
+        {blueprint && <div className={styles.placement} data-valid={!buildProblem}>
+          <FieldGlyph name="build" /> <span><strong>{buildings[blueprint.kind].name}</strong>
+          <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${(buildBoxes?.length ?? 0) * buildings.barrier.cost[0]} materials · ${buildProblem ?? 'Click end to place'}`
+            : buildProblem ?? (blueprint.kind === 'barrier' ? 'Drag a run or Shift-click its start · Right-click cancels'
+              : 'Click to place · Shift-click repeats · Right-click cancels')}</small></span>
+        </div>}
+        {(mode === 'order' || mode === 'queue' || mode === 'attack') && <div className={styles.reticle} aria-hidden="true">+</div>}
+      </div>
+      <div className={styles.dock} aria-label="Field command dock">
+        <div className={styles.mapBay}>
+        <div className={styles.mapTools} aria-label="Minimap controls">
+          <button type="button" onClick={() => zoomAt(1 / 1.2)} aria-label="Zoom out"><FieldGlyph name="zoomOut" /></button>
+          <button type="button" onClick={() => zoomAt(1.2)} aria-label="Zoom in"><FieldGlyph name="zoomIn" /></button>
+          <button type="button" onClick={() => setCamera(initialCamera(state.terrain))} aria-label="Reset camera"><FieldGlyph name="home" /></button>
+        </div>
+        <div className={styles.minimapFrame} aria-hidden="true" />
+        <svg className={styles.minimap} viewBox={`0 0 ${mapSize} ${mapSize}`} aria-label="Minimap" role="group"
+          onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); moveMinimap(event) }}
+          onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) moveMinimap(event) }}>
+          <defs><radialGradient id="field-survey-paper"><stop stopColor="#6f7047" /><stop offset="1" stopColor="#343d30" /></radialGradient></defs>
+          <rect width={mapSize} height={mapSize} fill="url(#field-survey-paper)" />
+          <path d={mapRelief} fill="#9a8056" opacity=".6" />
+          <path d={mapWoods} fill="#252f23" />
+          <path d={mapWater} fill="#526f85" />
+          <path d={mapRoutes} fill="#b29a6c" />
+          {state.structures.map(item => <image key={item.id} x={item.x + item.width / 2 - 3.5} y={item.y + item.height / 2 - 3.5}
+            width="7" height="7" href={hudImages['./assets/hud/build.webp']} />)}
+          {sites.filter(site => site.kind !== 'landmark').map(site => <image key={site.id} x={site.x - 3} y={site.y - 3}
+            width="6" height="6" href={hudImages[`./assets/hud/${site.kind === 'home' ? 'home' : site.kind === 'survey' ? 'map' : 'supplies'}.webp`]} />)}
+          {state.wraiths.map(threat => <image key={threat.id} x={threat.x - 2.5} y={threat.y - 2.5}
+            width="5" height="5" href={hudImages['./assets/hud/attack.webp']} />)}
+          {state.crew.map(unit => <circle key={unit.id} cx={unit.x} cy={unit.y} r={selected.includes(unit.id) ? 2 : 1} fill={selected.includes(unit.id) ? "#fff2cc" : "#b6d7c4"} />)}
+          {territory && <circle cx={territory.center.x} cy={territory.center.y} r={territory.radius} fill="none" stroke="#eec575" strokeWidth=".8" />}
+          {wave && <image x={wave.source.x - 4} y={wave.source.y - 4} width="8" height="8" href={hudImages['./assets/hud/attack.webp']} />}
+          <polygon points={mapView} fill="none" stroke="#ffe2a0" />
+        </svg>
+        </div>
+        <div className={styles.inspector}>
+          {lead && !facility ? <>
+            <img className={styles.portrait} src={crewPortrait(lead.role)} alt="" />
+            <div><h2>{roles[lead.role].name}</h2>
+              <span>{selectedUnits.length} selected · {roleDetails[lead.role][0]}</span>
+              <meter aria-label="Stamina" min={0} max={maxHealth(state, lead.role)} value={lead.hp} />
+              <small>{Math.ceil(lead.hp)}/{maxHealth(state, lead.role)} stamina · {lead.task?.kind ?? 'Idle'}</small>
+              {builderRate(lead.role) > 0 && <small>Build rate {builderRate(lead.role)} work/s</small>}</div>
+          </> : facility ? <>
+            <img className={styles.portrait} src={battleImage(buildings[facility.kind].art)} alt="" />
+            <div><h2>{buildings[facility.kind].name}</h2>
+              <span>{complete(facility) ? (facility.active ? 'Operational' : 'Built') : facility.integrity ? 'Under construction' : 'Disabled · needs repair'}</span>
+              {facility.work < buildings[facility.kind].seconds
+                ? <progress aria-label="Construction progress" max={buildings[facility.kind].seconds} value={facility.work} />
+                : <meter aria-label="Facility integrity" min={0} max={100} value={facility.integrity} />}
+              <small>{facility.work < buildings[facility.kind].seconds
+                ? `${Math.floor(facility.work / buildings[facility.kind].seconds * 100)}% built`
+                : `${facility.integrity}% integrity · ${facility.queue.length} training`}</small></div>
+          </> : selectedThreat ? <>
+            <img className={styles.portrait} src={battleImage(field.threat.art)} alt="" />
+            <div><h2>{field.threat.name}</h2><span>Hostile</span><small>{Math.ceil(selectedThreat.hp)} health</small></div>
+          </> : target && 'name' in target && <>
+            {target.art && <img className={styles.portrait} src={battleImage(target.art)} alt="" />}
+            <div><h2>{target.name}</h2>
+              {target.kind === 'cache' && <span>{state.caches[target.id]} available</span>}
+              {target.kind === 'cargo' && 'amount' in target && typeof target.amount === 'number' && <span>{target.amount} available</span>}
+            </div>
+          </>}
+        </div>
+        <section className={styles.roster} aria-label="Crew selection">
+          <div className={styles.unitTiles}>
+            {selectedUnits.map(unit => <button key={unit.id} type="button" aria-label={roles[unit.role].name}
+              aria-pressed={selected.includes(unit.id)} {...catalogControl({ kind: 'crew', id: unit.role })}
+              onDoubleClick={() => focusPoint(unit)}
+              onClick={event => {
+                setSelected(event.ctrlKey || event.metaKey ? selected.filter(id => id !== unit.id)
+                  : event.shiftKey ? [...new Set([...selected, unit.id])] : [unit.id])
+                setTargetId(undefined)
+              }}>
+              <img src={crewPortrait(unit.role)} alt="" /><meter aria-label="Stamina" min={0} max={maxHealth(state, unit.role)} value={unit.hp} />
+            </button>)}
+            {facility?.queue.map((job, index) => <button key={index} type="button" aria-label={`Cancel training ${roles[job.role].name}`}
+              title={`${roles[job.role].name} · ${Math.ceil(job.remaining)}s · click to cancel`}
+              onClick={() => { cancelTraining(state, facility, index); refresh(tick => tick + 1) }}>
+              <img src={crewPortrait(job.role)} alt="" />
+              <progress aria-label="Training progress" max={roles[job.role].seconds} value={roles[job.role].seconds - job.remaining} />
+            </button>)}
+          </div>
+          {selectedUnits.length > 0 && <div className={styles.groups} aria-label="Control groups">
+            {[1, 2, 3, 4, 5].map(index => <button key={index} type="button" title={'Group ' + index + ' · Shift-click to assign'}
+              aria-label={'Control group ' + index} aria-pressed={groups.current.has(String(index))}
+              onClick={event => { if (event.shiftKey && selected.length) { groups.current.set(String(index), selected); refresh(tick => tick + 1) } else chooseGroup(String(index)) }}>{index}</button>)}
+            <button type="button" title="Select all (Ctrl+A)" onClick={selectAll}>Select all</button>
+          </div>}
+        </section>
+        <aside className={styles.panel} aria-label="Field commands">
+        {!ended && selectedUnits.length > 0 && <section className={styles.selectionTray} aria-label="Selected unit commands">
+          <div className={styles.selectionBar}>
+            <strong><FieldGlyph name="crew" /> {selectedUnits.length}<span className={styles.srOnly}> selected</span></strong>
+            <button type="button" aria-label="Build" title={builder ? 'Focus the build palette (B)' : 'Select a builder'} disabled={!builder}
+              onClick={focusBuildCatalog}><FieldGlyph name="build" />Build</button>
+            <button type="button" aria-label="Attack" title={attacker ? 'Attack (T)' : 'Select an eligible defender'} disabled={!attacker} aria-pressed={mode === 'attack'}
+              onClick={() => { setBlueprint(undefined); setMode(mode === 'attack' ? 'select' : 'attack'); canvas.current?.focus() }}><FieldGlyph name="attack" />Attack</button>
+            {territory && attacker && <button type="button" title="Form a defensive line at the east approach" onClick={() => {
+              setMode('select'); setBlueprint(undefined); formDefense(state, selected); if (state.message === 'Defensive line ordered.') startOnOrder(); refresh(tick => tick + 1)
+            }}><FieldGlyph name="select" />Defend base</button>}
+            {builder && <button type="button" aria-pressed={mode === 'repair'} title="Repair a damaged structure (J)"
+              onClick={() => { setBlueprint(undefined); setMode(mode === 'repair' ? 'select' : 'repair'); canvas.current?.focus() }}>
+              <FieldGlyph name="repair" />Repair
+            </button>}
+            <button type="button" aria-label="Stop" title="Stop (H)" onClick={() => { stopOrders(state, selected); refresh(tick => tick + 1) }}><FieldGlyph name="stop" />Stop</button>
+            <button type="button" aria-label="Move or interact" title="Move or interact (O)" aria-pressed={mode === 'order'}
+              onClick={() => { setBlueprint(undefined); setMode('order'); canvas.current?.focus() }}><FieldGlyph name="order" />Move</button>
+            <button type="button" aria-label="Queue order" title="Queue order (Shift+O)" aria-pressed={mode === 'queue'}
+              onClick={() => { setBlueprint(undefined); setMode(mode === 'queue' ? 'select' : 'queue'); canvas.current?.focus() }}><FieldGlyph name="queue" />Queue</button>
+          </div>
+          {builder && <div ref={buildCatalog} className={styles.buildCatalog} role="group" aria-label="Buildable structures">
+            {(Object.keys(buildings) as BuildingKind[]).map(kind => {
+              const locked = buildAvailability(state, kind)
+              return <button key={kind} type="button" aria-label={buildings[kind].name} aria-disabled={Boolean(locked)}
+                {...catalogControl({ kind: 'building', id: kind }, locked)} aria-pressed={blueprint?.kind === kind} draggable={!locked}
+                onDragStart={event => { if (locked) { event.preventDefault(); return }; event.dataTransfer.setData('text/plain', kind); begin(kind) }}
+                onClick={() => { if (!locked) { begin(kind); canvas.current?.focus() } }}>
+                <img src={battleImage(buildings[kind].art)} alt="" draggable={false} />
+              </button>
+            })}
+          </div>}
+          <div className={styles.selectionBar}>
+            {unitActions.map(action => <button key={action.label} type="button" title={action.label} aria-label={action.label}
+              aria-expanded={actionOpen === action.label} onClick={() => { setActionOpen(actionOpen === action.label ? undefined : action.label) }}>
+              <FieldGlyph name={action.glyph} />{action.label.split(' ')[0]}
+            </button>)}
+          </div>
+          {unitActions.filter(action => action.label === actionOpen).map(action => <div key={action.label} className={styles.buildPalette}>
+            {sites.filter(action.matches).map(site => <button key={site.id} type="button" aria-label={site.name} title={site.name}
+              onClick={() => { command(site, site); focusPoint(site); setActionOpen(undefined) }}><img src={battleImage(site.art)} alt="" /></button>)}
+          </div>)}
+          {!blueprint && <div className={styles.stances} aria-label="Unit stance" role="group">
+            {stances.map(stance => <button key={stance.value} type="button"
+              aria-pressed={selectedUnits.every(unit => (unit.stance ?? 'hold') === stance.value)}
+              title={stance.detail} onClick={() => { setStance(state, selected, stance.value); refresh(tick => tick + 1) }}>
+              <FieldGlyph name={stance.icon} />{stance.label}
+            </button>)}
+          </div>}
+          {blueprint && <div className={styles.actions}>
+            <button type="button" onClick={() => setBlueprint({ ...blueprint, rotated: !blueprint.rotated })}>Rotate</button>
+            <button type="button" disabled={!!buildProblem} onClick={() => confirm(blueprint.point)}>Place {buildings[blueprint.kind].name}</button>
+            <button type="button" onClick={() => setBlueprint(undefined)}>Cancel blueprint</button>
+          </div>}
+        </section>}
+        {facility && facility.work < buildings[facility.kind].seconds && <button type="button" onClick={() => {
+          cancelFoundation(state, facility); setTargetId(undefined)
+        }}>Cancel {buildings[facility.kind].name} foundation</button>}
+        {facility && salvageMaterials > 0 && <button type="button" onClick={() => {
+          salvage(state, facility); setTargetId(undefined)
+        }}>Salvage {buildings[facility.kind].name} · recover {salvageMaterials} Materials</button>}
+        {facility && complete(facility) && <><div className={styles.buildPalette} aria-label="Training">{buildings[facility.kind].trains.map(role => {
+          const locked = trainingAvailability(state, facility, role)
+          return <button key={role} type="button" aria-label={'Train ' + roles[role].name} aria-disabled={Boolean(locked)}
+            {...catalogControl({ kind: 'training', id: role }, locked)} onClick={event => {
+              if (locked) return
+              for (let count = 0; count < (event.shiftKey ? 5 : 1) && !trainingAvailability(state, facility, role); count++) train(state, facility, role)
+              refresh(tick => tick + 1)
+            }}><img src={crewPortrait(role)} alt="" />{roles[role].name}</button>
+        })}</div><div className={styles.actions}>
+          {buildings[facility.kind].trains.length > 0 && <button type="button" aria-pressed={mode === 'order'} onClick={() => { setMode('order'); canvas.current?.focus() }}><FieldGlyph name="order" /> Set rally</button>}
+          {(Object.keys(upgrades) as (keyof typeof upgrades)[]).filter(key =>
+            upgrades[key].facility === facility.kind && (key !== 'shelters' || shelter) && !state.upgrades.includes(key) && !(key === 'harness' && state.upgraded)
+            && !state.structures.some(item => item.research?.upgrade === key)).map(key =>
+            <button key={key} type="button" onClick={() => upgrade(state, facility, key)}>{upgrades[key].name} · {upgrades[key].cost.join('/')} · {upgrades[key].seconds}s</button>)}
+          {facility.research && <button type="button" onClick={() => cancelResearch(state, facility)}>Cancel {upgrades[facility.research.upgrade].name} · {Math.ceil(facility.research.remaining)}s</button>}
+          {facility.queue.map((job, index) => <div key={index} className={styles.actions}>
+            <button type="button" onClick={() => cancelTraining(state, facility, index)}>Cancel {roles[job.role].name} · {Math.ceil(job.remaining)}s</button>
+            {index > 0 && <button type="button" disabled={facility.queue[index - 1].remaining < roles[facility.queue[index - 1].role].seconds}
+              onClick={() => moveTrainingUp(state, facility, index)} aria-label={`Move ${roles[job.role].name} earlier`}>Move earlier</button>}
+          </div>)}
+        </div></>}
+        </aside>
+        {indexOpen && !ended && <aside className={styles.briefing} aria-label="Field index">
+          <button type="button" className={styles.closeBriefing} aria-label="Close field index" onClick={() => setIndexOpen(false)}>×</button>
+          <h2>Field index</h2>
+          <label className={styles.filter}>Filter crew and facilities <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          <h2>Crew</h2>
+        <div className={styles.actions}>{visibleCrew.map(unit => <button key={unit.id} type="button" aria-pressed={selected.includes(unit.id)} title={unit.hp + ' / ' + maxHealth(state, unit.role) + ' stamina · ' + Math.floor(unit.morale) + ' morale'}
+          onClick={event => { setSelected(event.shiftKey || multi ? [...new Set([...selected, unit.id])] : [unit.id]); setTargetId(undefined); focusPoint(unit); setIndexOpen(false) }}>
+          {roles[unit.role].name} · {unit.hp ? unit.task?.waiting ? 'waiting for slot' : unit.task?.kind ?? 'idle' : 'down'}{unit.hp < maxHealth(state, unit.role) && unit.hp > 0 ? ' · ' + Math.ceil(unit.hp) + ' HP' : ''}{unit.orders?.length ? ' · ' + unit.orders.length + ' queued' : ''}
+        </button>)}</div>
+        <h2>Sites</h2>
+        <div className={styles.actions}>{sites.map(site => <button key={site.id} type="button" aria-pressed={targetId === site.id} onClick={event => {
+          setIndexOpen(false)
+          focusPoint(site)
+          if (selected.length && site.kind !== 'landmark') command(site, site, event.shiftKey || mode === 'queue')
+          else setTargetId(site.id)
+        }}>{site.name}{site.kind === 'cache' ? ' · ' + state.caches[site.id] : 'amount' in site && 'resource' in site && typeof site.resource === 'number' ? ` · ${site.amount} ${['materials', 'supplies', 'kits'][site.resource]}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>)}</div>
+        {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
+          aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); focusPoint(item); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
+              && (item.kind === 'water' && unit.role === 'wash' || item.kind === 'annex' && unit.role === 'ipc' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
+          {buildings[item.kind].name}{item.work < buildings[item.kind].seconds ? ' · ' + Math.floor(item.work / buildings[item.kind].seconds * 100) + '%' : ''}
+          {item.integrity < 100 ? ' · ' + item.integrity + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}
+        </button>)}</div></>}
+        </aside>}
+        {(briefing || ended) && <aside className={styles.briefing} aria-label={ended ? 'Field debrief' : 'Operation briefing'}>
+          {!ended && <button type="button" className={styles.closeBriefing} aria-label="Close briefing" onClick={() => setBriefing(false)}>×</button>}
+        <><h2>{outcome ? 'Handover complete' : state.ending === 'evacuated' ? 'Evacuation report' : ended ? 'Operation ended' : field.title}</h2>
+        <p>{field.location} · {scopeLabel(field)}</p>
+        {cleanDeployment ? <label>Difficulty <select value={state.difficulty} onChange={event => onRestart(event.target.value as Difficulty)}>
+          {Object.entries(difficulties).map(([key, difficulty]) => <option key={key} value={key}>{difficulty.label}</option>)}
+        </select></label> : <p>{difficulties[state.difficulty].label} difficulty</p>}
+        <p>{layout.name} {'source' in layout && <a href={layout.source} target="_blank" rel="noreferrer">Geography</a>}</p>
+        {field.publishedAt && field.sourceUrl && <p><a href={field.sourceUrl} target="_blank" rel="noreferrer">Outbreak report · {reportDate(field.publishedAt)}</a></p>}
+        {(briefing || ended) && <p>{state.prevention.lesson} {state.prevention.source && <a href={state.prevention.source} target="_blank" rel="noreferrer">Source</a>}</p>}</>
+        {saveFailed && <p role="status">Could not save this operation on this device.</p>}
+        {(briefing || ended) && <div className={styles.districts}>
+          {state.districts.map((district) => <p key={district.id}><button type="button" onClick={() => focusPoint(entity(state, district.id)!)}>{districtName(district.id)} district</button> <span>{district.pressure} pressure · {districtProtected(state, district) ? 'protected' : 'exposed'} · {district.referrals} referrals · {district.trust} trust{district.immunizationDue !== undefined ? ' · immunity developing' : ''}{state.prevention.pathway === 'container' && district.coverage > 0 ? ' · containers covered' : ''}{district.outreach ? ' · outreach current' : ''}{district.habitat > 0 ? ' · habitat managed' : ''}{district.fleaControlled ? ' · flea control complete' : ''}{district.lotHeld ? ' · lot OY-17 held' : ''}{district.replacementDelivered ? ' · replacement food delivered' : ''}</span></p>)}
+        </div>}
+        {ended && <>
+          <h2>Field debrief</h2>
+          <p>{state.served} referrals completed · {state.surveyed.length} sites surveyed · {state.confirmed.length} lab findings</p>
+          <p>{state.districts.filter(district => districtProtected(state, district)).length} districts protected · {state.deliveries} scheduled deliveries received</p>
+          <p>{state.districts.reduce((total, district) => total + district.referrals, 0)
+            + state.structures.reduce((total, item) => total + item.patients, 0)
+            + state.crew.filter(unit => unit.task?.kind === 'referral').length} referrals outstanding</p>
+          <ol className={styles.timeline}>{state.timeline.map((entry, index) => <li key={index}>
+            <time>{Math.floor(entry.at / 60)}:{String(entry.at % 60).padStart(2, '0')}</time> {entry.text}
+          </li>)}</ol>
+          <button type="button" onClick={onClose}>Return to map</button>
+        </>}
+        {briefing && <><h2>District response</h2>
+        <p>{state.wraiths.length > 0 && `${state.wraiths.length} wraiths in the field. Use Escorts and Lantern Towers against ground wraiths, and Technicians against flying swarms. `}Survey every district site with a Scout. {field.diseaseId === 'plague' && 'Send a Vector Technician to each survey site for flea control before visiting its dwelling. '}
+          {state.prevention.evidence && 'Send a Laboratory or Animal Health Officer to collect each sample and return to a staffed Field Lab. '}
+          {state.prevention.facility && `Prepare the ${buildings[state.prevention.facility].name}. `}
+          {state.prevention.facility === 'annex' && 'Assign the Infection Prevention Specialist to activate it. '}
+          {state.prevention.pathway === 'container' && 'Have a Community Health Professional brief each household on daytime protection. '}
+          {state.prevention.pathway === 'immunization' && 'Station a Nurse at the post. Coverage begins after each appointment and its maturation interval. '}
+          {state.prevention.facility === 'water' && 'Assign the WASH Technician to activate it. '}
+          {state.prevention.pathway === 'food' && 'Train a Logistics Runner at a Depot, then order the Runner to each dwelling to collect and deliver replacement stock. '}
+          Then send a {roles[state.prevention.lead].name} to each {state.prevention.site === 'survey' ? 'survey site' : 'dwelling'} to {state.prevention.action.toLowerCase()}. Send a Nurse for referrals.</p>
+        {!!state.prevention.duration && <p>Stability hold {Math.floor(state.hold)}/90s</p>}
+        </>}
+        {briefing && (confirmEvacuate ? <div className={styles.actions}>
+          <button type="button" onClick={() => { evacuate(state); setConfirmEvacuate(false); setBlueprint(undefined); setMode('select') }}>Confirm evacuation</button>
+          <button type="button" onClick={() => setConfirmEvacuate(false)}>Continue operation</button>
+        </div> : <button type="button" onClick={() => setConfirmEvacuate(true)}>Evacuate</button>)}
+        {(briefing || ended) && (confirmRestart ? <div className={styles.actions}>
+          <label>Restart difficulty <select value={nextDifficulty} onChange={event => setNextDifficulty(event.target.value as Difficulty)}>
+            {Object.entries(difficulties).map(([key, difficulty]) => <option key={key} value={key}>{difficulty.label}</option>)}
+          </select></label>
+          <button type="button" onClick={() => onRestart(nextDifficulty)}>Confirm restart</button><button type="button" onClick={() => setConfirmRestart(false)}>Keep operation</button></div> :
+          <button type="button" onClick={() => setConfirmRestart(true)}>Restart deployment</button>)}
+        </aside>}
+      </div>
+    </div>
+    {card && <div className={styles.catalogTooltip} id="field-catalog-tooltip" role="tooltip" style={{ left: card.left, bottom: card.bottom }}>
+      {card.entry.kind === 'building' ? (() => {
+        const kind = card.entry.id
+        const spec = buildings[kind]
+        const [group, detail] = buildingDetails[kind]
+        return <><strong>{spec.name}</strong><small>{group}</small><p>{detail}</p>
+          <CatalogCost cost={spec.cost} seconds={spec.seconds} />
+          <small>{spec.width} × {spec.height} footprint{kind === 'lantern' ? ` · ${lanternRange}-tile defensive range` : ''}</small>
+          {spec.trains.length > 0 && <small>Trains {spec.trains.map(role => roles[role].name).join(', ')}</small>}
+        </>
+      })() : (() => {
+        const role = card.entry.id
+        const [group, gear, detail] = roleDetails[role]
+        const combat = combatProfile(state, role)
+        return <><strong>{roles[role].name}</strong><small>{group} · {gear}</small><p>{detail}</p>
+          <small>{maxHealth(state, role)} stamina · {combat.damage} damage · {combat.range} tile reach · {combat.cooldown}s between attacks</small>
+          {builderRate(role) > 0 && <small>Build rate {builderRate(role)} work/s</small>}
+          {card.entry.kind === 'training' && <CatalogCost cost={roles[role].cost} seconds={roles[role].seconds} />}
+        </>
+      })()}
+      {card.unavailable && <small className={styles.lockReason}>{card.unavailable}</small>}
+    </div>}
+    <dialog ref={settings} className={styles.settings} aria-labelledby="field-settings-title" onClose={() => {
+      setSettingsOpen(false)
+      settingsButton.current?.focus()
+    }}>
+      <header><h2 id="field-settings-title">Game settings</h2>
+        <button type="button" aria-label="Close settings" onClick={() => settings.current?.close()}>×</button>
+      </header>
+      <label>Simulation speed <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
+        <option value={.5}>0.5×</option><option value={.75}>0.75×</option><option value={1}>1×</option><option value={2}>2×</option>
+      </select></label>
+      <label><input type="checkbox" checked={edgePan} onChange={event => setEdgePan(event.target.checked)} /> Edge scrolling</label>
+      <label><input type="checkbox" checked={mode === 'pan'} onChange={event => setMode(event.target.checked ? 'pan' : 'select')} /> Touch pan mode</label>
+      <label><input type="checkbox" checked={groundMoves} onChange={event => setGroundMoves(event.target.checked)} /> Left-click empty ground to move</label>
+      <label><input type="checkbox" checked={multi} onChange={event => setMulti(event.target.checked)} /> Additive selection</label>
+      <p>Left-drag selects. Ctrl-click removes units. Escape clears selection or cancels placement. Right-click uses the action shown at the cursor. Shift queues. Ctrl+right-click attack-moves. Right-drag pans. J repairs and H stops.</p>
+    </dialog>
+  </section>
+}

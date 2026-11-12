@@ -12,8 +12,9 @@ import { useOutbreakMap } from './useOutbreakMap'
 import skin from '../ui/patrol.module.css'
 import styles from './OutbreakMap.module.css'
 
-export function OutbreakMap({ reports, selected, allowRotation, chatOpen, battle, approaching, animationPaused, onArrival, onCountry, onReport }: {
+export function OutbreakMap({ reports, selected, loading, allowRotation, chatOpen, battle, approaching, animationPaused, onArrival, onCountry, onReport }: {
   reports: Outbreak[]
+  loading: boolean
   selected?: Outbreak
   allowRotation: boolean
   chatOpen: boolean
@@ -24,7 +25,8 @@ export function OutbreakMap({ reports, selected, allowRotation, chatOpen, battle
   onCountry: (id: string, point: MotionPoint) => void
   onReport: (id: string, point: MotionPoint) => void
 }) {
-  const map = useOutbreakMap(reports, selected, allowRotation, onCountry, onReport)
+  const scanning = loading && !battle
+  const map = useOutbreakMap(reports, selected, allowRotation, onCountry, onReport, scanning, animationPaused, Boolean(battle && !approaching))
   useGlobeSpring(map.host, chatOpen, map.ready && map.globe && allowRotation, map.resize)
   const { approach, returnFromBattle } = map
   const previousBattle = useRef<Battlefield>()
@@ -50,6 +52,7 @@ export function OutbreakMap({ reports, selected, allowRotation, chatOpen, battle
         <OutbreakMapControls globe={map.globe} allowRotation={allowRotation} rotating={map.rotation.rotating && allowRotation} onRotation={map.rotation.toggle}
           onProjection={map.projection} onZoom={map.zoom} onReset={map.reset} />
       </>}
+      <div className={styles.scanStatus} role="status">{scanning && 'Scanning for outbreaks…'}</div>
       <span className={`${skin.rail} ${styles.credit}`}>{!map.graphicsError && <><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · </>}<a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a></span>
     </div>
   )

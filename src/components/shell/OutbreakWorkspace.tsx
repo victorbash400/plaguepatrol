@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportPublisher, type Outbreak } from '../../lib/outbreaks'
-import { BattlefieldView } from '../battle/BattlefieldView'
-import { battlefieldForReport } from '../battle/battlefield'
-import { preloadBattlefield } from '../battle/battleArt'
-import { startBattle, type Battle } from '../battle/battleSimulation'
+import { FieldOperations } from '../operations/FieldOperations'
+import { battlefieldForReport, type Battlefield } from '../battle/battlefield'
+import { createOperation, deployOperation, type Difficulty, type Operation } from '../operations/operation'
+import { restoreOperation } from '../operations/operationSave'
 import { usePatrolProgress } from '../../lib/usePatrolProgress'
 import type { Follows } from '../../lib/follows'
 import { PatrolProfilePage } from '../profile/PatrolProfilePage'
@@ -36,10 +36,10 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   const { profile, profileError, saveProfile } = usePatrolProfile(accountId)
   const { progress, progressError, record } = usePatrolProgress(accountId)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [battle, setBattle] = useState<Battle>()
+  const [battle, setBattle] = useState<Operation>()
   const [battleArrived, setBattleArrived] = useState(false)
   const [battleVersion, setBattleVersion] = useState(0)
-  const battleSessions = useRef(new Map<string, Battle>())
+  const battleSessions = useRef(new Map<string, Operation>())
   const [chatOpen, setChatOpen] = useState(() => window.matchMedia('(min-width: 1150px) and (min-height: 580px)').matches)
   const [navigationOpen, setNavigationOpen] = useState(false)
   const [listMode, setListMode] = useState(false)
@@ -85,6 +85,8 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
     if (battle && battleArrived) record({ kind: 'battle', id: battle.field.id })
   }, [battle, battleArrived, record])
 
+  const completeOperation = useCallback((id: string) => { record({ kind: 'operation', id }) }, [record])
+
   const arriveAtBattle = useCallback(() => setBattleArrived(true), [])
 
   function clearBattle() {
@@ -93,19 +95,21 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   }
 
   function enterBattle(item: Outbreak) {
-    const destination = battlefieldForReport(item, workspace.country)
-    const session = battleSessions.current.get(destination.id) ?? startBattle(destination)
+    deploy(battlefieldForReport(item, workspace.country))
+  }
+
+  function deploy(destination: Battlefield) {
+    const session = battleSessions.current.get(destination.id) ?? deployOperation(restoreOperation(accountId, destination))
     battleSessions.current.set(destination.id, session)
-    preloadBattlefield(destination)
     setBattleArrived(false)
     setListMode(false)
     setNavigationOpen(false)
     setBattle(session)
   }
 
-  function restartBattle() {
+  function restartBattle(difficulty: Difficulty) {
     if (!battle) return
-    const session = startBattle(battle.field)
+    const session = deployOperation(createOperation(battle.field, undefined, difficulty))
     battleSessions.current.set(battle.field.id, session)
     setBattle(session)
     setBattleVersion(version => version + 1)
@@ -183,9 +187,9 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
         listMode={listMode} chatOpen={visibleChat} chatButton={chatButton} tableTarget={tableTarget} reportTarget={reportTarget}
         following={following} followingTarget={followingTarget} organizations={organizations} onCloseTable={closeFollowing} animationPaused={animationPaused}
         onToggleAnimation={() => setAnimationPaused(paused => !paused)}
-        battleSurface={battle && battleArrived && <BattlefieldView key={battle.field.id + ':' + battleVersion} session={battle} animationPaused={animationPaused}
-          onRestart={restartBattle} onToggleAnimation={() => setAnimationPaused(false)}
-          onNavigation={() => setNavigationOpen(true)} onClose={() => {
+        battleSurface={battle && battleArrived && <FieldOperations key={battle.field.id + ':' + battleVersion} state={battle} reducedMotion={animationPaused}
+          onRestart={restartBattle} onComplete={completeOperation} accountId={accountId}
+          onClose={() => {
             clearBattle()
             requestAnimationFrame(() => mapButton.current?.focus())
           }} />}
@@ -253,9 +257,9 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
             if (!table && following) closeFollowing()
             else { workspace.clearCountry(); setListMode(table) }
           }}
-          onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload}
+          onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload} onTraining={deploy}
         />}
-        mapSurface={<OutbreakMap chatOpen={visibleChat} reports={workspace.reports} selected={report} allowRotation={!battle && !profileOpen && !listMode && !animationPaused}
+        mapSurface={<OutbreakMap loading={workspace.loading} chatOpen={visibleChat} reports={workspace.reports} selected={report} allowRotation={!battle && !profileOpen && !listMode && !animationPaused}
           battle={battle?.field} approaching={!!battle && !battleArrived} animationPaused={animationPaused} onArrival={arriveAtBattle} onCountry={(id, point) => {
           reportTarget.current = point
           setOrganizations(false)

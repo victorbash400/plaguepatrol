@@ -1,10 +1,12 @@
 import { ArrowLeft, Map, PanelLeft, Pin, RefreshCw, Table2 } from '../icons'
-import type { ReactNode, RefObject } from 'react'
+import { useState, type ReactNode, type RefObject } from 'react'
+import { trainingFields } from '../operations/geography'
+import type { Battlefield } from '../battle/battlefield'
 import { PatrolIcon } from '../icons/PatrolIcon'
 import skin from '../ui/patrol.module.css'
 import styles from './WorkspaceHeader.module.css'
 
-export function WorkspaceHeader({ navigationButton, mapButton, chatButton, tableButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload }: {
+export function WorkspaceHeader({ navigationButton, mapButton, chatButton, tableButton, organizations, following, listMode, chatOpen, loading, canPin, pinned, feedStatus, followError, onPin, onHome, onMenu, onMode, onChat, onReload, onTraining }: {
   navigationButton: RefObject<HTMLButtonElement>
   mapButton: RefObject<HTMLButtonElement>
   chatButton: RefObject<HTMLButtonElement>
@@ -24,7 +26,9 @@ export function WorkspaceHeader({ navigationButton, mapButton, chatButton, table
   onMode: (listMode: boolean) => void
   onChat: () => void
   onReload: () => void
+  onTraining: (field: Battlefield) => void
 }) {
+  const [trainingOpen, setTrainingOpen] = useState(false)
   return (
     <header className={styles.header}>
       <div className={`${skin.rail} ${styles.navigation}`}>
@@ -46,6 +50,10 @@ export function WorkspaceHeader({ navigationButton, mapButton, chatButton, table
         <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
       </div>
       <div className={styles.status}>
+        <button type="button" className={styles.trainingToggle} aria-expanded={trainingOpen} onClick={() => setTrainingOpen(!trainingOpen)}>Field exercises</button>
+        {trainingOpen && <div className={styles.trainingChoices} role="group" aria-label="Field exercises">
+          {trainingFields.map(field => <button key={field.id} type="button" onClick={() => { setTrainingOpen(false); onTraining(field) }}>{field.title}</button>)}
+        </div>}
         {feedStatus}
         {followError && <p className={styles.followError} role="alert">{followError}</p>}
       </div>

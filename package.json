@@ -13,7 +13,7 @@
     "start": "node dist/server/production.js",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-patrol-progress.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-battlefield.ts && tsx scripts/check-genie-geometry.ts && tsx scripts/check-response-links.ts && tsx scripts/check-chat-events.ts && tsx scripts/check-account-scope.ts && pnpm build && git diff --check",
+    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-patrol-progress.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-battlefield.ts && tsx scripts/check-field-operations.ts && tsx scripts/check-operation-missions.ts && tsx scripts/check-genie-geometry.ts && tsx scripts/check-response-links.ts && tsx scripts/check-chat-events.ts && tsx scripts/check-account-scope.ts && pnpm build && git diff --check",
     "check:feed": "tsx scripts/check-feed.ts",
     "check:spec": "node scripts/check-spec.mjs"
   },

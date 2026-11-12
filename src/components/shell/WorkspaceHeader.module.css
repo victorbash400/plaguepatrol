@@ -63,3 +63,15 @@
 @media (max-width: 380px) {
   .views button span { display: none; }
 }
+
+.trainingToggle, .trainingChoices button {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 32px;
+}
+.trainingChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}

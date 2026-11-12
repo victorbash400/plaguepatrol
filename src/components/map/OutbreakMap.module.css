@@ -57,3 +57,27 @@
     inset 1px 1px 2px #ffcc8866,
     inset -3px -4px 10px #1c0a18b8;
 }
+
+.scanStatus {
+  position: absolute;
+  z-index: 2;
+  top: 56px;
+  inset-inline: 0;
+  text-align: center;
+  color: #ffd2e5;
+  font: 400 clamp(18px, 2vw, 24px) / 1.15 var(--patrol-display);
+  text-shadow: 0 1px 3px #210d1a, 0 0 9px #210d1a;
+  pointer-events: none;
+}
+
+.scanGrid {
+  position: absolute;
+  z-index: 2;
+  inset: 50% auto auto 50%;
+  width: var(--globe-diameter, 0px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  opacity: var(--globe-finish-opacity, 0);
+  pointer-events: none;
+}

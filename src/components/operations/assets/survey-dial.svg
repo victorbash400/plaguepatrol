@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="brass" x2=".7" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f6cb83"/><stop offset=".3" stop-color="#92603d"/><stop offset=".65" stop-color="#50312c"/><stop offset="1" stop-color="#ce9656"/>
+    </linearGradient>
+  </defs>
+  <path fill="#21161d" stroke="#b37b4e" d="M20 2h120l18 18v120l-18 18H20L2 140V20z"/>
+  <circle cx="80" cy="80" r="73" fill="none" stroke="url(#brass)" stroke-width="4"/>
+  <circle cx="80" cy="80" r="68" fill="none" stroke="#bd8951" stroke-dasharray="1 5" opacity=".7"/>
+  <path fill="#edc287" d="M80 3l4 11h-8zM80 157l4-11h-8zM3 80l11 4v-8zM157 80l-11 4v-8z"/>
+  <g fill="#bd8951"><circle cx="15" cy="15" r="2"/><circle cx="145" cy="15" r="2"/><circle cx="15" cy="145" r="2"/><circle cx="145" cy="145" r="2"/></g>
+</svg>

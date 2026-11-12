@@ -6,6 +6,7 @@ import type { Outbreak } from '../../lib/outbreaks'
 import { installReportLayers, reportLayers, updateReportLayers } from './mapReportLayers'
 import { basemapUrl, outbreakMapStyle } from './outbreakMapStyle'
 import { updateGlobeFinish } from './globeFinish'
+import { useGlobeScan } from './useGlobeScan'
 import { useGlobeRotation } from './useGlobeRotation'
 
 setWorkerUrl(workerUrl)
@@ -20,7 +21,7 @@ function duration(milliseconds: number) {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : milliseconds
 }
 
-export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, allowRotation: boolean, onCountry: (id: string, point: MotionPoint) => void, onReport: (id: string, point: MotionPoint) => void) {
+export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefined, allowRotation: boolean, onCountry: (id: string, point: MotionPoint) => void, onReport: (id: string, point: MotionPoint) => void, scanning: boolean, animationPaused: boolean, coveredByBattle = false) {
   const host = useRef<HTMLDivElement>(null)
   const instance = useRef<MapLibre>()
   const dimensions = useRef({ width: 0, height: 0 })
@@ -48,10 +49,11 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
   const [graphicsError, setGraphicsError] = useState(false)
   const [basicMap, setBasicMap] = useState(false)
   const retryDetail = useRef<() => void>()
+  const applyPendingDetail = useRef<() => void>()
   const [globe, setGlobe] = useState(true)
   const [attempt, setAttempt] = useState(0)
-  const latest = useRef({ reports, selected, globe })
-  latest.current = { reports, selected, globe }
+  const latest = useRef({ reports, selected, globe, coveredByBattle })
+  latest.current = { reports, selected, globe, coveredByBattle }
   const rotation = useGlobeRotation(instance.current, ready && globe && allowRotation)
   useEffect(() => { pick.current = { onCountry, onReport } }, [onCountry, onReport])
 
@@ -81,7 +83,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     let request: AbortController | undefined
 
     function showDetail() {
-      if (!detail || !painted || !styleReady || contextLost) return
+      if (!detail || !painted || !styleReady || contextLost || latest.current.coveredByBattle) return
       const retry = requestedDetail
       const live = map.getStyle()
       const layers = [...detail.layers]
@@ -115,6 +117,7 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     }
 
     retryDetail.current = loadDetail
+    applyPendingDetail.current = () => { if (!requestedDetail) showDetail() }
     map.on('error', event => {
       if (contextLost) return
       if (requestedDetail && !styleReady) {
@@ -189,10 +192,15 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
       observer.disconnect()
       request?.abort()
       retryDetail.current = undefined
+      applyPendingDetail.current = undefined
       instance.current = undefined
       map.remove()
     }
   }, [attempt, resize])
+
+  useEffect(() => {
+    if (!coveredByBattle) applyPendingDetail.current?.()
+  }, [coveredByBattle])
 
   useEffect(() => {
     const map = instance.current
@@ -207,6 +215,8 @@ export function useOutbreakMap(reports: Outbreak[], selected: Outbreak | undefin
     map.setGlobalStateProperty('patrol-flat', !globe)
     if (host.current) updateGlobeFinish(map, host.current, globe)
   }, [ready, globe])
+
+  useGlobeScan(instance, ready && globe && !graphicsError && scanning, animationPaused)
 
   function reset() {
     rotation.pause()

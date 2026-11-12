@@ -1,0 +1,777 @@
+import assert from 'node:assert/strict'
+import type { Battlefield } from '../src/components/battle/battlefield'
+import { advance, capacity, complete, createOperation, foundation, order, place, placementError, train, cancelTraining, upgrade, cancelResearch, roles, setRally, stopOrders, cancelFoundation, moveTrainingUp, evacuate, operationEnded, salvage } from '../src/components/operations/operation'
+import { accessCells, cartWalkMask, findPath, origin, project, tileIndex, unproject } from '../src/components/operations/terrain'
+
+const field: Battlefield = {
+  id: 'lake-training', diseaseId: 'malaria', title: 'Malaria training', location: 'Lakeshore exercise', zoom: 8,
+  threat: { art: 'mosquito', name: 'Mosquito swarm', biome: 'river', health: 2, speed: 38, damage: 1, swarm: 8 },
+}
+const state = createOperation(field)
+const tick = (seconds: number) => { for (let index = 0; index < seconds * 20; index++) advance(state, .05) }
+const [worker, , engineer, scout] = state.crew
+assert.deepEqual(unproject(project(origin)), origin)
+assert.equal(state.structures.length, 0)
+assert.equal(capacity(state), 6)
+assert.equal(state.walk[tileIndex(69, 69)], false, 'the visible tree blocks its trunk tile')
+assert.equal(state.walk[tileIndex(83, 77)], false, 'deep water blocks walkers')
+assert.equal(state.walk[tileIndex(83, 81)], true, 'the bridge spans the river')
+const east = state.terrain.sites.find(site => site.id === 'east-home')!
+const crossing = findPath(state.walk, worker, accessCells(east))
+assert.ok(crossing?.some(point => state.terrain.tiles[tileIndex(Math.floor(point.x), Math.floor(point.y))] === 'bridge'))
+assert.equal(placementError(state, foundation('command', { x: 83, y: 77 }, false), 'command'), 'Choose dry ground away from routes')
+
+const command = foundation('command', { x: 65, y: 76 }, false)
+assert.equal(place(state, 'command', command, [engineer.id]), '')
+assert.deepEqual(state.stock, [75, 73, 35])
+assert.equal(state.walk[tileIndex(command.x, command.y)], false)
+const materials = state.terrain.sites.find(site => site.id === 'materials')!
+order(state, [worker.id], materials, materials)
+const survey = state.terrain.sites.find(site => site.id === 'survey-west')!
+order(state, [scout.id], survey, survey)
+tick(36)
+assert.ok(complete(state.structures[0]))
+assert.ok(state.stock[0] > 75, 'hauling deposits materials')
+assert.ok(state.surveyed.includes(survey.id))
+assert.equal(capacity(state), 10)
+
+const post = state.structures[0]
+const supplies = state.stock[1]
+train(state, post, 'crew')
+assert.equal(post.queue.length, 1)
+cancelTraining(state, post, 0)
+assert.equal(state.stock[1], supplies)
+post.rally = { x: 69, y: 77 }
+train(state, post, 'crew')
+tick(15)
+assert.equal(state.crew.length, 6)
+assert.deepEqual(state.crew.at(-1)?.path.at(-1), { x: 69.5, y: 77.5 })
+console.log('Verified terrain collision, crossing, foundation, hauling, survey, construction, queue refund and rally.')
+
+state.time = 479.99
+advance(state, .05)
+assert.equal(state.walk[tileIndex(83, 81)], false)
+assert.ok(findPath(state.walk, worker, accessCells(east))?.some(point => Math.floor(point.y) === 63))
+assert.match(state.message, /flooded/)
+
+const { restoreOperation, saveOperation } = await import('../src/components/operations/operationSave')
+const values = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', { value: {
+  getItem: (key: string) => values.get(key) ?? null,
+  setItem: (key: string, value: string) => { values.set(key, value) },
+} })
+assert.equal(saveOperation('patrol-a', state), true)
+assert.deepEqual(restoreOperation('patrol-a', field).stock, state.stock)
+assert.deepEqual(restoreOperation('patrol-a', field).structures, JSON.parse(JSON.stringify(state.structures)))
+assert.equal(restoreOperation('patrol-a', field).walk[tileIndex(83, 81)], false)
+assert.equal(restoreOperation('patrol-b', field).structures.length, 0)
+console.log('Verified flood rerouting and account-scoped checkpoint restore.')
+
+const investigation = createOperation({ ...field, diseaseId: 'shamonda' })
+assert.equal(investigation.prevention.lead, 'liaison')
+assert.equal(investigation.prevention.duration, 0)
+const dengue = createOperation({ ...field, diseaseId: 'dengue' })
+assert.equal(dengue.prevention.site, 'survey')
+assert.equal(dengue.prevention.lead, 'technician')
+const contact = createOperation({ ...field, diseaseId: 'bundibugyo' })
+assert.equal(contact.prevention.lead, 'ipc')
+assert.equal(contact.prevention.facility, 'annex')
+
+const operation = createOperation({ ...field, diseaseId: 'bundibugyo', threat: { ...field.threat, art: 'filament' } })
+const [ , , builder, , nurse] = operation.crew
+const run = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(operation, .05) }
+assert.equal(place(operation, 'command', foundation('command', { x: 65, y: 76 }, false), [builder.id]), '')
+run(35)
+assert.ok(complete(operation.structures[0]))
+train(operation, operation.structures[0], 'escort')
+assert.equal(place(operation, 'clinic', foundation('clinic', { x: 58, y: 76 }, false), [builder.id]), '')
+run(36)
+const escort = operation.crew.find(unit => unit.role === 'escort')!
+assert.ok(escort)
+const clinic = operation.structures[1]
+assert.ok(complete(clinic))
+
+operation.wraiths.push({ id: 'test-wraith', x: escort.x, y: escort.y, hp: 6, ward: 0, path: [], district: 'west-home' })
+run(.05)
+assert.equal(operation.wraiths.length, 0, 'an Escort uses its ward against a nearby threat')
+
+const patient = operation.crew[0]
+patient.hp = 0
+patient.x = nurse.x + .25
+patient.y = nurse.y
+run(.05)
+assert.equal(patient.hp, 15, 'an idle Nurse can stabilize a downed responder')
+
+const west = operation.terrain.sites.find(site => site.id === 'west-home')!
+operation.districts[0].referrals = 1
+order(operation, [nurse.id], west, west)
+run(30)
+assert.equal(operation.districts[0].referrals, 0)
+assert.equal(clinic.patients, 1, 'referral travels to clinic rather than resolving instantly at the dwelling')
+run(20)
+assert.equal(clinic.patients, 0)
+console.log('Verified Escort ward, downed responder recovery, referral transport and staffed clinic service.')
+
+const road = { x: 72, y: 81 }
+assert.equal(place(operation, 'barrier', foundation('barrier', road, false), [builder.id]), '')
+run(14)
+const barricade = operation.structures.at(-1)!
+assert.ok(complete(barricade))
+assert.equal(operation.walk[tileIndex(road.x, road.y)], false)
+const approach = accessCells(barricade)[0]
+barricade.integrity = 6
+operation.wraiths.push({ id: 'test-breach', x: approach.x + .5, y: approach.y + .5, hp: 24, ward: 0, path: [], district: 'west-home' })
+run(.05)
+assert.equal(barricade.integrity, 0)
+assert.equal(operation.walk[tileIndex(road.x, road.y)], true, 'a breached barricade opens its footprint')
+operation.wraiths.length = 0
+order(operation, [builder.id], road, barricade)
+run(3)
+assert.ok(barricade.integrity > 0)
+assert.equal(operation.walk[tileIndex(road.x, road.y)], false, 'repairs restore the obstacle')
+console.log('Verified a ground threat can breach a barricade and a crew can rebuild it.')
+
+assert.equal(roles.rifleman.name, 'Patrol Rifleman')
+const researchStock = [...operation.stock]
+upgrade(operation, operation.structures[0], 'harness')
+assert.equal(operation.structures[0].research?.remaining, 22)
+assert.ok(!operation.upgrades.includes('harness'))
+cancelResearch(operation, operation.structures[0])
+assert.deepEqual(operation.stock, researchStock)
+upgrade(operation, operation.structures[0], 'harness')
+train(operation, operation.structures[0], 'scout')
+run(23)
+assert.ok(operation.upgrades.includes('harness'))
+assert.ok(operation.structures[0].queue[0].remaining > 16, 'training waits for research to finish')
+
+assert.equal(cartWalkMask(operation.terrain, operation.walk)[tileIndex(83, 81)], false)
+assert.equal(cartWalkMask(operation.terrain, operation.walk)[tileIndex(83, 63)], true)
+console.log('Verified research timing, cancellation, shared facility queue and cart crossings.')
+
+const study = createOperation({ ...field, diseaseId: 'shamonda' })
+const studyBuilder = study.crew[2]
+const studyScout = study.crew[3]
+const studyTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(study, .05) }
+assert.equal(place(study, 'command', foundation('command', { x: 65, y: 76 }, false), [studyBuilder.id]), '')
+studyTick(35)
+assert.equal(place(study, 'lab', foundation('lab', { x: 58, y: 75 }, false), [studyBuilder.id]), '')
+studyTick(32)
+const lab = study.structures[1]
+assert.ok(complete(lab))
+train(study, lab, 'lab')
+studyTick(27)
+const officer = study.crew.find(unit => unit.role === 'lab')!
+assert.ok(officer)
+const studySite = study.terrain.sites.find(site => site.id === 'survey-west')!
+order(study, [studyScout.id], studySite, studySite)
+studyTick(20)
+assert.deepEqual(study.confirmed, [])
+order(study, [officer.id], studySite, studySite)
+studyTick(20)
+assert.equal(officer.task?.kind, 'specimen')
+assert.ok(saveOperation('study-patrol', study))
+assert.deepEqual(restoreOperation('study-patrol', study.field).crew.find(unit => unit.id === officer.id)?.task, officer.task)
+studyTick(45)
+assert.deepEqual(study.confirmed, [studySite.id])
+order(study, [officer.id], studySite, studySite)
+studyTick(50)
+assert.deepEqual(study.confirmed, [studySite.id], 'repeating a sample does not create independent evidence')
+console.log('Verified laboratory training, specimen transport, checkpoint, analysis and deduplication.')
+
+const water = createOperation({ ...field, diseaseId: 'cholera' })
+const waterBuilder = water.crew[2]
+const waterTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(water, .05) }
+assert.equal(place(water, 'command', foundation('command', { x: 65, y: 76 }, false), [waterBuilder.id]), '')
+waterTick(35)
+assert.equal(place(water, 'workshop', foundation('workshop', { x: 58, y: 75 }, false), [waterBuilder.id]), '')
+waterTick(33)
+train(water, water.structures[1], 'wash')
+assert.equal(place(water, 'water', foundation('water', { x: 67, y: 73 }, false), [waterBuilder.id]), 'Footprint overlaps an obstacle')
+assert.equal(place(water, 'water', foundation('water', { x: 70, y: 75 }, false), [waterBuilder.id]), '')
+waterTick(28)
+const point = water.structures[2]
+const technician = water.crew.find(unit => unit.role === 'wash')!
+assert.ok(technician)
+assert.equal(point.active, false)
+order(water, [technician.id], point, point)
+waterTick(24)
+assert.equal(point.active, true)
+console.log('Verified a WASH Technician commissions the safe-water point.')
+
+const freight = createOperation(field)
+const freightBuilder = freight.crew[2]
+const freightTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(freight, .05) }
+assert.equal(place(freight, 'command', foundation('command', { x: 65, y: 76 }, false), [freightBuilder.id]), '')
+freightTick(35)
+assert.equal(place(freight, 'depot', foundation('depot', { x: 58, y: 75 }, false), [freightBuilder.id]), '')
+freightTick(25)
+train(freight, freight.structures[1], 'runner')
+freightTick(21)
+const runner = freight.crew.find(unit => unit.role === 'runner')!
+assert.ok(runner)
+const cache = freight.terrain.sites.find(site => site.id === 'materials')!
+const beforeFreight = freight.stock[0]
+order(freight, [runner.id], cache, cache)
+freightTick(18)
+assert.equal(freight.stock[0], beforeFreight + 24)
+console.log('Verified a trained Logistics Runner delivers a full cart load.')
+
+const { layoutForField, trainingFields, scopeLabel } = await import('../src/components/operations/geography')
+const reported: Battlefield = { ...field, precision: 'country', countryId: '180', location: 'Democratic Republic of the Congo' }
+assert.equal(layoutForField(reported), 'forest')
+assert.equal(layoutForField({ ...reported, diseaseId: 'dengue' }), 'forest', 'disease does not select geography')
+assert.equal(layoutForField({ ...reported, countryId: '682' }), 'foothills')
+assert.equal(layoutForField({ ...reported, countryId: '840', sourceId: 'cdc-salmonella-oysters-2026-10' }), 'port')
+assert.equal(layoutForField({ ...reported, precision: 'point', countryId: '404', location: 'Kisumu', coordinates: [34.75, -.1] }), 'lakeshore')
+assert.equal(layoutForField({ ...reported, countryId: undefined, precision: 'global', coordinates: [34.75, -.1] }), 'courtyard')
+assert.match(scopeLabel(reported), /representative/)
+
+const authored = [
+  createOperation(trainingFields[0]), createOperation(reported), createOperation({ ...reported, countryId: '682' }),
+  createOperation({ ...reported, countryId: '840', sourceId: 'cdc-salmonella-oysters-2026-10' }), createOperation(trainingFields[1]),
+]
+for (const mission of authored) {
+  const cart = cartWalkMask(mission.terrain, mission.walk)
+  for (const site of mission.terrain.sites.filter(site => ['home', 'survey', 'cache'].includes(site.kind))) {
+    assert.ok(findPath(mission.walk, mission.crew[0], accessCells(site)), mission.terrain.layout + ': walking route to ' + site.id)
+    if (site.kind === 'cache') assert.ok(findPath(cart, mission.crew[0], accessCells(site)), mission.terrain.layout + ': cart route to ' + site.id)
+  }
+  assert.equal(place(mission, 'command', foundation('command', { x: 65, y: 76 }, false), [mission.crew[2].id]), '')
+}
+const [lake, forest, dry, port, town] = authored
+assert.equal(lake.terrain.tiles[tileIndex(105, 61)], 'water')
+assert.equal(lake.terrain.sites.find(site => site.id === 'survey-west')?.habitat, 'surveyed-pool')
+assert.equal(forest.terrain.crossings.north, 67)
+assert.equal(dry.terrain.tiles[tileIndex(81, 79)], 'slope')
+assert.equal(port.terrain.tiles[tileIndex(99, 70)], 'bridge')
+assert.equal(town.terrain.tiles[tileIndex(90, 80)], 'road')
+saveOperation('layout-test', lake)
+assert.equal(restoreOperation('layout-test', trainingFields[0]).terrain.layout, 'lakeshore')
+const oldKey = 'plaguepatrol:operation:' + JSON.stringify(['layout-test', trainingFields[0].id])
+const old = JSON.parse(values.get(oldKey)!)
+delete old.layout
+values.set(oldKey, JSON.stringify(old))
+assert.equal(restoreOperation('layout-test', trainingFields[0]).terrain.layout, 'legacy')
+console.log('Verified geography selection, valid authored access routes, and saved layout compatibility.')
+
+const plague = createOperation(trainingFields[2])
+const plagueBuilder = plague.crew[2]
+const plagueTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(plague, .05) }
+assert.equal(place(plague, 'command', foundation('command', { x: 65, y: 76 }, false), [plagueBuilder.id]), '')
+plagueTick(35)
+assert.equal(place(plague, 'vector', foundation('vector', { x: 58, y: 75 }, false), [plagueBuilder.id]), '')
+plagueTick(29)
+train(plague, plague.structures[1], 'technician')
+plagueTick(26)
+const vector = plague.crew.find(unit => unit.role === 'technician')!
+assert.ok(vector)
+plague.surveyed.push('survey-west', 'survey-east')
+const fleaSite = plague.terrain.sites.find(site => site.id === 'survey-west')!
+const dwelling = plague.terrain.sites.find(site => site.id === 'west-home')!
+order(plague, [vector.id], dwelling, dwelling)
+plagueTick(20)
+assert.equal(plague.districts[0].coverage, 0)
+assert.match(plague.message, /before rodent exclusion/)
+order(plague, [vector.id], fleaSite, fleaSite)
+plagueTick(20)
+assert.ok(plague.districts[0].fleaControlled)
+order(plague, [vector.id], dwelling, dwelling)
+plagueTick(18)
+assert.ok(plague.districts[0].coverage > 0)
+console.log('Verified flea control must precede rodent exclusion in the plague exercise.')
+
+const { elevationAt, mapSize } = await import('../src/components/operations/terrain')
+const elevationField = createOperation({ ...reported, countryId: '682' })
+const ridge = { x: 88.2, y: 85.7 }
+const projected = project(ridge, elevationField.terrain)
+assert.ok(elevationAt(elevationField.terrain, ridge) > 40)
+assert.ok(projected.y < project(ridge).y - 40)
+for (const mission of authored) {
+  for (const point of [{ x: 63, y: 65 }, { x: 88.25, y: 86.25 }, { x: 89.75, y: 85.75 }, { x: mapSize, y: mapSize }]) {
+    const picked = unproject(project(point, mission.terrain), mission.terrain)
+    assert.ok(Math.hypot(point.x - picked.x, point.y - picked.y) < .00001)
+  }
+}
+const grade = elevationField.terrain.grades.findIndex((value, index) => value > 3.4 && elevationField.terrain.tiles[index] === 'earth')
+assert.ok(grade >= 0)
+const steep = { x: grade % mapSize, y: Math.floor(grade / mapSize) }
+assert.equal(placementError(elevationField, foundation('command', steep, false), 'command'), 'The ground is too steep for this foundation')
+assert.equal(elevationField.walk[grade], true)
+assert.equal(cartWalkMask(elevationField.terrain, elevationField.walk)[grade], false)
+console.log('Verified height-field projection, ground picking, steep foundation rejection and cart grades.')
+
+const { projectBase, floodLowCrossing } = await import('../src/components/operations/terrain')
+const crossingMission = createOperation(trainingFields[0])
+const lowDeck = { x: 84.5, y: 81.5 }
+const lowTile = { x: 84, y: 81 }
+const raised = project(lowDeck, crossingMission.terrain)
+assert.equal(projectBase(lowDeck, crossingMission.terrain).y - raised.y, 8)
+const pickedDeck = unproject(raised, crossingMission.terrain)
+assert.ok(Math.hypot(pickedDeck.x - lowDeck.x, pickedDeck.y - lowDeck.y) < .00001)
+assert.equal(project(lowDeck, floodLowCrossing(crossingMission.terrain)).y, projectBase(lowDeck, crossingMission.terrain).y)
+assert.ok(crossingMission.terrain.decks.has(tileIndex(lowTile.x, lowTile.y)))
+
+const crossingCrew = crossingMission.crew[0]
+Object.assign(crossingCrew, lowDeck)
+const eastBank = { x: 97, y: 81 }
+order(crossingMission, [crossingCrew.id], eastBank)
+crossingMission.time = 479.99
+advance(crossingMission, .05)
+assert.ok(crossingCrew.retreat)
+assert.deepEqual(crossingCrew.resume, eastBank)
+for (let step = 0; step < 2200; step++) advance(crossingMission, .05)
+assert.equal(Math.floor(crossingCrew.x), eastBank.x)
+assert.equal(Math.floor(crossingCrew.y), eastBank.y)
+console.log('Verified bridge deck picking, flood removal, and resuming an interrupted crossing order.')
+
+const commands = createOperation(field)
+const commander = commands.crew[0]
+const commandTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(commands, .05) }
+const stockpile = commands.terrain.sites.find(site => site.id === 'materials')!
+order(commands, [commander.id], stockpile, stockpile)
+order(commands, [commander.id], { x: 72, y: 76 }, undefined, true)
+assert.equal(commander.orders?.length, 1)
+assert.equal(commander.task?.kind, 'haul')
+assert.ok(saveOperation('queue-test', commands))
+assert.deepEqual(restoreOperation('queue-test', field).crew[0].orders, commander.orders)
+commandTick(65)
+assert.equal(commands.stock[0], 132, 'queued follow-up ends hauling after one delivery')
+assert.equal(Math.floor(commander.x), 72)
+assert.equal(Math.floor(commander.y), 76)
+order(commands, [commander.id], { x: 70, y: 75 })
+order(commands, [commander.id], { x: 70, y: 76 }, undefined, true)
+stopOrders(commands, [commander.id])
+assert.equal(commander.path.length, 0)
+assert.equal(commander.orders, undefined)
+
+const queuedBuilder = commands.crew[2]
+const commandBox = foundation('command', { x: 65, y: 76 }, false)
+assert.equal(place(commands, 'command', commandBox, [queuedBuilder.id]), '')
+cancelFoundation(commands, commands.structures[0])
+assert.equal(commands.stock[0], 132, 'unworked foundation refunds the full cost')
+assert.equal(commands.walk[tileIndex(65, 76)], true)
+assert.equal(place(commands, 'command', commandBox, [queuedBuilder.id]), '')
+commandTick(35)
+const rallyPost = commands.structures[0]
+assert.equal(setRally(commands, rallyPost, stockpile, stockpile), true)
+train(commands, rallyPost, 'scout')
+train(commands, rallyPost, 'crew')
+moveTrainingUp(commands, rallyPost, 1)
+assert.equal(rallyPost.queue[0].role, 'crew')
+commandTick(15)
+assert.equal(commands.crew.at(-1)?.task?.kind, 'haul')
+console.log('Verified queued actions, stop, foundation refunds, queue reordering, and contextual rally orders.')
+
+const play = createOperation(trainingFields[0])
+const [hauler, builderCrew, siteEngineer, surveyor] = play.crew
+const playTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(play, .05) }
+const waitFor = (check: () => boolean, deadline: number) => {
+  while (!check() && play.time < deadline && !play.outcome) playTick(1)
+  assert.ok(check(), `At ${play.time.toFixed(1)}s: ${play.message}; ${JSON.stringify(play.districts)}`)
+}
+const siteAt = (id: string) => play.terrain.sites.find(site => site.id === id)!
+const materialsSite = siteAt('materials')
+order(play, [hauler.id], materialsSite, materialsSite)
+order(play, [surveyor.id], siteAt('survey-west'), siteAt('survey-west'))
+order(play, [surveyor.id], siteAt('survey-east'), siteAt('survey-east'), true)
+assert.equal(place(play, 'command', foundation('command', { x: 65, y: 76 }, false), [siteEngineer.id]), '')
+waitFor(() => complete(play.structures[0]), 45)
+assert.equal(place(play, 'clinic', foundation('clinic', { x: 58, y: 76 }, false), [siteEngineer.id]), '')
+assert.equal(place(play, 'vector', foundation('vector', { x: 70, y: 75 }, false), [builderCrew.id]), '')
+waitFor(() => complete(play.structures[2]), 85)
+train(play, play.structures[2], 'technician')
+waitFor(() => play.crew.some(unit => unit.role === 'technician'), 115)
+assert.equal(play.surveyed.length, 2)
+const vectorLead = play.crew.find(unit => unit.role === 'technician')!
+order(play, [vectorLead.id], siteAt('west-home'), siteAt('west-home'))
+order(play, [vectorLead.id], siteAt('east-home'), siteAt('east-home'), true)
+waitFor(() => play.hold >= 30, 205)
+assert.ok(saveOperation('mission-playthrough', play))
+const resumed = restoreOperation('mission-playthrough', play.field)
+while (!play.outcome && play.time < 260) {
+  advance(play, .05)
+  advance(resumed, .05)
+}
+assert.equal(play.outcome, true, 'the malaria exercise is winnable from its clean deployment')
+assert.equal(resumed.outcome, true)
+assert.equal(resumed.time, play.time)
+assert.deepEqual(resumed.timeline, play.timeline)
+assert.equal(play.hold >= 90, true)
+assert.ok(play.timeline.some(event => event.text.includes('handover')))
+console.log('Completed the lakeshore malaria exercise from a clean deployment and verified deterministic mid-mission resume.')
+
+const inquiry = createOperation({ ...reported, id: 'investigation-playthrough', diseaseId: 'shamonda', countryId: '250' })
+const [inquiryHauler, inquiryCrew, inquiryEngineer, inquiryScout, inquiryNurse] = inquiry.crew
+const inquiryTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(inquiry, .05) }
+const inquirySite = (id: string) => inquiry.terrain.sites.find(site => site.id === id)!
+const send = (unit: typeof inquiryScout, id: string, queued = false) =>
+  order(inquiry, [unit.id], inquirySite(id), inquirySite(id), queued)
+send(inquiryHauler, 'materials')
+send(inquiryScout, 'survey-west')
+send(inquiryScout, 'survey-east', true)
+assert.equal(place(inquiry, 'command', foundation('command', { x: 65, y: 76 }, false), [inquiryEngineer.id]), '')
+inquiryTick(34)
+assert.equal(place(inquiry, 'clinic', foundation('clinic', { x: 65, y: 83 }, false), [inquiryEngineer.id]), '')
+assert.equal(place(inquiry, 'lab', foundation('lab', { x: 58, y: 76 }, false), [inquiryCrew.id]), '')
+inquiryTick(40)
+assert.equal(inquiry.surveyed.length, 2)
+assert.equal(inquiry.districts[0].referrals, 1)
+send(inquiryNurse, 'west-home')
+assert.equal(place(inquiry, 'outreach', foundation('outreach', { x: 58, y: 83 }, false), [inquiryEngineer.id]), '')
+train(inquiry, inquiry.structures[2], 'lab')
+send(inquiryHauler, 'supplies')
+inquiryTick(35)
+train(inquiry, inquiry.structures[3], 'liaison')
+const inquiryOfficer = inquiry.crew.find(unit => unit.role === 'lab')!
+assert.ok(inquiryOfficer)
+send(inquiryOfficer, 'survey-west')
+send(inquiryOfficer, 'survey-east', true)
+inquiryTick(28)
+const outreach = inquiry.crew.find(unit => unit.role === 'liaison')!
+assert.ok(outreach)
+send(outreach, 'west-home')
+send(outreach, 'east-home', true)
+inquiryTick(95)
+assert.ok(inquiry.outcome, inquiry.message)
+assert.equal(inquiry.served, 1)
+assert.equal(inquiry.confirmed.length, 2)
+assert.ok(inquiry.districts.every(district => district.trust >= 68))
+console.log('Completed an investigation using independent lab findings, outreach, and a civilian referral.')
+
+const rescue = createOperation(trainingFields[0])
+rescue.stock = [0, 0, 0]
+for (let step = 0; step < 1250; step++) advance(rescue, .05)
+assert.ok(rescue.emergencyDrop)
+assert.deepEqual(rescue.stock, [35, 25, 10])
+rescue.crew.forEach(unit => { unit.hp = 0 })
+advance(rescue, .05)
+assert.ok(rescue.relief)
+assert.equal(rescue.crew.at(-1)?.role, 'nurse')
+rescue.crew.forEach(unit => { unit.hp = 0 })
+advance(rescue, .05)
+assert.equal(rescue.ending, 'crew-down')
+assert.ok(operationEnded(rescue))
+
+const withdrawn = createOperation(trainingFields[0])
+evacuate(withdrawn)
+const finalTime = withdrawn.time
+advance(withdrawn, 10)
+assert.equal(withdrawn.time, finalTime)
+assert.equal(withdrawn.ending, 'evacuated')
+assert.equal(withdrawn.outcome, false)
+saveOperation('evacuation-test', withdrawn)
+assert.equal(restoreOperation('evacuation-test', withdrawn.field).ending, 'evacuated')
+console.log('Verified one-time emergency supply and crew relief, defeat, and a saved partial evacuation.')
+
+const logistics = createOperation({ ...field, diseaseId: 'bundibugyo', threat: { ...field.threat, art: 'filament' } })
+const [firstCarrier, secondCarrier, thirdCarrier] = logistics.crew
+const stockSource = logistics.terrain.sites.find(site => site.id === 'materials')!
+const pickup = accessCells(stockSource)[0]
+for (const carrier of [firstCarrier, secondCarrier, thirdCarrier]) {
+  Object.assign(carrier, { x: pickup.x + .5, y: pickup.y + .5 })
+  order(logistics, [carrier.id], stockSource, stockSource)
+}
+const logisticsTick = (seconds: number) => { for (let step = 0; step < seconds * 20; step++) advance(logistics, .05) }
+logisticsTick(6.05)
+assert.equal(firstCarrier.load?.amount, 12)
+assert.equal(secondCarrier.load?.amount, 12)
+assert.equal(thirdCarrier.load, undefined)
+assert.equal(logistics.caches.materials, 136)
+assert.equal(logistics.stock[0], 120, 'loads are not spendable until deposited')
+stopOrders(logistics, [secondCarrier.id, thirdCarrier.id])
+firstCarrier.hp = 2
+logistics.wraiths.push({ id: 'cargo-threat', x: firstCarrier.x, y: firstCarrier.y, hp: 24, ward: 0, path: [], district: 'west-home' })
+logisticsTick(.05)
+assert.equal(firstCarrier.hp, 0)
+assert.equal(firstCarrier.load, undefined)
+assert.equal(logistics.cargo[0].amount, 12)
+logistics.wraiths.length = 0
+assert.ok(saveOperation('logistics-check', logistics))
+const restoredLogistics = restoreOperation('logistics-check', logistics.field)
+assert.deepEqual(restoredLogistics.cargo, logistics.cargo)
+order(logistics, [thirdCarrier.id], logistics.cargo[0], logistics.cargo[0])
+logisticsTick(20)
+assert.equal(logistics.cargo.length, 0)
+assert.equal(logistics.stock[0], 132)
+const drop = logistics.terrain.sites[0]
+order(logistics, [secondCarrier.id], drop, drop)
+logisticsTick(20)
+assert.equal(logistics.stock[0], 144)
+assert.equal(logistics.caches.materials + logistics.stock[0], 280, 'materials are conserved through recovery and delivery')
+console.log('Verified cache intake capacity, dropped cargo recovery, checkpointing and explicit unloading.')
+
+const dock = createOperation(field)
+const dockSite = dock.terrain.sites[0]
+const dockCell = accessCells(dockSite)[0]
+for (const carrier of dock.crew.slice(0, 3)) {
+  Object.assign(carrier, { x: dockCell.x + .5, y: dockCell.y + .5, load: { resource: 0, amount: 12 } })
+  order(dock, [carrier.id], dockSite, dockSite)
+}
+for (let step = 0; step < 41; step++) advance(dock, .05)
+assert.equal(dock.stock[0], 144)
+assert.equal(dock.crew[2].load?.amount, 12, 'drop point has two simultaneous unload slots')
+for (let step = 0; step < 42; step++) advance(dock, .05)
+assert.equal(dock.stock[0], 156)
+assert.equal(dock.crew[2].load, undefined)
+
+const idleDepot = freight.structures[1]
+const beforeSalvage = freight.stock[0]
+stopOrders(freight, [runner.id])
+salvage(freight, idleDepot)
+assert.equal(freight.stock[0], beforeSalvage + 11)
+assert.equal(freight.walk[tileIndex(idleDepot.x, idleDepot.y)], true)
+console.log('Verified depot unload limits and salvage reopening the occupied footprint.')
+
+const story = createOperation(trainingFields[0], undefined, 'story')
+assert.deepEqual(story.stock, [150, 106, 44])
+story.time = 179.99
+advance(story, .05)
+assert.match(story.message, /rises in 60 seconds/)
+story.time = 239.99
+advance(story, .05)
+assert.ok(story.districts.some(district => district.pressure > 18))
+
+const veteran = createOperation(trainingFields[0], undefined, 'veteran')
+assert.deepEqual(veteran.stock, [120, 85, 35])
+assert.equal(veteran.districts.length, 3)
+const veteranHome = veteran.terrain.sites.find(site => site.id === 'south-home')!
+assert.ok(findPath(veteran.walk, veteran.crew[0], accessCells(veteranHome), veteran.terrain))
+veteran.time = 119.99
+advance(veteran, .05)
+assert.match(veteran.message, /rises in 30 seconds/)
+saveOperation('veteran-test', veteran)
+const restoredVeteran = restoreOperation('veteran-test', veteran.field)
+assert.equal(restoredVeteran.difficulty, 'veteran')
+assert.deepEqual(restoredVeteran.districts, veteran.districts)
+assert.ok(restoredVeteran.terrain.sites.some(site => site.id === 'survey-south'))
+console.log('Verified difficulty stock and warning timings, third-district routes, and checkpoint restoration.')
+
+const { canTravelStraight, movementPath } = await import('../src/components/operations/terrain')
+const openGrid = Array<boolean>(mapSize ** 2).fill(true)
+const start = { x: 5.5, y: 5.5 }
+const destination = { x: 13, y: 9 }
+assert.deepEqual(movementPath(openGrid, start, [destination]), [{ x: 13.5, y: 9.5 }])
+openGrid[tileIndex(7, 5)] = false
+openGrid[tileIndex(6, 6)] = false
+assert.equal(canTravelStraight(openGrid, { x: 6.5, y: 5.5 }, { x: 7.5, y: 6.5 }), false)
+const lakeWalk = createOperation(trainingFields[0])
+const across = movementPath(lakeWalk.walk, { x: 76.5, y: 77.5 }, [{ x: 96, y: 81 }], lakeWalk.terrain)!
+assert.ok(across.length > 1)
+let waypoint = { x: 76.5, y: 77.5 }
+for (const next of across) {
+  assert.ok(canTravelStraight(lakeWalk.walk, waypoint, next, lakeWalk.terrain))
+  waypoint = next
+}
+console.log('Verified straight movement, blocked corners, and legal bridge detours.')
+
+const { attack } = await import('../src/components/operations/operation')
+const markedWraith = { id: 'ordered-wraith', x: escort.x + .5, y: escort.y, hp: 6, ward: 0, path: [], district: 'west-home' }
+const otherWraith = { ...markedWraith, id: 'other-wraith', x: markedWraith.x + 2.5 }
+escort.ward = 0
+operation.wraiths.push(otherWraith, markedWraith)
+attack(operation, [escort.id], markedWraith)
+assert.equal(escort.task?.kind, 'attack')
+advance(operation, .05)
+assert.equal(operation.wraiths.some(item => item.id === 'ordered-wraith'), false)
+assert.equal(operation.wraiths.some(item => item.id === 'other-wraith'), true)
+console.log('Verified Attack prioritizes the chosen wraith.')
+
+const { baseTerritory, deployOperation, formDefense, setStance, swarmSchedule, threatenedShelter } = await import('../src/components/operations/operation')
+const deployed = deployOperation(createOperation(trainingFields[0]))
+const headquarters = deployed.structures.find(item => item.kind === 'command')!
+assert.ok(complete(headquarters))
+assert.ok(deployed.structures.some(item => item.kind === 'barrier' && complete(item)))
+assert.equal(deployed.walk[tileIndex(headquarters.x, headquarters.y)], false)
+const border = baseTerritory(deployed)!
+assert.equal(border.radius, 13)
+const outside = foundation('barrier', { x: 51, y: 77 }, false)
+assert.equal(placementError(deployed, outside, 'barrier'), 'Outside the base perimeter')
+upgrade(deployed, headquarters, 'perimeter')
+for (let step = 0; step < 500; step++) advance(deployed, .05)
+assert.equal(baseTerritory(deployed)?.radius, 22)
+assert.equal(placementError(deployed, outside, 'barrier'), undefined)
+formDefense(deployed, deployed.crew.map(unit => unit.id))
+assert.equal(deployed.crew.every(unit => unit.stance === 'hold'), true)
+assert.equal(new Set(deployed.crew.map(unit => JSON.stringify(unit.path.at(-1)))).size, deployed.crew.length)
+deployed.time = 179.98
+const gate = swarmSchedule(deployed)!.source
+advance(deployed, .05)
+assert.equal(deployed.wraiths.length, 2)
+assert.ok(deployed.wraiths.every(threat => Math.hypot(threat.x - gate.x, threat.y - gate.y) < 3))
+
+assert.equal(swarmSchedule(deployed)?.next, 255)
+deployed.time = 209.98
+advance(deployed, .05)
+assert.equal(deployed.wraiths.length, 2, 'the old 30-second cadence does not spawn another raid')
+
+const warded = deployOperation(createOperation(trainingFields[0]))
+const wardGoal = accessCells(warded.structures.find(item => item.kind === 'command')!)[0]
+const wall = warded.structures.find(item => item.kind === 'barrier')!
+const flight = { id: 'warded-flight', x: wall.x + 1.5, y: wall.y + .5, hp: 14, ward: 0, path: [], district: 'west-home' }
+const direction = Math.hypot(wall.x - wardGoal.x, wall.y - wardGoal.y)
+assert.ok(direction > 0)
+flight.x = wall.x + .5 + (wall.x - wardGoal.x) / direction
+flight.y = wall.y + .5 + (wall.y - wardGoal.y) / direction
+for (const unit of warded.crew) unit.stance = 'passive'
+warded.wraiths.push(flight)
+const heldAt = { x: flight.x, y: flight.y }
+for (let step = 0; step < 200; step++) advance(warded, .05)
+assert.deepEqual({ x: flight.x, y: flight.y }, heldAt, 'a crossing swarm stays outside the warded segment')
+assert.equal(wall.integrity, 84, 'one swarm deals four hits in ten seconds')
+wall.integrity = 4
+for (let step = 0; step < 100; step++) advance(warded, .05)
+assert.equal(wall.integrity, 0)
+assert.equal(warded.walk[tileIndex(wall.x, wall.y)], true)
+assert.ok(warded.timeline.some(event => event.text === 'Barricade breached.'))
+assert.notDeepEqual({ x: flight.x, y: flight.y }, heldAt, 'a breach lets a swarm continue')
+console.log('Verified the longer raid cadence and a warded barricade stopping a flying swarm until it breaches.')
+
+const sentryState = deployOperation(createOperation(trainingFields[2]))
+assert.equal(threatenedShelter(sentryState)?.id, 'west-home')
+const [sentry, ...rest] = sentryState.crew
+Object.assign(sentry, { x: 52.5, y: 75.5 })
+for (const unit of rest) Object.assign(unit, { x: 59, y: 81 })
+const intruder = { id: 'stance-threat', x: 54, y: 75.5, hp: 20, ward: 0, path: [], district: 'west-home' }
+sentryState.wraiths.push(intruder)
+setStance(sentryState, [sentry.id], 'passive')
+advance(sentryState, .05)
+assert.equal(intruder.hp, 20, 'Hold fire suppresses automatic attacks')
+setStance(sentryState, [sentry.id], 'hold')
+advance(sentryState, .05)
+assert.equal(intruder.hp, 18, 'an ordinary Field Crew returns fire automatically')
+assert.equal(sentry.path.length, 0, 'Hold ground does not chase')
+intruder.x = 56.5
+sentry.guardUntil = 0
+setStance(sentryState, [sentry.id], 'pursue')
+advance(sentryState, .05)
+assert.equal(sentry.task?.kind, 'attack')
+assert.deepEqual(sentry.guardPost, { x: 52, y: 75 })
+sentryState.wraiths.length = 0
+advance(sentryState, .05)
+assert.equal(sentry.guardPost, undefined)
+assert.notEqual(sentry.task?.kind, 'attack')
+console.log('Verified the starting base, perimeter expansion, defensive formation, fixed raid entry and crew stances.')
+
+const { canTreat, targetOrder, treat } = await import('../src/components/operations/operation')
+const contextual = deployOperation(createOperation(trainingFields[0]))
+const [repairer, injured, , observer, fieldNurse] = contextual.crew
+const damaged = contextual.structures.find(item => item.kind === 'command')!
+damaged.integrity = 60
+const repairOrder = targetOrder(contextual, [observer.id, repairer.id], damaged)
+assert.deepEqual(repairOrder, { kind: 'repair', ids: [repairer.id] })
+order(contextual, repairOrder!.ids, damaged, damaged)
+assert.equal(repairer.task?.kind, 'repair')
+assert.equal(observer.task, undefined)
+injured.hp = 25
+assert.equal(canTreat(contextual, [repairer.id], injured), false)
+assert.equal(canTreat(contextual, [repairer.id, fieldNurse.id], injured), true)
+treat(contextual, [repairer.id, fieldNurse.id], injured)
+assert.equal(fieldNurse.task?.kind, 'heal')
+for (let step = 0; step < 360; step++) advance(contextual, .05)
+assert.ok(damaged.integrity > 60)
+assert.ok(injured.hp > 25)
+order(contextual, [observer.id], { x: 73, y: 84 }, undefined, false, true)
+assert.equal(observer.task?.kind, 'advance')
+const queuedEnemy = { id: 'queued-enemy', x: 74, y: 84, hp: 14, ward: 0, path: [], district: 'west-home' }
+contextual.wraiths.push(queuedEnemy)
+attack(contextual, [observer.id], queuedEnemy, true)
+assert.deepEqual(observer.orders?.at(-1), { point: { x: 74, y: 84 }, target: 'queued-enemy', action: 'attack' })
+console.log('Verified mixed-selection repair, targeted treatment, attack-move and queued hostile orders.')
+
+const { buildAvailability, combatProfile, trainingAvailability } = await import('../src/components/operations/operation')
+const recruitment = deployOperation(createOperation(trainingFields[0]))
+const recruits = recruitment.crew.map(unit => unit.id)
+const trainingPost = recruitment.structures.find(item => item.kind === 'command')!
+assert.equal(buildAvailability(recruitment, 'command'), 'A Command Post is already placed')
+assert.equal(trainingAvailability(recruitment, trainingPost, 'rifleman'), 'Training unavailable')
+const trainingBox = foundation('barracks', { x: 57, y: 76 }, false)
+assert.equal(place(recruitment, 'barracks', trainingBox, recruits), '')
+const barracks = recruitment.structures.find(item => item.kind === 'barracks')!
+const builders = recruitment.crew.filter(unit => unit.task?.target === barracks.id)
+assert.equal(builders.length, 3)
+assert.equal(new Set(builders.map(unit => JSON.stringify(unit.path.at(-1) ?? { x: unit.x, y: unit.y }))).size, builders.length)
+for (let step = 0; step < 840; step++) advance(recruitment, .05)
+assert.ok(complete(barracks))
+assert.ok(builders.some(unit => unit.movedAt && unit.stride !== undefined))
+train(recruitment, barracks, 'rifleman')
+assert.equal(barracks.queue[0]?.role, 'rifleman')
+for (let step = 0; step < 560; step++) advance(recruitment, .05)
+assert.ok(recruitment.crew.some(unit => unit.role === 'rifleman'))
+const groundDefense = deployOperation(createOperation(trainingFields[2]))
+assert.ok(combatProfile(groundDefense, 'rifleman').range > combatProfile(groundDefense, 'escort').range)
+assert.ok(combatProfile(groundDefense, 'escort').cooldown < combatProfile(groundDefense, 'rifleman').cooldown)
+console.log('Verified distinct construction slots, stride tracking, Barracks construction and Rifleman recruitment.')
+
+const { createOperationClock, simulationStepMs, renderStepMs } = await import('../src/components/operations/operationClock')
+const clock = createOperationClock(0)
+const recorded: number[] = []
+const recordTick = (seconds: number) => recorded.push(seconds)
+assert.equal(clock.pump(49, 1, recordTick), 0)
+assert.equal(clock.pump(51, 1, recordTick), 1)
+assert.equal(clock.pump(120, 1, recordTick), 1)
+assert.equal(clock.pump(800, 0, recordTick), 0)
+clock.reset(800)
+assert.equal(clock.pump(840, 2, recordTick), 2)
+assert.equal(clock.pump(9840, 1, recordTick), 8)
+assert.ok(recorded.every(step => step === simulationStepMs / 1000))
+assert.equal(renderStepMs, 1000 / 30)
+
+const { batchMovementPaths, siteOccupied } = await import('../src/components/operations/terrain')
+const destinations = [{ start: { x: 76.5, y: 77.5 }, goal: { x: 96, y: 81 } }, { start: { x: 75.5, y: 76.5 }, goal: { x: 97, y: 81 } }]
+const batched = batchMovementPaths(lakeWalk.walk, destinations, destinations[0].goal, lakeWalk.terrain)
+for (const [index, path] of batched.entries()) {
+  assert.ok(path && path.length > 1)
+  const { start: from, goal } = destinations[index]
+  assert.deepEqual(path.at(-1), { x: goal.x + .5, y: goal.y + .5 })
+  assert.ok(path.every((point, hop) => canTravelStraight(lakeWalk.walk, hop === 0 ? from : path[hop - 1], point, lakeWalk.terrain)))
+}
+assert.ok(siteOccupied(lakeWalk.terrain, origin.x, origin.y))
+
+const works = deployOperation(createOperation(trainingFields[0]))
+const defenseGate = works.terrain.crossings.low
+const starterWalls = works.structures.filter(item => item.kind === 'barrier')
+assert.ok(starterWalls.every(item => item.barrierAxis === 'y'))
+assert.equal(new Set(starterWalls.map(item => item.x)).size, 1)
+assert.deepEqual(starterWalls.map(item => item.y - defenseGate), [-4, -3, -2, 2, 3, 4])
+assert.ok(works.walk[tileIndex(starterWalls[0].x, defenseGate)])
+assert.ok(starterWalls.every(item => !works.walk[tileIndex(item.x, item.y)]))
+assert.equal(place(works, 'barracks', foundation('barracks', { x: 57, y: 76 }, false), works.crew.map(unit => unit.id)), '')
+for (let step = 0; step < 130; step++) advance(works, .05)
+const workingFoundation = works.structures.find(item => item.kind === 'barracks')!
+assert.ok(workingFoundation.work > 0 && !complete(workingFoundation))
+const reassigned = works.crew.find(unit => unit.role === 'engineer')!
+order(works, [reassigned.id], { x: 64, y: 85 })
+assert.equal(reassigned.task?.kind, 'move')
+const progressBefore = workingFoundation.work
+for (let step = 0; step < 140; step++) advance(works, .05)
+assert.ok(workingFoundation.work > progressBefore, 'the other builders continue construction')
+assert.ok(Math.hypot(reassigned.x - 64.5, reassigned.y - 85.5) < .1)
+console.log('Verified fixed tick timing, batched bridge routing, aligned gate barricades and construction reassignment.')
+
+const { constructionError, placeWall, wallFootprints } = await import('../src/components/operations/operation')
+const wallSite = deployOperation(createOperation(trainingFields[0]))
+const wallBuilders = wallSite.crew.filter(unit => unit.role === 'crew' || unit.role === 'engineer').map(unit => unit.id)
+const wallStart = { x: 58, y: 71 }
+const wallEnd = { x: 61, y: 71 }
+const wallPieces = wallFootprints(wallSite, wallStart, wallEnd)
+assert.equal(wallPieces.length, 4)
+assert.ok(wallPieces.every((box, index) => box.x === wallStart.x + index && box.y === wallStart.y && box.barrierAxis === 'x'))
+assert.equal(constructionError(wallSite, wallPieces, 'barrier'), undefined)
+const materialsBeforeWall = wallSite.stock[0]
+assert.equal(placeWall(wallSite, wallStart, wallEnd, wallBuilders), '')
+assert.equal(wallSite.stock[0], materialsBeforeWall - 20)
+const existingWall = wallSite.structures.slice(-4)
+assert.equal(wallSite.crew.find(unit => unit.id === wallBuilders[0])?.orders?.length, 3)
+assert.equal(wallFootprints(wallSite, wallEnd, { x: 63, y: 71 }).length, 2)
+const beforeInvalid = [...wallSite.stock]
+const countBeforeInvalid = wallSite.structures.length
+assert.ok(placeWall(wallSite, { x: 60, y: 77 }, { x: 64, y: 77 }, wallBuilders))
+assert.deepEqual(wallSite.stock, beforeInvalid)
+assert.equal(wallSite.structures.length, countBeforeInvalid)
+
+assert.equal(place(wallSite, 'quarters', foundation('quarters', { x: 57, y: 76 }, false), wallBuilders, true), '')
+assert.equal(wallSite.crew.find(unit => unit.id === wallBuilders[0])?.orders?.at(-1)?.action, 'construct')
+for (let step = 0; step < 1400; step++) advance(wallSite, .05)
+assert.ok(existingWall.every(complete))
+assert.ok(wallSite.structures.some(item => item.kind === 'quarters' && complete(item)))
+console.log('Verified snapped wall runs, atomic rejection, and queued repeat construction.')
