@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { baseTerritory, buildings, complete, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
+import { baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -115,8 +115,12 @@ function wardRange(ctx: CanvasRenderingContext2D, center: Position, terrain: Ter
 function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Operation, integrity: number, progress = 1, preview = false, marked = false, gate = false) {
   const connectsSouth = state.structures.some(item => item.kind === 'barrier' && item.x === box.x && Math.abs(item.y - box.y) === 1)
   const alongY = box.barrierAxis === 'y' || !box.barrierAxis && connectsSouth
-  const a = project({ x: box.x + (alongY ? .5 : 0), y: box.y + (alongY ? 0 : .5) }, state.terrain)
-  const b = project({ x: box.x + (alongY ? .5 : 1), y: box.y + (alongY ? 1 : .5) }, state.terrain)
+  const diagonal = box.barrierAxis === 'diagonal' || box.barrierAxis === 'antidiagonal'
+  const reverse = box.barrierAxis === 'antidiagonal'
+  const a = project(diagonal ? { x: box.x, y: box.y + Number(reverse) }
+    : { x: box.x + (alongY ? .5 : 0), y: box.y + (alongY ? 0 : .5) }, state.terrain)
+  const b = project(diagonal ? { x: box.x + 1, y: box.y + Number(!reverse) }
+    : { x: box.x + (alongY ? .5 : box.width), y: box.y + (alongY ? box.height : .5) }, state.terrain)
   const height = (integrity ? 17 + 7 * integrity / 100 : 5) * (.28 + .72 * progress)
   ctx.save()
   ctx.globalAlpha = preview ? .6 : 1
@@ -128,9 +132,10 @@ function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Opera
     ctx.lineTo(b.x, b.y - height * offset)
     ctx.stroke()
   }
-  for (let index = 0; index < 5; index++) {
+  const stakes = 5 * Math.max(box.width, box.height)
+  for (let index = 0; index < stakes; index++) {
     if (gate && integrity && index > 0 && index < 4) continue
-    const t = (index + .5) / 5
+    const t = (index + .5) / stakes
     const x = a.x + (b.x - a.x) * t
     const y = a.y + (b.y - a.y) * t
     const peak = y - height + index % 2
@@ -384,7 +389,7 @@ export function pickActor(state: Operation, ground: Position, targetOnly = false
     const flip = facesLeft(actor)
     const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
     const bounds = animated || spriteBounds(actor.art, anchor, actor.size, flip, footprintWidth(actor.item))
-    const progress = actor.item && 'work' in actor.item ? Math.min(1, actor.item.work / buildings[actor.item.kind].seconds) : 1
+    const progress = actor.item && 'work' in actor.item ? Math.min(1, actor.item.work / constructionWork(actor.item)) : 1
     if (bounds && point.y >= bounds.y + bounds.height * (.88 - .88 * progress) && opaqueAt(bounds, point)) return actor
     if (actor.item && occupies(actor.item, ground)) return actor
   }
@@ -549,8 +554,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.restore()
     }
     const marked = selected.includes(actor.id) || actor.id === selectedTarget
-    const progress = actor.item && 'work' in actor.item && actor.item.work < buildings[actor.item.kind].seconds
-      ? actor.item.work / buildings[actor.item.kind].seconds : undefined
+    const progress = actor.item && 'work' in actor.item && actor.item.work < constructionWork(actor.item)
+      ? actor.item.work / constructionWork(actor.item) : undefined
     if (actor.item && !actor.item.active && 'queue' in actor.item) {
       footprint(ctx, actor.item, state.terrain)
       ctx.strokeStyle = marked ? '#ffe3a2' : '#bf9a6f'

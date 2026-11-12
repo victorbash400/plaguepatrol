@@ -769,15 +769,35 @@ const wallBuilders = wallSite.crew.filter(unit => unit.role === 'crew' || unit.r
 const wallStart = { x: 58, y: 71 }
 const wallEnd = { x: 61, y: 71 }
 const wallPieces = wallFootprints(wallSite, wallStart, wallEnd)
-assert.equal(wallPieces.length, 4)
-assert.ok(wallPieces.every((box, index) => box.x === wallStart.x + index && box.y === wallStart.y && box.barrierAxis === 'x'))
+assert.equal(wallPieces.length, 2)
+assert.ok(wallPieces.every((box, index) => box.x === wallStart.x + index * 2 && box.width === 2 && box.y === wallStart.y && box.barrierAxis === 'x'))
 assert.equal(constructionError(wallSite, wallPieces, 'barrier'), undefined)
 const materialsBeforeWall = wallSite.stock[0]
 assert.equal(placeWall(wallSite, wallStart, wallEnd, wallBuilders), '')
-assert.equal(wallSite.stock[0], materialsBeforeWall - 20)
-const existingWall = wallSite.structures.slice(-4)
-assert.equal(wallSite.crew.find(unit => unit.id === wallBuilders[0])?.orders?.length, 3)
-assert.equal(wallFootprints(wallSite, wallEnd, { x: 63, y: 71 }).length, 2)
+assert.equal(wallSite.stock[0], materialsBeforeWall - 16)
+const existingWall = wallSite.structures.slice(-2)
+assert.equal(wallSite.crew.find(unit => unit.id === wallBuilders[0])?.orders?.length, 1)
+assert.equal(wallFootprints(wallSite, wallEnd, { x: 63, y: 71 }).length, 1)
+const { constructionCost, constructionWork } = await import('../src/components/operations/operation')
+assert.deepEqual(constructionCost('barrier', wallPieces), [16, 0, 0])
+assert.ok(existingWall.every(item => constructionWork(item) === 8))
+const reverse = wallFootprints(wallSite, { x: 65, y: 71 }, wallEnd)
+assert.deepEqual(reverse.map(box => [box.x, box.width]), [[64, 2], [62, 2]])
+const corner = wallFootprints(wallSite, wallEnd, { x: wallEnd.x, y: 68 })
+assert.deepEqual(corner.map(box => [box.x, box.y, box.height]), [[61, 68, 3]])
+const diagonalRun = wallFootprints(wallSite, { x: 58, y: 69 }, { x: 61, y: 66 })
+assert.deepEqual(diagonalRun.map(({ x, y, barrierAxis }) => [x, y, barrierAxis]), [
+  [58, 69, 'antidiagonal'], [59, 68, 'antidiagonal'], [60, 67, 'antidiagonal'], [61, 66, 'antidiagonal'],
+])
+assert.deepEqual(constructionCost('barrier', diagonalRun), [20, 0, 0])
+
+const poorWall = deployOperation(createOperation(trainingFields[0]))
+poorWall.stock[0] = 15
+assert.equal(placeWall(poorWall, wallStart, wallEnd, wallBuilders), 'Insufficient stock')
+const refundedWall = deployOperation(createOperation(trainingFields[0]))
+assert.equal(placeWall(refundedWall, wallStart, wallEnd, wallBuilders), '')
+cancelFoundation(refundedWall, refundedWall.structures.at(-1)!)
+assert.equal(refundedWall.stock[0], 112, 'an unstarted medium section refunds its own eight materials')
 const beforeInvalid = [...wallSite.stock]
 const countBeforeInvalid = wallSite.structures.length
 assert.ok(placeWall(wallSite, { x: 60, y: 77 }, { x: 64, y: 77 }, wallBuilders))

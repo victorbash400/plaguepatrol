@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -419,7 +419,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     if (!blueprint) return
     const snapped = { x: Math.floor(point.x), y: Math.floor(point.y) }
     const anchor = blueprint.wallAnchor ?? dragAnchor
-    if (blueprint.kind === 'barrier' && queued && !anchor) {
+    if (blueprint.kind === 'barrier' && !anchor) {
       setBlueprint({ ...blueprint, point: snapped, wallAnchor: snapped })
       return
     }
@@ -428,7 +428,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       : place(state, blueprint.kind, foundation(blueprint.kind, snapped, blueprint.facing), selected, queued)
     state.message = error || 'Foundation placed. Builders are on their way.'
     if (!error) {
-      setBlueprint(queued ? { ...blueprint, point: snapped, wallAnchor: undefined } : undefined)
+      const end = anchor && blueprint.kind === 'barrier' ? wallEndpoint(anchor, snapped) : undefined
+      setBlueprint(queued ? { ...blueprint, point: end ?? snapped, wallAnchor: end } : undefined)
       startOnOrder()
     }
     refresh(tick => tick + 1)
@@ -508,7 +509,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     }
     start.to = point
     start.militaryOnly = event.altKey
-    if (start.kind === 'select' && Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) start.boxed = true
+    if (start.kind === 'select' && !start.boxed && Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) {
+      start.boxed = true
+      if (blueprint?.kind === 'barrier' && !blueprint.wallAnchor) {
+        const anchor = worldAt(start.from)
+        const wallAnchor = { x: Math.floor(anchor.x), y: Math.floor(anchor.y) }
+        setBlueprint(current => current?.kind === 'barrier' && !current.wallAnchor ? { ...current, wallAnchor } : current)
+      }
+    }
     if (start.kind === 'right' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > rightDragThreshold) start.kind = 'pan'
     if (start.kind === 'pan') pendingCamera.current = clampCamera({ ...camera,
       x: start.x - (point.x - start.from.x) / camera.zoom, y: start.y - (point.y - start.from.y) / camera.zoom })
@@ -787,6 +795,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     ? wallFootprints(state, blueprint.wallAnchor, blueprint.point)
     : [foundation(blueprint.kind, blueprint.point, blueprint.facing)])
   const buildProblem = blueprint && buildBoxes && previewConstructionError(state, buildBoxes, blueprint.kind)
+  const wallMaterials = blueprint?.wallAnchor ? constructionCost('barrier', buildBoxes ?? [])[0] : 0
   const focusObjective = (point: Position) => { focusPoint(point); canvas.current?.focus() }
   const objectives = [
     { icon: 'build', label: 'Command Post', detail: commandPost ? 'Base perimeter secured' : 'Restore the Command Post', done: !!commandPost, point: commandPost ?? origin },
@@ -928,8 +937,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|disabled|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
         {blueprint && <div className={styles.placement} data-valid={!buildProblem}>
           <FieldGlyph name="build" /> <span><strong>{buildings[blueprint.kind].name}</strong>
-          <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${(buildBoxes?.length ?? 0) * buildings.barrier.cost[0]} materials · ${buildProblem ?? 'Click end to place'}`
-            : buildProblem ?? (blueprint.kind === 'barrier' ? 'Drag a run or Shift-click its start · Right-click cancels'
+          <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${wallMaterials} materials · ${wallMaterials > state.stock[0]
+            ? `Need ${wallMaterials - state.stock[0]} more` : buildProblem ?? 'Click end · Shift continues'}`
+            : buildProblem ?? (blueprint.kind === 'barrier' ? 'Click the start or drag a run'
               : blueprint.kind === 'gate' ? 'Dry road · Crew passage'
                 : entranceLabels[blueprint.facing] + ' · R rotates')}</small></span>
         </div>}
@@ -976,12 +986,12 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <img className={styles.portrait} src={battleImage(buildings[facility.kind].art)} alt="" />
             <div><h2>{buildings[facility.kind].name}</h2>
               <span>{complete(facility) ? (facility.active ? 'Operational' : 'Built') : facility.integrity ? 'Under construction' : 'Disabled · needs repair'}</span>
-              {facility.work < buildings[facility.kind].seconds
-                ? <progress aria-label="Construction progress" max={buildings[facility.kind].seconds} value={facility.work} />
+              {facility.work < constructionWork(facility)
+                ? <progress aria-label="Construction progress" max={constructionWork(facility)} value={facility.work} />
                 : <meter aria-label="Facility integrity" min={0} max={100} value={facility.integrity} />}
-              <small>{facility.work < buildings[facility.kind].seconds
-                ? `${Math.floor(facility.work / buildings[facility.kind].seconds * 100)}% built`
-                : `${facility.integrity}% integrity · ${facility.queue.length} training`}</small></div>
+              <small>{facility.work < constructionWork(facility)
+                ? `${Math.floor(facility.work / constructionWork(facility) * 100)}% built`
+                : `${Math.ceil(facility.integrity)}% integrity · ${facility.queue.length} training`}</small></div>
           </> : selectedThreat ? <>
             <img className={styles.portrait} src={battleImage(field.threat.art)} alt="" />
             <div><h2>{field.threat.name}</h2><span>Hostile</span><small>{Math.ceil(selectedThreat.hp)} health</small></div>
@@ -1074,7 +1084,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <button type="button" onClick={() => setBlueprint(undefined)}>Cancel blueprint</button>
           </div>}
         </section>}
-        {facility && facility.work < buildings[facility.kind].seconds && <button type="button" onClick={() => {
+        {facility && facility.work < constructionWork(facility) && <button type="button" onClick={() => {
           cancelFoundation(state, facility); setTargetId(undefined)
         }}>Cancel {buildings[facility.kind].name} foundation</button>}
         {facility && salvageMaterials > 0 && <button type="button" onClick={() => {
@@ -1121,8 +1131,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
           aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
               && (item.kind === 'water' && unit.role === 'wash' || item.kind === 'annex' && unit.role === 'ipc' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
-          {buildings[item.kind].name}{item.work < buildings[item.kind].seconds ? ' · ' + Math.floor(item.work / buildings[item.kind].seconds * 100) + '%' : ''}
-          {item.integrity < 100 ? ' · ' + item.integrity + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}
+          {buildings[item.kind].name}{item.work < constructionWork(item) ? ' · ' + Math.floor(item.work / constructionWork(item) * 100) + '%' : ''}
+          {item.integrity < 100 ? ' · ' + Math.ceil(item.integrity) + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}
         </button>)}</div></>}
         </aside>}
         {(briefing || ended) && <aside className={styles.briefing} aria-label={ended ? 'Field debrief' : 'Operation briefing'}>

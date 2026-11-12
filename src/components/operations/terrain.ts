@@ -301,7 +301,7 @@ export function floodLowCrossing(terrain: Terrain) {
 
 export type Facing = 0 | 1 | 2 | 3
 export const nextFacing = (facing: Facing): Facing => facing === 3 ? 0 : facing === 0 ? 1 : facing === 1 ? 2 : 3
-export type Footprint = Position & { width: number; height: number; facing?: Facing; barrierAxis?: 'x' | 'y' }
+export type Footprint = Position & { width: number; height: number; facing?: Facing; barrierAxis?: 'x' | 'y' | 'diagonal' | 'antidiagonal' }
 
 export function entranceCells(box: Footprint) {
   if (box.facing === undefined) return []

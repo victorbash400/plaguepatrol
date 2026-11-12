@@ -214,7 +214,22 @@ export function evacuate(state: Operation) {
 }
 
 export const capacity = (state: Operation) => Math.min(42, 6 + state.structures.reduce((sum, item) => sum + (complete(item) ? buildings[item.kind].capacity : 0), 0))
-export const complete = (item: Building) => item.integrity > 0 && item.work >= buildings[item.kind].seconds
+const wallLength = (box: Footprint) => Math.max(box.width, box.height)
+
+export function constructionWork(item: Footprint & { kind: BuildingKind }) {
+  return item.kind === 'barrier' && wallLength(item) > 1 ? wallLength(item) * 4 : buildings[item.kind].seconds
+}
+
+export function constructionCost(kind: BuildingKind, boxes: Footprint[]): Stock {
+  if (kind === 'barrier') {
+    const materials = boxes.reduce((sum, box) => sum + (wallLength(box) === 1 ? buildings.barrier.cost[0] : wallLength(box) * 4), 0)
+    return [materials, 0, 0]
+  }
+  const [materials, supplies, kits] = buildings[kind].cost
+  return [materials * boxes.length, supplies * boxes.length, kits * boxes.length]
+}
+
+export const complete = (item: Building) => item.integrity > 0 && item.work >= constructionWork(item)
 export const canBuild = (crew: Crew) => crew.hp > 0 && (crew.role === 'engineer' || crew.role === 'crew')
 export const builderRate = (role: Role) => role === 'engineer' ? 1.4 : role === 'crew' ? 1 : 0
 export function operationWalkMask(terrain: Operation['terrain'], structures: Building[], pending: Footprint[] = []) {
@@ -290,29 +305,52 @@ function route(state: Operation, crew: Crew, goals: Position[], task: Task) {
   return true
 }
 
-export function wallFootprints(state: Operation, start: Position, end: Position) {
+export function wallEndpoint(start: Position, end: Position): Position {
   const x = Math.floor(start.x)
   const y = Math.floor(start.y)
   const dx = Math.floor(end.x) - x
   const dy = Math.floor(end.y) - y
-  const alongY = Math.abs(dy) > Math.abs(dx)
-  const distance = alongY ? dy : dx
-  const length = Math.min(maxWallPieces, Math.abs(distance) + 1)
-  const pieces = Array.from({ length }, (_, offset) => foundation('barrier', {
-    x: x + (alongY ? 0 : offset * Math.sign(distance)),
-    y: y + (alongY ? offset * Math.sign(distance) : 0),
-  }, alongY))
-  const existingEnd = (piece: Footprint) => state.structures.some(item =>
-    (item.kind === 'barrier' || item.kind === 'gate') && item.integrity > 0 && item.x === piece.x && item.y === piece.y
-      && (!item.barrierAxis || item.barrierAxis === piece.barrierAxis))
-  if (length > 1 && existingEnd(pieces[0])) pieces.shift()
-  if (pieces.length && length > 1 && existingEnd(pieces[pieces.length - 1])) pieces.pop()
+  const width = Math.abs(dx)
+  const depth = Math.abs(dy)
+  const diagonal = Math.min(width, depth) > Math.max(width, depth) * (Math.SQRT2 - 1)
+  if (diagonal) {
+    const span = Math.min(maxWallPieces - 1, Math.round((width + depth) / 2))
+    return { x: x + Math.sign(dx) * span, y: y + Math.sign(dy) * span }
+  }
+  const span = Math.min(maxWallPieces - 1, Math.max(width, depth))
+  return depth > width ? { x, y: y + Math.sign(dy) * span } : { x: x + Math.sign(dx) * span, y }
+}
+
+export function wallFootprints(state: Operation, start: Position, end: Position) {
+  const x = Math.floor(start.x)
+  const y = Math.floor(start.y)
+  const endpoint = wallEndpoint(start, end)
+  const stepX = Math.sign(endpoint.x - x)
+  const stepY = Math.sign(endpoint.y - y)
+  const distance = Math.max(Math.abs(endpoint.x - x), Math.abs(endpoint.y - y))
+  const diagonal = Boolean(stepX && stepY)
+  const axis = diagonal ? stepX === stepY ? 'diagonal' : 'antidiagonal' : stepY ? 'y' : 'x'
+  const existing = (point: Position) => state.structures.some(item =>
+    (item.kind === 'barrier' || item.kind === 'gate') && item.integrity > 0 && occupies(item, point))
+  let first = Number(existing({ x, y }))
+  const last = distance - Number(distance > 0 && existing(endpoint))
+  const pieces: Footprint[] = []
+  while (first <= last) {
+    const remaining = last - first + 1
+    const length = diagonal ? 1 : remaining === 4 ? 2 : Math.min(3, remaining)
+    const end = first + length - 1
+    pieces.push({
+      x: x + Math.min(first * stepX, end * stepX), y: y + Math.min(first * stepY, end * stepY),
+      width: stepX ? length : 1, height: stepY ? length : 1, barrierAxis: axis,
+    })
+    first += length
+  }
   return pieces
 }
 
 export function constructionError(state: Operation, boxes: Footprint[], kind: BuildingKind) {
   if (!boxes.length) return 'Extend the wall into an open cell'
-  if (!affordable(state, buildings[kind].cost.map(amount => amount * boxes.length))) return 'Insufficient stock'
+  if (!affordable(state, constructionCost(kind, boxes))) return 'Insufficient stock'
   for (const box of boxes) {
     const error = placementError(state, box, kind)
     if (error) return error
@@ -331,7 +369,7 @@ export function previewConstructionError(state: Operation, boxes: Footprint[], k
   const crewInside = state.crew.filter(unit => boxes.some(box => occupies(box, unit)))
     .map(unit => tileIndex(Math.floor(unit.x), Math.floor(unit.y))).sort((a, b) => a - b).join(',')
   const available = buildAvailability(state, kind)
-  const canAffordRun = affordable(state, buildings[kind].cost.map(amount => amount * boxes.length))
+  const canAffordRun = affordable(state, constructionCost(kind, boxes))
   const key = [kind, geometry, available, canAffordRun, baseTerritory(state)?.radius, crewInside].join('|')
   const cached = placementPreviews.get(state)
   if (cached?.walk === state.walk && cached.key === key) return cached.error
@@ -378,7 +416,7 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
   const placed = boxes.map((box): Building => ({
     ...box, id: 'building-' + state.nextId++, kind, work: 0, queue: [], integrity: 100, ward: 0, patients: 0, care: 0, samples: [], active: false,
   }))
-  spend(state, buildings[kind].cost.map(amount => amount * placed.length))
+  spend(state, constructionCost(kind, boxes))
   state.structures.push(...placed)
   state.walk = walk
   const orders = placed.map((item): Command => ({ point: { x: item.x, y: item.y }, target: item.id, action: 'construct' }))
@@ -397,12 +435,12 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
 }
 
 export function cancelFoundation(state: Operation, item: Building) {
-  const spec = buildings[item.kind]
-  if (operationEnded(state) || item.work >= spec.seconds || !state.structures.includes(item)) return
-  const refund = item.work === 0 ? 1 : .75 * (1 - item.work / spec.seconds)
-  spec.cost.forEach((cost, index) => { state.stock[index] += Math.floor(cost * refund) })
+  const work = constructionWork(item)
+  if (operationEnded(state) || item.work >= work || !state.structures.includes(item)) return
+  const refund = item.work === 0 ? 1 : .75 * (1 - item.work / work)
+  constructionCost(item.kind, [item]).forEach((cost, index) => { state.stock[index] += Math.floor(cost * refund) })
   removeStructure(state, item)
-  state.message = spec.name + ' foundation canceled.'
+  state.message = buildings[item.kind].name + ' foundation canceled.'
 }
 
 function removeStructure(state: Operation, item: Building) {
@@ -417,10 +455,10 @@ function removeStructure(state: Operation, item: Building) {
 }
 
 export function salvageValue(state: Operation, item: Building) {
-  if (operationEnded(state) || item.kind === 'command' || item.active || item.work < buildings[item.kind].seconds
+  if (operationEnded(state) || item.kind === 'command' || item.active || item.work < constructionWork(item)
     || item.queue.length || item.research || item.patients || item.samples.length || item.appointments?.length
     || state.crew.some(unit => unit.task?.target === item.id || unit.task?.depot === item.id)) return 0
-  return Math.floor(buildings[item.kind].cost[0] / 2)
+  return Math.floor(constructionCost(item.kind, [item])[0] / 2)
 }
 
 export function salvage(state: Operation, item: Building) {
@@ -444,7 +482,7 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
     else if (target.kind === 'home' && ['nurse', 'liaison', 'technician'].includes(unit.role)) kind = 'visit'
     else if (target.kind === state.prevention.site && unit.role === state.prevention.lead) kind = 'visit'
     else if ('work' in target) {
-      if (target.work < buildings[target.kind].seconds && canBuild(unit)) kind = 'build'
+      if (target.work < constructionWork(target) && canBuild(unit)) kind = 'build'
       else if (target.integrity < 100 && canBuild(unit)) kind = 'repair'
       else if (complete(target) && (target.kind === 'water' && unit.role === 'wash' || target.kind === 'annex' && unit.role === 'ipc')) kind = 'activate'
       else if (target.kind === 'clinic' && complete(target)) kind = 'recover'
@@ -1016,12 +1054,15 @@ function interceptsSwarm(barrier: Footprint, threat: Position, goal: Position) {
   const dy = goal.y - threat.y
   const distance = Math.hypot(dx, dy)
   if (!distance) return false
-  const point = center(barrier)
-  const x = point.x - threat.x
-  const y = point.y - threat.y
-  const ahead = (x * dx + y * dy) / distance
-  return ahead >= 0 && ahead <= Math.min(1.2, distance)
-    && Math.abs(x * dy - y * dx) / distance < .65
+  for (let row = barrier.y; row < barrier.y + barrier.height; row++) {
+    for (let column = barrier.x; column < barrier.x + barrier.width; column++) {
+      const x = column + .5 - threat.x
+      const y = row + .5 - threat.y
+      const ahead = (x * dx + y * dy) / distance
+      if (ahead >= 0 && ahead <= Math.min(1.2, distance) && Math.abs(x * dy - y * dx) / distance < .65) return true
+    }
+  }
+  return false
 }
 
 const hostileMasks = new WeakMap<boolean[], boolean[]>()
@@ -1079,7 +1120,9 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
       if (threat.ward > 0) continue
       threat.ward = 3
       if (obstruction) {
-        obstruction.integrity = Math.max(0, obstruction.integrity - (obstruction.kind === 'command' ? 2 : airborne ? 4 : 6))
+        const damage = obstruction.kind === 'command' ? 2 : airborne ? 4 : 6
+        const scale = obstruction.kind === 'barrier' ? wallLength(obstruction) : 1
+        obstruction.integrity = Math.max(0, Math.round((obstruction.integrity - damage / scale) * 100) / 100)
         if (!obstruction.integrity) {
           if (obstruction.kind !== 'command') {
             state.walk = operationWalkMask(state.terrain, state.structures)
@@ -1343,7 +1386,8 @@ export function advance(state: Operation, delta: number) {
         if (!target.integrity && target.kind === 'barrier' && state.crew.some(crew => occupies(target, crew))) continue
         const reopening = !target.integrity && (target.kind === 'barrier' || target.kind === 'gate')
         state.stock[0]--
-        target.integrity = Math.min(100, target.integrity + 8)
+        const scale = target.kind === 'barrier' ? wallLength(target) : 1
+        target.integrity = Math.min(100, Math.round((target.integrity + 8 / scale) * 100) / 100)
         task.elapsed = 0
         if (reopening) state.walk = operationWalkMask(state.terrain, state.structures)
       }
