@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, recipes, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, recipes, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -727,6 +727,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const builder = selectedUnits.some(unit => canBuild(unit) && !unit.retreat)
   const attacker = selectedUnits.some(unit => canAttack(state, unit))
   const sites = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop'), ...state.cargo]
+  const reservedSupplies = state.stock[1] - availableSupplies(state)
   const incoming = state.crew.reduce((total, unit) => {
     if (unit.load) total[unit.load.resource] += unit.load.amount
     return total
@@ -813,7 +814,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         <span>{field.location}</span>
       </div>
       <div className={styles.stock} aria-label="Field inventory">
-        {(['materials', 'supplies', 'kits'] as const).map((name, index) => <span key={name} title={name + (incoming[index] ? ' · +' + incoming[index] + ' carried' : '')}
+        {(['materials', 'supplies', 'kits'] as const).map((name, index) => <span key={name} title={name + (incoming[index] ? ' · +' + incoming[index] + ' carried' : '') + (index === 1 && reservedSupplies ? ' · ' + reservedSupplies + ' reserved for treatment' : '')}
           aria-label={name + ' ' + state.stock[index]}><FieldGlyph name={name} /><strong>{state.stock[index]}</strong>
           {incoming[index] > 0 && <small>+{incoming[index]}</small>}</span>)}
         <span title="Lab findings"><FieldGlyph name="inspect" /><strong>{state.confirmed.length}</strong></span>

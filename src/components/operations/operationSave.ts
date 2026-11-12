@@ -20,7 +20,7 @@ const crew = point.extend({
   id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
   pendingShot: z.object({ target: id, releaseAt: seconds }).optional(),
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
-  task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
+  task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), careReserved: z.boolean().optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
   acheUntil: seconds.optional(), reliefUntil: seconds.optional(),
   load: z.object({ resource: quantity.max(3), amount: quantity }).optional(),

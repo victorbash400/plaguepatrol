@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -360,12 +360,11 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
     if (pose) return pose
   }
-  const task = unit.task
-  if (!unit.path.length && (task?.kind === 'build' || task?.kind === 'repair') && (unit.role === 'crew' || unit.role === 'engineer')) {
-    const site = state.structures.find(item => item.id === task.target)
-    const towardSite = site ? site.x + site.width / 2 - site.y - site.height / 2 < unit.x - unit.y : flip
-    if (Math.floor(state.time * 4) % 3 !== 2) {
-      const pose = spriteBounds(`work-${unit.role}`, point, crewHeight + 7, towardSite)
+  const cue = activeWorkCue(state, unit)
+  if (cue) {
+    flip = cue.target.x - cue.target.y < unit.x - unit.y
+    if ((cue.kind === 'build' || cue.kind === 'repair') && (cue.contact || (cue.phase * 3) % 1 > .35)) {
+      const pose = spriteBounds(`work-${unit.role}`, point, crewHeight + 7, flip)
       if (pose) return pose
     }
   }
@@ -376,6 +375,43 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const width = crewHeight * frameWidth / image.naturalHeight
     return { image, x: point.x - width / 2, y: point.y - crewHeight + 3, width, height: crewHeight, flip,
       frame: moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1, frameWidth }
+  }
+}
+
+function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>) {
+  const target = project(cue.target, state.terrain)
+  const direction = target.x < point.x ? -1 : 1
+  const hand = point.x + direction * 12
+  const age = state.time - cue.at
+  const phase = cue.contact ? Math.min(1, age / .2) : (cue.phase * 4) % 1
+  if (cue.kind === 'heal' || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
+    const art = cue.kind === 'heal' ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
+    const image = sprite(art)
+    if (image.complete && image.naturalWidth) {
+      const x = cue.kind === 'heal' && cue.contact ? target.x : hand
+      const y = cue.kind === 'heal' && cue.contact ? target.y - 20 : point.y - 18 - 4 * Math.sin(phase * Math.PI)
+      ctx.drawImage(image, x - 7, y - 7, 14, 14)
+    }
+    return
+  }
+  if (cue.kind === 'chop' || cue.kind === 'mine') {
+    const swing = (phase - .5) * 2
+    ctx.save()
+    ctx.translate(hand, point.y - 19)
+    ctx.scale(direction, 1)
+    ctx.rotate(swing)
+    ctx.fillStyle = '#98704a'
+    ctx.fillRect(-1, -11, 2, 13)
+    ctx.fillStyle = '#d3c8ac'
+    if (cue.kind === 'chop') ctx.fillRect(0, -13, 6, 6)
+    else ctx.fillRect(-5, -12, 11, 2)
+    ctx.restore()
+  }
+  if (cue.contact) {
+    ctx.fillStyle = `rgba(235, 192, 132, ${(1 - phase) * .8})`
+    for (let index = 0; index < 3; index++) {
+      ctx.fillRect(hand + direction * index * 4, point.y - 10 - phase * 9 - index * 2, 2, 2)
+    }
   }
 }
 
@@ -676,13 +712,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.fillStyle = flare
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
 
-      } else if (!unit.path.length && (unit.task?.kind === 'build' || unit.task?.kind === 'repair')) {
-        const phase = (state.time * 3) % 1
-        if (phase > .42) {
-          ctx.fillStyle = `rgba(216, 170, 111, ${(1 - phase) * .7})`
-          for (let index = 0; index < 3; index++) ctx.fillRect(point.x + (flip ? -1 : 1) * (11 + index * 4), point.y - phase * 12 - index * 2, 2, 2)
-        }
       }
+      const cue = activeWorkCue(state, unit)
+      if (cue) drawWorkCue(ctx, state, point, cue)
       const mark = specialtyMarks[unit.role]
       if (mark) {
         ctx.fillStyle = '#ffe1a5'
