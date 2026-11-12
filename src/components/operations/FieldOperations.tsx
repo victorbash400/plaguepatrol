@@ -1017,7 +1017,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           <label className={styles.filter}>Filter crew and facilities <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
           <h2>Crew</h2>
         <div className={styles.actions}>{visibleCrew.map(unit => <button key={unit.id} type="button" aria-pressed={selected.includes(unit.id)} title={unit.hp + ' / ' + maxHealth(state, unit.role) + ' stamina · ' + Math.floor(unit.morale) + ' morale'}
-          onClick={event => { setSelected(event.shiftKey || multi ? [...new Set([...selected, unit.id])] : [unit.id]); setTargetId(undefined); focusPoint(unit); setIndexOpen(false) }}>
+          onClick={event => { setSelected(event.shiftKey || multi ? [...new Set([...selected, unit.id])] : [unit.id]); setTargetId(undefined); setIndexOpen(false) }}>
           {roles[unit.role].name} · {unit.hp ? unit.task?.waiting ? 'waiting for slot' : unit.task?.kind ?? 'idle' : 'down'}{unit.hp < maxHealth(state, unit.role) && unit.hp > 0 ? ' · ' + Math.ceil(unit.hp) + ' HP' : ''}{unit.orders?.length ? ' · ' + unit.orders.length + ' queued' : ''}
         </button>)}</div>
         <h2>Sites</h2>
@@ -1028,7 +1028,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           else setTargetId(site.id)
         }}>{site.name}{site.kind === 'cache' ? ' · ' + state.caches[site.id] : 'amount' in site && 'resource' in site && typeof site.resource === 'number' ? ` · ${site.amount} ${['materials', 'supplies', 'kits'][site.resource]}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>)}</div>
         {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
-          aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); focusPoint(item); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
+          aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
               && (item.kind === 'water' && unit.role === 'wash' || item.kind === 'annex' && unit.role === 'ipc' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
           {buildings[item.kind].name}{item.work < buildings[item.kind].seconds ? ' · ' + Math.floor(item.work / buildings[item.kind].seconds * 100) + '%' : ''}
           {item.integrity < 100 ? ' · ' + item.integrity + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}

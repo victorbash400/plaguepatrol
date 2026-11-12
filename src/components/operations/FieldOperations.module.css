@@ -4,6 +4,7 @@
   --parchment: #f5e4ca;
   --dock: #211419;
   --dial: clamp(116px, 13vw, 190px);
+  --dock-height: clamp(126px, 17vh, 166px);
   position: relative;
   isolation: isolate;
   flex: 1;
@@ -31,7 +32,7 @@
 .stock span, .clock { gap: 4px; white-space: nowrap; }
 .stock small { color: var(--gold); }
 .clock { padding-inline: 8px; border-inline: 1px solid #a5784477; }
-.layout { display: grid; position: relative; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0; }
+.layout { display: grid; position: relative; grid-template-rows: minmax(0, 1fr) var(--dock-height); flex: 1; min-height: 0; }
 .stage { position: relative; overflow: hidden; min-height: 0; }
 .stage canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .stage[data-mode='pan'] canvas { cursor: grab; }
@@ -64,7 +65,8 @@
   position: relative;
   display: grid;
   grid-template-columns: calc(var(--dial) + 39px) minmax(170px, .9fr) minmax(195px, 1fr) minmax(235px, 1.3fr);
-  min-height: clamp(126px, 17vh, 166px);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   min-width: 0;
   background: linear-gradient(115deg, #322025, #211419 66%);
   border-block: 1px solid var(--rim);
@@ -76,7 +78,7 @@
 .minimap { clip-path: circle(42%); touch-action: none; cursor: crosshair; }
 .mapTools { position: absolute; left: calc(var(--dial) + 4px); bottom: 7px; display: grid; gap: 2px; }
 .field .mapTools button { width: 30px; display: grid; place-items: center; padding: 1px; }
-.inspector, .roster, .panel { padding: 10px 11px; border-inline-start: 1px solid #a578446e; min-width: 0; }
+.inspector, .roster, .panel { padding: 10px 11px; border-inline-start: 1px solid #a578446e; min-width: 0; min-height: 0; }
 .inspector { display: flex; align-items: center; gap: 9px; }
 .inspector .portrait { width: clamp(55px, 6.5vw, 100px); aspect-ratio: 1; object-fit: contain; border: 1px solid var(--rim); border-radius: 4px; }
 .inspector meter { display: block; width: min(100%, 115px); margin: 4px 0; }
@@ -91,7 +93,7 @@
 .groups { flex-wrap: nowrap; }
 .field .groups button { min-height: 22px; padding: 2px 5px; border: 1px solid #a578447c; font-size: 11px; }
 .groups button[aria-pressed='true'] { text-decoration: underline; }
-.panel { position: relative; max-height: 174px; overflow: auto; }
+.panel { position: relative; overflow: auto; }
 .selectionBar strong { display: inline-flex; gap: 2px; align-items: center; color: var(--gold); }
 .selectionBar button, .buildPalette button {
   display: grid;
@@ -144,8 +146,8 @@
   .identity span { display: none; }
   .stock { order: 1; min-width: 75%; justify-content: space-around; }
   .clock { order: 1; }
-  .field { --dial: 86px; }
-  .dock { grid-template-columns: 116px 1fr; grid-template-rows: auto 1fr; min-height: 112px; }
+  .field { --dial: 86px; --dock-height: clamp(112px, 22vh, 152px); }
+  .dock { grid-template-columns: 116px 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .mapBay { grid-row: span 2; }
   .inspector { min-height: 0; padding: 3px 5px; gap: 6px; }
   .inspector:empty { display: none; }
@@ -153,7 +155,7 @@
   .inspector h2 { font-size: 13px; }
   .inspector span, .inspector small { display: inline; margin-right: 5px; font-size: 10px; }
   .inspector meter { display: none; }
-  .panel { grid-column: 2; max-height: 105px; padding: 5px; }
+  .panel { grid-area: 2 / 2; padding: 5px; }
   .objectives { top: 6px; left: 6px; padding: 5px; }
   .objectives h2 { font-size: 14px; }
   .objective { font-size: 11px; }
@@ -256,7 +258,6 @@
 .field .buildCatalog button:hover, .field .buildCatalog button[aria-pressed='true'] { border-color: var(--gold); }
 .field :is(.buildCatalog, .buildPalette) button[aria-disabled='true'] img { filter: grayscale(1); opacity: .4; }
 .field :is(.buildCatalog, .buildPalette) button[aria-disabled='true'] { cursor: default; }
-.panel:has(.buildCatalog) { max-height: min(29vh, 232px); }
 .catalogTooltip {
   position: fixed;
   z-index: 12;
@@ -280,7 +281,6 @@
 .placement { display: flex; align-items: center; gap: 6px; }
 .placement small { display: block; color: #eee0c6; }
 @container workspace (max-width: 550px) {
-  .panel:has(.buildCatalog) { max-height: min(27vh, 182px); }
   .selectionTray:has(.buildCatalog) { display: flex; flex-direction: column; }
   .buildCatalog { order: -1; grid-template-columns: repeat(auto-fill, minmax(31px, 1fr)); }
   .field .buildCatalog button { min-height: 29px; }
