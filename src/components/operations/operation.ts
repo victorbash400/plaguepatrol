@@ -88,6 +88,7 @@ export const upgrades = {
   satchel: { name: 'Expanded Satchel', facility: 'clinic', cost: [12, 10, 4], seconds: 22, technical: false },
   axle: { name: 'Reinforced Axle', facility: 'depot', cost: [10, 12, 6], seconds: 30, technical: true },
   fittings: { name: 'Sealed Fittings', facility: 'workshop', cost: [10, 12, 6], seconds: 30, technical: true },
+  hospital: { name: 'Upgrade to Hospital', facility: 'clinic', cost: [30, 18, 8], seconds: 32, technical: true },
   workflow: { name: 'Protected Workflow', facility: 'clinic', cost: [10, 12, 6], seconds: 30, technical: true },
   bench: { name: 'Parallel Bench', facility: 'lab', cost: [10, 12, 6], seconds: 30, technical: true },
   lantern: { name: 'Reinforced Lantern', facility: 'command', cost: [10, 12, 6], seconds: 30, technical: true },
@@ -106,7 +107,7 @@ type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'col
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
-type Building = Footprint & { admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
+type Building = Footprint & { hospital?: true; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type District = { id: string; fleaControlled: boolean; lotHeld?: boolean; replacementDelivered?: boolean; outreach?: number; immunizationDue?: number; habitat: number; pressure: number; coverage: number; trust: number; referrals: number }
 
@@ -532,7 +533,7 @@ export function salvage(state: Operation, item: Building) {
   if (!materials || !state.structures.includes(item)) return
   removeStructure(state, item)
   state.stock[0] += materials
-  fieldEvent(state, buildings[item.kind].name + ' salvaged for ' + materials + ' Materials.')
+  fieldEvent(state, facilityName(item) + ' salvaged for ' + materials + ' Materials.')
 }
 
 function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site | Building) {
@@ -727,7 +728,7 @@ export function setRally(state: Operation, item: Building, point: Position, targ
     item.rallyTarget = target?.id
     item.rallyOrders = undefined
   }
-  state.message = 'Rally set for ' + buildings[item.kind].name + '.'
+  state.message = 'Rally set for ' + facilityName(item) + '.'
   return true
 }
 
@@ -852,10 +853,29 @@ export function cancelTraining(state: Operation, item: Building, index: number) 
   item.queue.splice(index, 1)
 }
 
+export const hospitalCareMultiplier = 1.5
+
+export function facilityName(item: Building) {
+  return item.hospital ? 'Hospital' : buildings[item.kind].name
+}
+
+export function facilityArt(item: Building) {
+  return item.hospital ? 'field-hospital' : buildings[item.kind].art
+}
+
+export function researchCompleteOrQueued(state: Operation, item: Building, key: Upgrade) {
+  if (key === 'hospital') return item.hospital || item.research?.upgrade === key
+  return hasUpgrade(state, key) || state.structures.some(building => building.research?.upgrade === key)
+}
+
+export function researchWaitingForStaff(state: Operation, item: Building) {
+  return item.research?.upgrade === 'hospital' && !clinicStaffed(state, item)
+}
+
 export function researchAvailability(state: Operation, item: Building, key: Upgrade) {
   const research = upgrades[key]
   if (operationEnded(state) || research.facility !== item.kind || !complete(item)) return 'Complete the facility first'
-  if (hasUpgrade(state, key) || state.structures.some(building => building.research?.upgrade === key)) return 'Already researched or queued'
+  if (researchCompleteOrQueued(state, item, key)) return 'Already researched or queued'
   if (item.queue.length || item.research) return 'Needs an idle facility'
   if (!affordable(state, research.cost)) return 'Insufficient stock'
   if (research.technical && !state.confirmed.length) return 'Needs a lab finding'
@@ -867,7 +887,7 @@ export function upgrade(state: Operation, item: Building, key: Upgrade) {
   const research = upgrades[key]
   const materialsPaid = spend(state, research.cost)
   item.research = { upgrade: key, remaining: research.seconds, materialsPaid }
-  state.message = research.name + ' research started.'
+  state.message = key === 'hospital' ? 'Hospital conversion queued.' : research.name + ' research started.'
 }
 
 const hasUpgrade = (state: Operation, key: Upgrade) => state.upgrades.includes(key) || key === 'harness' && state.upgraded
@@ -1440,7 +1460,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
             state.walk = operationWalkMask(state.terrain, state.structures)
             for (const enemy of state.wraiths) enemy.nextRouteAt = undefined
           }
-          fieldEvent(state, obstruction.kind === 'command' ? 'Command Post disabled.' : buildings[obstruction.kind].name + ' breached.')
+          fieldEvent(state, obstruction.kind === 'command' ? 'Command Post disabled.' : facilityName(obstruction) + ' breached.')
         }
       } else if (nearby) {
         nearby.hp = Math.max(0, nearby.hp - 2)
@@ -1884,7 +1904,7 @@ export function advance(state: Operation, delta: number) {
     }
     if (careFacility(item) && item.patients && availableSupplies(state) >= 2) {
       const staff = state.crew.filter(unit => unit.role === 'nurse' && unit.hp && !unit.path.length && within(unit, center(item), 4)).length
-      item.care += delta * Math.min(staff, item.patients, hasUpgrade(state, 'workflow') ? 3 : 2)
+      item.care += delta * Math.min(staff, item.patients, hasUpgrade(state, 'workflow') ? 3 : 2) * (item.hospital ? hospitalCareMultiplier : 1)
       if (item.care >= 18) {
         item.patients--
         item.dischargedAt = state.time
@@ -1895,13 +1915,14 @@ export function advance(state: Operation, delta: number) {
       }
     }
     if (item.research) {
-      if (!complete(item)) continue
+      if (!complete(item) || researchWaitingForStaff(state, item)) continue
       item.research.remaining -= delta
       if (item.research.remaining > 0) continue
       const key = item.research.upgrade
-      state.upgrades.push(key)
+      if (key === 'hospital') item.hospital = true
+      else state.upgrades.push(key)
       if (key === 'lantern') for (const unit of state.crew) if (unit.role === 'rifleman' && unit.hp) unit.hp += 15
-      state.message = upgrades[key].name + ' research completed.'
+      state.message = key === 'hospital' ? 'Hospital conversion completed.' : upgrades[key].name + ' research completed.'
       item.research = undefined
       continue
     }
@@ -1910,7 +1931,7 @@ export function advance(state: Operation, delta: number) {
     job.remaining -= delta
     if (job.remaining > 0) continue
     const exit = accessCells(item).find(point => walkFor(state, job)[tileIndex(point.x, point.y)])
-    if (!exit) { job.remaining = 0; state.message = buildings[item.kind].name + ' exit is blocked.'; continue }
+    if (!exit) { job.remaining = 0; state.message = facilityName(item) + ' exit is blocked.'; continue }
     const unit: Crew = { x: exit.x + .5, y: exit.y + .5, role: job.role, id: 'crew-' + state.nextId++, path: [], morale: 75, hp: maxHealth(state, job.role), ward: 0 }
     state.crew.push(unit)
     item.queue.shift()

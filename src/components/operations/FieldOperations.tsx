@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -723,7 +723,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const salvageMaterials = facility ? salvageValue(state, facility) : 0
   const rosterQuery = query.trim().toLowerCase()
   const visibleCrew = state.crew.filter(unit => roles[unit.role].name.toLowerCase().includes(rosterQuery))
-  const visibleFacilities = state.structures.filter(item => buildings[item.kind].name.toLowerCase().includes(rosterQuery))
+  const visibleFacilities = state.structures.filter(item => facilityName(item).toLowerCase().includes(rosterQuery))
   const selectedUnits = state.crew.filter(unit => selected.includes(unit.id))
   const builder = selectedUnits.some(unit => canBuild(unit) && !unit.retreat)
   const attacker = selectedUnits.some(unit => canAttack(state, unit))
@@ -988,15 +988,17 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               {lead.load && <small>{lead.load.amount} {cargoName(lead.load)} carried</small>}
               {builderRate(lead.role) > 0 && <small>Build rate {builderRate(lead.role)} work/s</small>}</div>
           </> : facility ? <>
-            <img className={styles.portrait} src={battleImage(buildings[facility.kind].art)} alt="" />
-            <div><h2>{buildings[facility.kind].name}</h2>
+            <img className={styles.portrait} src={battleImage(facilityArt(facility))} alt="" />
+            <div><h2>{facilityName(facility)}</h2>
               <span>{complete(facility) ? (facility.active ? 'Operational' : 'Built') : facility.integrity ? 'Under construction' : 'Disabled · needs repair'}</span>
               {facility.work < constructionWork(facility)
                 ? <progress aria-label="Construction progress" max={constructionWork(facility)} value={facility.work} />
                 : <meter aria-label="Facility integrity" min={0} max={100} value={facility.integrity} />}
               <small>{facility.work < constructionWork(facility)
                 ? `${Math.floor(facility.work / constructionWork(facility) * 100)}% built`
-                : `${Math.ceil(facility.integrity)}% integrity${buildings[facility.kind].trains.length ? ' · ' + facility.queue.length + ' training' : ''}`}</small></div>
+                : `${Math.ceil(facility.integrity)}% integrity${buildings[facility.kind].trains.length ? ' · ' + facility.queue.length + ' training' : ''}`}</small>
+              {facility.hospital && <small>{Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
+            </div>
           </> : selectedThreat ? <>
             <img className={styles.portrait} src={battleImage(field.threat.art)} alt="" />
             <div><h2>{field.threat.name}</h2><span>Hostile</span><small>{Math.ceil(selectedThreat.hp)} health</small></div>
@@ -1092,10 +1094,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         </section>}
         {facility && facility.work < constructionWork(facility) && <button type="button" onClick={() => {
           cancelFoundation(state, facility); setTargetId(undefined)
-        }}>Cancel {buildings[facility.kind].name} foundation</button>}
+        }}>Cancel {facilityName(facility)} foundation</button>}
         {facility && salvageMaterials > 0 && <button type="button" onClick={() => {
           salvage(state, facility); setTargetId(undefined)
-        }}>Salvage {buildings[facility.kind].name} · recover {salvageMaterials} Materials</button>}
+        }}>Salvage {facilityName(facility)} · recover {salvageMaterials} Materials</button>}
         {facility && complete(facility) && <><div className={styles.buildPalette} aria-label="Training">{buildings[facility.kind].trains.map(role => {
           const locked = trainingAvailability(state, facility, role)
           return <button key={role} type="button" aria-label={'Train ' + roles[role].name} aria-disabled={Boolean(locked)}
@@ -1133,7 +1135,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <FieldGlyph name="kits" />Treat with kit
           </button>}
           {facility.kind === 'clinic' && <>
-            <small>{clinicStaffed(state, facility) ? 'Nurse on duty' : 'Needs Nurse at Clinic'}</small>
+            <small>{clinicStaffed(state, facility) ? 'Nurse on duty' : 'Needs Nurse on duty'}</small>
             <small>{state.materialStock.timber} Timber · {state.herbs} Herbs{incoming[3] ? ` (+${incoming[3]} carried)` : ''} · {state.reliefPacks} Relief Packs</small>
             <button type="button" disabled={!clinicReliefPatient(state, facility)}
               title="Use one Relief Pack on a crew member with Ache at a staffed Clinic"
@@ -1147,8 +1149,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             {recipes[job.recipe].name} · {Math.ceil(job.remaining)}s{index === 0 && productionWaitingForStaff(state, facility) ? ' · Needs Nurse' : ''} ×
           </button>)}
           {(Object.keys(upgrades) as (keyof typeof upgrades)[]).filter(key =>
-            upgrades[key].facility === facility.kind && (key !== 'shelters' || shelter) && !state.upgrades.includes(key) && !(key === 'harness' && state.upgraded)
-            && !state.structures.some(item => item.research?.upgrade === key)).map(key => {
+            upgrades[key].facility === facility.kind && (key !== 'shelters' || shelter) && !researchCompleteOrQueued(state, facility, key)).map(key => {
             const research = upgrades[key]
             const unavailable = researchAvailability(state, facility, key)
             const cost = research.cost.flatMap((amount, index) => amount ? [`${amount} ${cargoNames[index]}`] : [])
@@ -1156,10 +1157,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               onClick={() => { upgrade(state, facility, key); refresh(tick => tick + 1) }}>
               <span><FieldGlyph name="repair" /><strong>{research.name}</strong></span>
               <small>{cost.join(' · ')} · {research.seconds}s</small>
+              {key === 'hospital' && <small>Requires a Nurse on duty · {Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
               {unavailable && <small>{unavailable}</small>}
             </button>
           })}
-          {facility.research && <button type="button" onClick={() => { cancelResearch(state, facility); refresh(tick => tick + 1) }}>Cancel {upgrades[facility.research.upgrade].name} · {Math.ceil(facility.research.remaining)}s</button>}
+          {facility.research && <button type="button" onClick={() => { cancelResearch(state, facility); refresh(tick => tick + 1) }}>
+            Cancel {facility.research.upgrade === 'hospital' ? 'Hospital conversion' : upgrades[facility.research.upgrade].name} · {Math.ceil(facility.research.remaining)}s
+            {researchWaitingForStaff(state, facility) && ' · Needs Nurse'}
+          </button>}
           {facility.queue.map((job, index) => <div key={index} className={styles.actions}>
             <button type="button" onClick={() => cancelTraining(state, facility, index)}>Cancel {roles[job.role].name} · {Math.ceil(job.remaining)}s</button>
             {index > 0 && <button type="button" disabled={facility.queue[index - 1].remaining < roles[facility.queue[index - 1].role].seconds}
@@ -1190,7 +1195,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
           aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
               && (item.kind === 'water' && !item.active && unit.role === 'engineer' || item.kind === 'annex' && !item.active && unit.role === 'nurse' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
-          {buildings[item.kind].name}{item.work < constructionWork(item) ? ' · ' + Math.floor(item.work / constructionWork(item) * 100) + '%' : ''}
+          {facilityName(item)}{item.work < constructionWork(item) ? ' · ' + Math.floor(item.work / constructionWork(item) * 100) + '%' : ''}
           {item.integrity < 100 ? ' · ' + Math.ceil(item.integrity) + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}
         </button>)}</div></>}
         </aside>}

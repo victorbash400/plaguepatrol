@@ -1207,6 +1207,58 @@ assert.equal(afterRelief.reliefPacks, 2)
 assert.equal(hasAche(afterRelief, afterRelief.crew[0]), false)
 console.log('Verified herb cargo, staffed Relief Pack production and refunds, and single use across checkpoints.')
 
+const { facilityName, facilityArt, researchAvailability, researchWaitingForStaff } = await import('../src/components/operations/operation')
+const hospitalState = deployOperation(createOperation(trainingFields[0]))
+const conversionClinic: typeof hospitalState.structures[number] = {
+  ...reliefClinic, patients: 1, care: 4, rally: { x: 57, y: 85 },
+}
+const otherClinic = { ...conversionClinic, ...foundation('clinic', { x: 63, y: 84 }, 0), id: 'other-clinic', patients: 0 }
+hospitalState.structures.push(conversionClinic, otherClinic)
+assert.equal(researchAvailability(hospitalState, conversionClinic, 'hospital'), 'Needs a lab finding')
+hospitalState.confirmed.push('hospital-test')
+const conversionStock = [...hospitalState.stock]
+const conversionMaterials = { ...hospitalState.materialStock }
+upgrade(hospitalState, conversionClinic, 'hospital')
+assert.deepEqual(hospitalState.stock, conversionStock.map((amount, index) => amount - [30, 18, 8][index]))
+assert.equal(researchAvailability(hospitalState, otherClinic, 'hospital'), undefined, 'Hospital conversion is per Clinic')
+assert.equal(researchWaitingForStaff(hospitalState, conversionClinic), true)
+advance(hospitalState, .05)
+assert.equal(conversionClinic.research?.remaining, 32)
+cancelResearch(hospitalState, conversionClinic)
+assert.deepEqual(hospitalState.stock, conversionStock)
+assert.deepEqual(hospitalState.materialStock, conversionMaterials)
+upgrade(hospitalState, conversionClinic, 'hospital')
+const dutyNurse = hospitalState.crew.find(unit => unit.role === 'nurse')!
+Object.assign(dutyNurse, accessCells(conversionClinic)[0])
+assert.equal(researchWaitingForStaff(hospitalState, conversionClinic), false)
+advance(hospitalState, .05)
+assert.ok(conversionClinic.research!.remaining < 32)
+conversionClinic.research!.remaining = .05
+assert.ok(saveOperation('hospital-conversion', hospitalState))
+const finishingHospital = restoreOperation('hospital-conversion', hospitalState.field)
+const converted = finishingHospital.structures.find(item => item.id === conversionClinic.id)!
+const beforeConversionCare = converted.care
+advance(finishingHospital, .05)
+assert.equal(facilityName(converted), 'Hospital')
+assert.equal(facilityArt(converted), 'field-hospital')
+assert.deepEqual(converted.rally, conversionClinic.rally)
+assert.equal(converted.patients, 1)
+assert.ok(Math.abs(converted.care - beforeConversionCare - .05) < 1e-6)
+assert.equal(converted.research, undefined)
+assert.equal(researchAvailability(finishingHospital, converted, 'hospital'), 'Already researched or queued')
+assert.ok(saveOperation('hospital-converted', finishingHospital))
+const staffedHospital = restoreOperation('hospital-converted', hospitalState.field)
+const restoredHospital = staffedHospital.structures.find(item => item.id === converted.id)!
+const careBeforeHospitalTick = restoredHospital.care
+const hospitalSupplies = staffedHospital.stock[1]
+advance(staffedHospital, .05)
+assert.ok(Math.abs(restoredHospital.care - careBeforeHospitalTick - .075) < 1e-6)
+for (let i = 0; i < 240; i++) advance(staffedHospital, .05)
+assert.equal(restoredHospital.patients, 0)
+assert.equal(staffedHospital.stock[1], hospitalSupplies - 2)
+assert.equal(staffedHospital.served, finishingHospital.served + 1)
+console.log('Verified independent Hospital conversion, Nurse staffing, refunds, and referral care across checkpoints.')
+
 const { activeWorkCue, availableSupplies } = await import('../src/components/operations/operation')
 const workField = deployOperation(createOperation(trainingFields[0]))
 const [workPatient, , workEngineer, , workNurse] = workField.crew

@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -285,7 +285,7 @@ function sceneActors(state: Operation, visible: (point: Position) => boolean, si
         : site.deposit === 'stone' ? 56 : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
       active: site.kind !== 'cache' || state.caches[site.id] > 0,
     })),
-    ...state.structures.filter(visible).map(item => ({ ...item, art: buildings[item.kind].art, heightPx: buildingHeight(item.kind), active: complete(item) })),
+    ...state.structures.filter(visible).map(item => ({ ...item, art: facilityArt(item), heightPx: item.hospital ? 103 : buildingHeight(item.kind), active: complete(item) })),
   ]
   return [
     ...props.map(item => ({ id: item.id, anchor: { x: item.x + item.width / 2, y: item.y + item.height / 2 }, art: item.art, size: item.heightPx, item, unit: undefined })),

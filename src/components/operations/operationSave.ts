@@ -32,11 +32,12 @@ const structures = cell.extend({
   id, materialsPaid: materialReceipt.optional(), kind: z.enum(Object.keys(buildings) as (keyof typeof buildings)[]),
   width: quantity.min(1).max(4), height: quantity.min(1).max(4), barrierAxis: z.enum(['x', 'y', 'diagonal', 'antidiagonal']).optional(), facing: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(), work: seconds,
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0), admission: z.object({ at: seconds, from: point, to: point }).optional(), dischargedAt: seconds.optional(),
-  active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
+  hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
   queue: z.array(z.object({ role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
   production: z.array(z.object({ recipe: z.enum(['provisions', 'kits', 'relief']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
-}).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize)
+}).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize
+  && (!item.hospital || item.kind === 'clinic'))
 
 const checkpoint = z.object({
   version: z.union([z.literal(1), z.literal(2)]),
