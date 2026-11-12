@@ -2,7 +2,7 @@ import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, spriteAtlas } from './spriteAtlas'
+import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, spriteAtlas, walkFrame } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -481,7 +481,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       const pose = characterAtlas('gatherer', cue.kind, point, facing, frame)
       if (pose) return pose
     } else if (unit.load) {
-      const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
+      const frame = moving ? walkFrame(unit.stride) : 0
       const pose = characterAtlas('gatherer', 'carry', point, facing, frame)
       if (pose) return pose
     }
@@ -491,9 +491,14 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const pose = characterAtlas('crew', cue.kind === 'collect' ? 'collect' : 'build', point, facing, frame)
     if (pose) return pose
   }
+  if (unit.role === crewCarry.actor && unit.task?.kind === 'haul') sprite('crew-atlas-carry')
+  if (unit.role === crewCarry.actor && unit.load) {
+    const pose = characterAtlas(crewCarry.actor, crewCarry.clip, point, facing, walkFrame(unit.stride))
+    if (pose) return pose
+  }
   if (unit.role !== 'rifleman' || !strike && !unit.pendingShot) {
     const row = cue ? spriteFacing(unit, cue.target) : facing
-    const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
+    const frame = moving ? walkFrame(unit.stride) : 0
     const pose = characterAtlas(unit.role, moving ? 'walk' : 'neutral', point, row, frame)
     if (pose) return pose
   }
@@ -918,7 +923,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       }
       const cue = activeWorkCue(state, unit)
       const unloading = cue?.kind === 'unload' && unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload')
-      const carrying = unit.role === 'gatherer' && !!unit.load && animation?.image === sprite('gatherer-atlas-carry')
+      const carrying = unit.load && (unit.role === crewCarry.actor || unit.role === 'gatherer')
+        && animation?.image === sprite(`${unit.role}-atlas-carry`)
       const collecting = cue?.kind === 'collect' && unit.role === 'crew' && animation?.image === sprite('crew-atlas-collect')
       const gathering = unit.role === 'gatherer' && (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest')
         && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)

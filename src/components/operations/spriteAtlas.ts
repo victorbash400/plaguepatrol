@@ -52,3 +52,10 @@ export function nurseBuildFrame(phase: number, contact: boolean, repairing: bool
   if (contact) return nurseBuild.contactFrame
   return Math.min(nurseBuild.frames - 1, Math.floor(phase * (repairing ? nurseBuild.contactFrame : nurseBuild.frames) + 1e-9))
 }
+
+export const crewCarry = { actor: 'crew', clip: 'carry', loop: true } as const
+export const walkCycle = { frames: 8, distance: 1.2 } as const
+
+export function walkFrame(stride = 0) {
+  return Math.floor(stride * walkCycle.frames / walkCycle.distance) % walkCycle.frames
+}

@@ -2,7 +2,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
-import { engineerSiege, nurseBuild, nurseProtection } from './spriteAtlas'
+import { engineerSiege, nurseBuild, nurseProtection, walkCycle } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -1070,7 +1070,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
   }
   const displacement = Math.hypot(unit.x - fromX, unit.y - fromY)
   if (displacement > .001) {
-    unit.stride = ((unit.stride ?? 0) + displacement) % 1.2
+    unit.stride = ((unit.stride ?? 0) + displacement) % walkCycle.distance
     unit.movedAt = state.time
     unit.facingLeft = unit.x - fromX < unit.y - fromY
     unit.facing = spriteFacing({ x: fromX, y: fromY }, unit)

@@ -1567,6 +1567,45 @@ stopOrders(buildingWork, [builderUnit.id])
 assert.equal(activeWorkCue(buildingWork, builderUnit), undefined)
 console.log('Verified work cues at arrival, heal reservation cancellation and contact after restore, gather contact, and construction interruption.')
 
+const { walkCycle, walkFrame } = await import('../src/components/operations/spriteAtlas')
+const carryField = deployOperation(createOperation(trainingFields[0]))
+const crewCarrier = carryField.crew[0]
+const crewCache = carryField.terrain.sites.find(site => site.id === 'materials')!
+const crewPickup = accessCells(crewCache)[0]
+Object.assign(crewCarrier, { x: crewPickup.x + .5, y: crewPickup.y + .5 })
+carryField.caches.materials = 12
+const depositedBefore = carryField.stock[0]
+const timberBefore = carryField.materialStock.timber
+order(carryField, [crewCarrier.id], crewCache, crewCache)
+for (let step = 0; step < 180 && !crewCarrier.movedAt; step++) advance(carryField, .05)
+assert.ok(crewCarrier.movedAt && crewCarrier.stride)
+assert.deepEqual(crewCarrier.load, { resource: 0, amount: 12, material: 'timber' })
+assert.equal(carryField.stock[0], depositedBefore)
+assert.ok(saveOperation('field-crew-carry', carryField))
+const carryReplay = restoreOperation('field-crew-carry', carryField.field)
+const replayCarrier = carryReplay.crew[0]
+assert.equal(replayCarrier.movedAt, crewCarrier.movedAt)
+const loadedFrames = new Set<number>()
+for (let step = 0; step < 600 && crewCarrier.load; step++) {
+  assert.deepEqual(replayCarrier.load, crewCarrier.load)
+  assert.deepEqual(replayCarrier.path, crewCarrier.path)
+  assert.equal(replayCarrier.facing, crewCarrier.facing)
+  assert.equal(replayCarrier.stride, crewCarrier.stride)
+  assert.equal(carryReplay.stock[0], depositedBefore)
+  if (crewCarrier.path.length) loadedFrames.add(walkFrame(crewCarrier.stride))
+  advance(carryField, .05)
+  advance(carryReplay, .05)
+}
+assert.equal(loadedFrames.size, walkCycle.frames)
+for (const run of [carryField, carryReplay]) {
+  assert.equal(run.crew[0].load, undefined)
+  assert.equal(run.stock[0], depositedBefore + 12)
+  assert.equal(run.materialStock.timber, timberBefore + 12)
+  advance(run, .05)
+  assert.equal(run.stock[0], depositedBefore + 12)
+}
+console.log('Verified loaded walk phase after reload and single Field Crew timber deposit.')
+
 const atlasDirections = [[1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0]]
 assert.deepEqual(atlasDirections.map(([x, y]) => spriteFacing({ x: 10, y: 10 }, { x: 10 + x, y: 10 + y })),
   [0, 1, 2, 3, 4, 5, 6, 7])
