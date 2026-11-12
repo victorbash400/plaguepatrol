@@ -32,7 +32,7 @@
 - [x] 11. Verify map layers, clock, movement, oriented construction, gates, and old checkpoints.
   - _Requirements: 1.4, 2.5, 3.3, 4.4, 5.2, 6.1, 6.3_
   - _Dependencies: 3, 6, 8, 9, 10_
-- [ ] 12. Run browser gameplay and repository checks and publish the verified slices.
+- [x] 12. Run browser gameplay and repository checks and publish the verified slices.
   - _Requirements: 6.2, 6.3, 6.4_
   - _Dependencies: 11_
 
@@ -41,6 +41,9 @@
 - The field operations suite covers authored scene stability, bridge and flood routes, fixed-tick fractions, group path legality, all entrance edges, saved orientation, and gate breach and repair.
 - The mission suite completes the supported exercises through their ordinary command and simulation paths.
 - The desktop browser run cycles all four facade directions and verifies placement, builder approach, construction, and Barracks recruitment.
+
+- Browser regression coverage also exercises selection, contextual right-click, Shift wall placement, stances, raid countdown, and speed controls. The desktop build run observed 30 fps at 1440 × 960.
+- The publication worktree passed `pnpm verify` before each gameplay batch. The tip of main was checked for excluded Markdown and reference images.
 
 ## Task Dependency Graph
 
