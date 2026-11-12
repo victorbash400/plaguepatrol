@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -269,6 +269,7 @@ const specialtyMarks: Partial<Record<Role, string>> = {
 }
 
 export const crewHeight = 40
+const outpostHeight = 89
 const buildingHeights: Partial<Record<BuildingKind, number>> = {
   command: 124, quarters: 86, depot: 57, clinic: 91, outreach: 68, workshop: 88,
   lab: 88, vector: 88, water: 60, lantern: 94, sentry: 104, skyward: 112, barrier: 25, barracks: 100,
@@ -287,7 +288,12 @@ function sceneActors(state: Operation, visible: (point: Position) => boolean, si
     })),
     ...state.structures.filter(visible).map(item => ({ ...item, art: facilityArt(item), heightPx: item.hospital ? 103 : buildingHeight(item.kind), active: complete(item) })),
   ]
+  const outpost = state.outpost
+  const enemy = outpost && outpost.hp > 0 && visible(outpost)
+    ? [{ id: outpost.id, anchor: outpost, art: hostileOutpost.art, size: outpostHeight, item: undefined, unit: undefined }]
+    : []
   return [
+    ...enemy,
     ...props.map(item => ({ id: item.id, anchor: { x: item.x + item.width / 2, y: item.y + item.height / 2 }, art: item.art, size: item.heightPx, item, unit: undefined })),
     ...state.crew.filter(unit => visible(positions?.get(unit.id) ?? unit)).map(unit => ({ id: unit.id, anchor: positions?.get(unit.id) ?? unit, art: unit.hp ? roles[unit.role].art : 'casualty', size: unit.hp ? crewHeight : 19, item: undefined, unit })),
   ].sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
@@ -313,12 +319,20 @@ function threatSize(state: Operation) {
 export function pickThreat(state: Operation, point: Position, camera: Camera, viewport: Viewport, positions?: ReadonlyMap<string, Position>) {
   const height = threatSize(state)
   const width = height * 1.35
-  return [...state.wraiths].reverse().find(threat => {
+  const mobile = [...state.wraiths].reverse().find(threat => {
     if (threat.hp <= 0) return false
     const anchor = toScreen(positions?.get(threat.id) ?? threat, camera, viewport, state.terrain)
     return Math.abs(anchor.x - point.x) <= width * camera.zoom / 2 + 5
       && point.y >= anchor.y - height * camera.zoom - 5 && point.y <= anchor.y + 6
   })
+  if (mobile) return mobile
+  const outpost = state.outpost
+  if (!outpost?.hp) return
+  const anchor = project(outpost, state.terrain)
+  const bounds = spriteBounds(hostileOutpost.art, anchor, outpostHeight)
+  const world = { x: camera.x + (point.x - viewport.width / 2) / camera.zoom,
+    y: camera.y + (point.y - viewport.height / 2) / camera.zoom }
+  if (bounds && opaqueAt(bounds, world)) return outpost
 }
 
 type SpriteFrame = { x: number; y: number; width: number; height: number }
@@ -365,8 +379,12 @@ const riflemanMuzzles = [
 
 const airborneThreat = (state: Operation) => state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
 
+function airborneShot(state: Operation, target?: Position) {
+  return airborneThreat(state) && (!state.outpost || !target || target.x !== state.outpost.x || target.y !== state.outpost.y)
+}
+
 function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: Position) {
-  const [x, y] = riflemanMuzzles[Number(airborneThreat(state))][spriteFacing(from, to)]
+  const [x, y] = riflemanMuzzles[Number(airborneShot(state, to))][spriteFacing(from, to)]
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
@@ -403,17 +421,17 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
         const pose = characterAtlas('rifleman', 'reload', point, recovery.facing, recovery.frame)
         if (pose) return pose
       } else {
-        const pose = characterAtlas('rifleman', 'aim', point, recovery.facing, Number(airborneThreat(state)))
+        const pose = characterAtlas('rifleman', 'aim', point, recovery.facing, Number(airborneShot(state, unit.strikeTarget)))
         if (pose) {
           const recoil = [1, .96, .91, .92, .94, .96, .98, 1][recovery.frame]
           return { ...pose, y: point.y + (pose.y - point.y) * recoil, height: pose.height * recoil }
         }
       }
     }
-    const aim = unit.pendingShot && state.wraiths.find(threat => threat.id === unit.pendingShot?.target)
+    const aim = unit.pendingShot && hostileTarget(state, unit.pendingShot.target)
     const target = strike ? unit.strikeTarget : aim
     if (target) {
-      const pose = characterAtlas('rifleman', 'aim', point, spriteFacing(unit, target), Number(airborneThreat(state)))
+      const pose = characterAtlas('rifleman', 'aim', point, spriteFacing(unit, target), Number(airborneShot(state, target)))
       if (pose) return pose
     }
   }
@@ -424,7 +442,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
     if (pose) return pose
   }
-  if (unit.role === 'engineer' && (cue?.kind === 'build' || cue?.kind === 'repair' || cue?.kind === 'activate')) {
+  if (unit.role === 'engineer' && (cue?.kind === 'build' || cue?.kind === 'repair' || cue?.kind === 'activate' || cue?.kind === 'siege')) {
     const activating = cue.kind === 'activate'
     const phase = activating ? (cue.phase * 3) % 1 : cue.phase
     const frames = activating ? 6 : 8
@@ -822,6 +840,18 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.fillStyle = actor.item.integrity > 35 ? '#e2ae58' : '#e26b55'
       ctx.fillRect(point.x - 15, barY + 1, 30 * actor.item.integrity / 100, 2)
     }
+    if (actor.id === hostileOutpost.id && state.outpost) {
+      const y = point.y - actor.size - 4
+      ctx.fillStyle = '#2e1820'
+      ctx.fillRect(point.x - 19, y, 38, 4)
+      ctx.fillStyle = '#ed9b82'
+      ctx.fillRect(point.x - 18, y + 1, 36 * state.outpost.hp / hostileOutpost.hp, 2)
+      if (marked || actor.id === hoverTarget) {
+        ctx.strokeStyle = '#ed9b82'
+        ctx.lineWidth = 1.5
+        ctx.strokeRect(point.x - 20, y - 1, 40, 6)
+      }
+    }
     const unit = actor.unit
     if (unit?.hp) {
       const flashTime = unit.role === 'rifleman' ? .1 : .24
@@ -904,7 +934,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     }
   }
   const raid = swarmSchedule(state)
-  if (raid && visible(raid.source)) {
+  if (raid && state.outpost?.hp !== 0 && visible(raid.source)) {
     const gate = project({ x: raid.source.x + .5, y: raid.source.y + .5 }, state.terrain)
     ctx.fillStyle = '#2e1820'
     ctx.strokeStyle = '#ef9a7c'
@@ -918,13 +948,15 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   }
   for (const shot of state.shots) {
     if (!visible(shot.from) && !visible(shot.to)) continue
-    const from = riflemanMuzzle(state, shot.from, shot.to, project(shot.from, state.terrain))
+    const origin = project(shot.from, state.terrain)
+    const from = shot.hostile ? { x: origin.x - 14, y: origin.y - outpostHeight * .55 }
+      : riflemanMuzzle(state, shot.from, shot.to, origin)
     const to = project(shot.to, state.terrain)
     const progress = Math.max(0, Math.min(1, (state.time - shot.launchedAt) / (shot.impactAt - shot.launchedAt)))
     const x = from.x + (to.x - from.x) * progress
-    const impactY = to.y - (airborneThreat(state) ? 21 : 15)
+    const impactY = to.y - (shot.target === hostileOutpost.id ? 38 : !shot.hostile && airborneShot(state, shot.to) ? 21 : 15)
     const y = from.y + (impactY - from.y) * progress
-    ctx.fillStyle = '#ffd594'
+    ctx.fillStyle = shot.hostile ? '#ee8778' : '#ffd594'
     ctx.fillRect(x - 2, y - 1, 4, 2)
   }
   for (const threat of state.wraiths) {

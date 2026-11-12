@@ -88,6 +88,7 @@ export const upgrades = {
   optics: { name: 'Field Optics', facility: 'command', cost: [12, 10, 4], seconds: 22, technical: false },
   satchel: { name: 'Expanded Satchel', facility: 'clinic', cost: [12, 10, 4], seconds: 22, technical: false },
   axle: { name: 'Reinforced Axle', facility: 'depot', cost: [10, 12, 6], seconds: 30, technical: true },
+  breach: { name: 'Breach Tools', facility: 'workshop', cost: [24, 12, 4], seconds: 26, technical: false },
   fittings: { name: 'Sealed Fittings', facility: 'workshop', cost: [10, 12, 6], seconds: 30, technical: true },
   hospital: { name: 'Upgrade to Hospital', facility: 'clinic', cost: [30, 18, 8], seconds: 32, technical: true },
   workflow: { name: 'Protected Workflow', facility: 'clinic', cost: [10, 12, 6], seconds: 30, technical: true },
@@ -103,14 +104,17 @@ type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { id?: string; target: string; releaseAt: number }
-type Shot = { id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
-type WorkKind = 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
+type Shot = { hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
+type WorkKind = 'siege' | 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
 type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
+type Outpost = Position & { id: 'hostile-outpost'; hp: number; nextShotAt: number }
+type CombatTarget = Wraith | Outpost
+export const hostileOutpost = { id: 'hostile-outpost', name: 'Raid Outpost', art: 'hostile-outpost', hp: 96, range: 6, damage: 5, cooldown: 3 } as const
 type District = { id: string; fleaControlled: boolean; lotHeld?: boolean; replacementDelivered?: boolean; outreach?: number; immunizationDue?: number; habitat: number; pressure: number; coverage: number; trust: number; referrals: number }
 
 type Playbook = {
@@ -195,7 +199,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   return {
     field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
-    wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
+    wraiths: [] as Wraith[], outpost: undefined as Outpost | undefined, shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
 }
@@ -212,7 +216,7 @@ export function deployOperation(state: Operation) {
     ...footprint, kind, id: 'building-' + state.nextId++, work: buildings[kind].seconds, integrity: 100, ward: 0, queue: [], patients: 0, care: 0, samples: [], active: false,
   })
   state.structures.push(starter('command', box))
-  state.walk = operationWalkMask(state.terrain, state.structures)
+  state.walk = fieldWalkMask(state)
   if (state.time === 0) {
     const gate = state.terrain.raidEntry.y
     const wallX = box.x + box.width + (state.terrain.layout === 'courtyard' ? 0 : 1)
@@ -224,7 +228,11 @@ export function deployOperation(state: Operation) {
       const segment = foundation('barrier', { x: wallX, y: gate + offset }, true)
       if (placementError(state, segment, 'barrier', true)) continue
       state.structures.push(starter('barrier', segment))
-      state.walk = operationWalkMask(state.terrain, state.structures)
+      state.walk = fieldWalkMask(state)
+    }
+    if (swarmSchedule(state)) {
+      state.outpost = placeHostileOutpost(state)
+      state.walk = fieldWalkMask(state)
     }
     state.message = 'Command Post online. Defend the perimeter and survey the districts.'
   }
@@ -278,6 +286,32 @@ export function operationWalkMask(terrain: Operation['terrain'], structures: Bui
   obstacles.push(...pending)
   return makeWalkMask(terrain, obstacles)
 }
+function outpostFootprint(point: Position): Footprint {
+  return { x: point.x - 1, y: point.y - 1, width: 2, height: 2 }
+}
+
+export function fieldWalkMask(state: Pick<Operation, 'terrain' | 'structures' | 'outpost'>, pending: Footprint[] = []) {
+  const outpost = state.outpost
+  const obstacles = outpost && outpost.hp > 0 ? [...pending, outpostFootprint(outpost)] : pending
+  return operationWalkMask(state.terrain, state.structures, obstacles)
+}
+
+function placeHostileOutpost(state: Operation): Outpost | undefined {
+  const entry = state.terrain.raidEntry
+  for (const dy of [-4, 4, -6, 6, -8, 8]) {
+    for (const dx of [0, 2, -2, 4, -4]) {
+      const anchor = { x: entry.x + dx, y: entry.y + dy }
+      const box = outpostFootprint(anchor)
+      const tiles = [{ x: box.x, y: box.y }, { x: box.x + 1, y: box.y }, { x: box.x, y: box.y + 1 }, { x: box.x + 1, y: box.y + 1 }]
+      if (tiles.every(point => inside(point) && state.walk[tileIndex(point.x, point.y)]
+        && state.terrain.tiles[tileIndex(point.x, point.y)] === 'earth' && !siteOccupied(state.terrain, point.x, point.y))
+        && accessCells(box).some(point => inside(point) && state.walk[tileIndex(point.x, point.y)])) {
+        return { ...anchor, id: hostileOutpost.id, hp: hostileOutpost.hp, nextShotAt: 0 }
+      }
+    }
+  }
+}
+
 export const availableSupplies = (state: Operation) => state.stock[1] - state.crew.filter(unit =>
   unit.hp > 0 && !unit.retreat && unit.task?.kind === 'heal' && unit.task.careReserved && !unit.task.kitClinic).length
 
@@ -446,7 +480,7 @@ export function previewConstructionError(state: Operation, boxes: Footprint[], k
   if (cached?.walk === state.walk && cached.key === key) return cached.error
   let error = constructionError(state, boxes, kind)
   if (!error) {
-    const walk = kind === 'gate' ? state.walk : operationWalkMask(state.terrain, state.structures, boxes)
+    const walk = kind === 'gate' ? state.walk : fieldWalkMask(state, boxes)
     if (!preservesServiceRoutes(state, walk, boxes)) error = 'This footprint would block a service route'
   }
   placementPreviews.set(state, { walk: state.walk, key, error })
@@ -466,7 +500,7 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
   if (error) return error
   const workers = state.crew.filter(unit => selected.includes(unit.id) && canBuild(unit, kind) && !unit.retreat)
   if (!workers.length) return 'Select a builder who can construct this facility'
-  const walk = operationWalkMask(state.terrain, state.structures, kind === 'gate' ? [] : boxes)
+  const walk = fieldWalkMask(state, kind === 'gate' ? [] : boxes)
   const first = boxes[0]
   const slots = accessCells(first)
   const entrances = entranceCells(first)
@@ -517,7 +551,7 @@ export function cancelFoundation(state: Operation, item: Building) {
 
 function removeStructure(state: Operation, item: Building) {
   state.structures = state.structures.filter(building => building !== item)
-  state.walk = operationWalkMask(state.terrain, state.structures)
+  state.walk = fieldWalkMask(state)
   for (const unit of state.crew) {
     unit.orders = unit.orders?.filter(order => order.target !== item.id)
     if (unit.task?.target !== item.id) continue
@@ -1184,7 +1218,7 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
     state.timber[site.id] = timberRemaining(state, site) - amount
     if (!state.timber[site.id]) {
       state.terrain = { ...state.terrain, sites: state.terrain.sites.filter(item => item !== site) }
-      state.walk = operationWalkMask(state.terrain, state.structures)
+      state.walk = fieldWalkMask(state)
     }
   } else state.caches[site.id] -= amount
   const material = crate?.material ?? (site.kind === 'tree' || site.id === 'materials' ? 'timber'
@@ -1258,19 +1292,20 @@ function finishPursuit(state: Operation, unit: Crew) {
   if (post && !unit.orders?.length) route(state, unit, [post], { kind: 'move', elapsed: 0 })
 }
 
-export function combatProfile(state: Operation, role: Role) {
-  const airborne = state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
+export function combatProfile(state: Operation, role: Role, target?: CombatTarget) {
+  if (target?.id === hostileOutpost.id && role === 'engineer' && hasUpgrade(state, 'breach')) return { range: 3.2, damage: 18, cooldown: 2.8 }
+  const airborne = target?.id !== hostileOutpost.id && (state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse')
   if (role === 'rifleman') return airborne
     ? { range: 6, damage: 5, cooldown: 2.1 }
     : { range: hasUpgrade(state, 'lantern') ? 9 : 8, damage: 8, cooldown: 2.9 }
   return { range: 2.5, damage: role === 'crew' || role === 'engineer' ? 2 : 1, cooldown: 2.6 }
 }
 
-function defenseProfile(state: Operation, unit: Crew) {
-  return combatProfile(state, unit.role)
+function defenseProfile(state: Operation, unit: Crew, target?: CombatTarget) {
+  return combatProfile(state, unit.role, target)
 }
 
-function attackApproach(state: Operation, unit: Crew, target: Wraith, range: number) {
+function attackApproach(state: Operation, unit: Crew, target: CombatTarget, range: number) {
   const walk = walkFor(state, unit)
   const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
   const fraction = (distance - range + .12) / distance
@@ -1286,8 +1321,8 @@ function attackApproach(state: Operation, unit: Crew, target: Wraith, range: num
   }
 }
 
-function engage(state: Operation, unit: Crew, target: Wraith) {
-  const { range } = defenseProfile(state, unit)
+function engage(state: Operation, unit: Crew, target: CombatTarget) {
+  const { range } = defenseProfile(state, unit, target)
   const path = within(unit, target, range) ? [] : attackApproach(state, unit, target, range)
   if (!path) return false
   unit.path = path
@@ -1299,7 +1334,7 @@ function engage(state: Operation, unit: Crew, target: Wraith) {
 export function attack(state: Operation, ids: string[], point: Position & { id?: string }, queued = false) {
   if (operationEnded(state)) return
   const target = point.id !== undefined
-    ? state.wraiths.find(item => item.hp > 0 && item.id === point.id)
+    ? hostileTarget(state, point.id)
     : nearestThreat(state, point, 2)
   const assigned = target && state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit)).filter(unit => {
     if (carryingPatient(unit)) return false
@@ -1314,7 +1349,7 @@ export function attack(state: Operation, ids: string[], point: Position & { id?:
     unit.guardPost = undefined
     return true
   })
-  state.message = assigned?.length ? queued ? 'Attack queued.' : 'Attack ordered.' : 'Choose a reachable wraith.'
+  state.message = assigned?.length ? queued ? 'Attack queued.' : 'Attack ordered.' : 'Choose a reachable enemy.'
 }
 
 export function canTreat(state: Operation, ids: string[], patient: Crew) {
@@ -1356,7 +1391,7 @@ export function treat(state: Operation, ids: string[], patient: Crew, queued = f
   state.message = 'No selected nurse can reach that unit.'
 }
 
-function attackGoals(state: Operation, target: Wraith, range: number, walk = state.walk) {
+function attackGoals(state: Operation, target: CombatTarget, range: number, walk = state.walk) {
   const goals: Position[] = []
   for (let y = Math.floor(target.y - range); y <= Math.floor(target.y + range); y++) {
     for (let x = Math.floor(target.x - range); x <= Math.floor(target.x + range); x++) {
@@ -1366,7 +1401,16 @@ function attackGoals(state: Operation, target: Wraith, range: number, walk = sta
   return goals
 }
 
+export function hostileTarget(state: Operation, id: string) {
+  if (id === hostileOutpost.id) return state.outpost && state.outpost.hp > 0 ? state.outpost : undefined
+  return state.wraiths.find(unit => unit.id === id && unit.hp > 0)
+}
+
 function nearestThreat(state: Operation, point: Position, range: number, id?: string) {
+  if (id === hostileOutpost.id) {
+    const outpost = hostileTarget(state, id)
+    return outpost && within(point, outpost, range) ? outpost : undefined
+  }
   let distanceSquared = range * range
   let nearest: Wraith | undefined
   for (const threat of state.wraiths) {
@@ -1385,10 +1429,51 @@ function resolveShots(state: Operation) {
   if (!state.shots.length) return
   state.shots = state.shots.filter(shot => {
     if (shot.impactAt > state.time) return true
-    const target = state.wraiths.find(item => item.id === shot.target && item.hp > 0)
-    if (target) target.hp -= shot.damage
+    if (shot.hostile) {
+      const unit = state.crew.find(item => item.id === shot.target && item.hp > 0)
+      if (unit) hurtCrew(state, unit, shot.damage)
+    } else {
+      const target = hostileTarget(state, shot.target)
+      if (target) damageHostile(state, target, shot.damage)
+    }
     return false
   })
+}
+
+function damageHostile(state: Operation, target: CombatTarget, damage: number) {
+  target.hp = Math.max(0, target.hp - damage)
+  if (target.id !== hostileOutpost.id || target.hp > 0) return
+  state.walk = fieldWalkMask(state)
+  fieldEvent(state, 'Raid Outpost destroyed. No further raids will spawn.')
+}
+
+function hurtCrew(state: Operation, unit: Crew, damage: number) {
+  unit.hp = Math.max(0, unit.hp - damage)
+  unit.hitAt = state.time
+  unit.morale = Math.max(0, unit.morale - 2)
+  if (unit.hp) return
+  const interrupted = unit.task?.district && state.districts.find(district => district.id === unit.task?.district)
+  if (interrupted) interrupted.referrals = Math.min(6, interrupted.referrals + 1)
+  dropCargo(state, unit)
+  unit.task = undefined
+  unit.path = []
+  unit.guardPost = undefined
+  unit.pendingShot = undefined
+  state.message = roles[unit.role].name + ' is down. Send a Field Nurse.'
+}
+
+function fireOutpost(state: Operation) {
+  const outpost = state.outpost
+  if (!outpost || !outpost.hp || state.time < outpost.nextShotAt) return
+  const target = state.crew.filter(unit => unit.hp > 0 && within(outpost, unit, hostileOutpost.range))
+    .sort((a, b) => Math.hypot(a.x - outpost.x, a.y - outpost.y) - Math.hypot(b.x - outpost.x, b.y - outpost.y))[0]
+  if (!target) return
+  state.shots.push({
+    id: 'shot-' + state.nextId++, hostile: true, target: target.id, damage: hostileOutpost.damage,
+    launchedAt: state.time, impactAt: Math.round((state.time + .4) * 1_000_000) / 1_000_000,
+    from: { x: outpost.x, y: outpost.y }, to: { x: target.x, y: target.y },
+  })
+  outpost.nextShotAt = state.time + hostileOutpost.cooldown
 }
 
 export function crewReaction(state: Operation, unit: Crew) {
@@ -1416,12 +1501,23 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
       unit.pendingShot = undefined
       continue
     }
-    const { range, damage, cooldown } = defenseProfile(state, unit)
+    const explicit = unit.task?.kind === 'attack' && unit.task.target ? hostileTarget(state, unit.task.target) : undefined
+    const { range, damage, cooldown } = defenseProfile(state, unit, explicit)
     if (pending) {
       const target = nearestThreat(state, unit, range, pending.target)
       if (!target || unit.task?.kind === 'attack' && unit.task.target !== pending.target) {
         unit.pendingShot = undefined
       } else {
+        if (unit.role === 'engineer' && target.id === hostileOutpost.id) {
+          const contact = state.time >= pending.releaseAt
+          workCue(state, unit, 'siege', target, Math.max(0, 1 - (pending.releaseAt - state.time) / .8), contact)
+          if (contact) {
+            damageHostile(state, target, damage)
+            unit.pendingShot = undefined
+            unit.guardUntil = state.time + cooldown
+          }
+          continue
+        }
         if (state.time < pending.releaseAt) continue
         const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
         const flightMs = Math.max(simulationStepMs, Math.ceil(distance / 20 * 1000 / simulationStepMs) * simulationStepMs)
@@ -1436,7 +1532,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         continue
       }
     }
-    if (!state.wraiths.length || (unit.guardUntil ?? 0) > state.time) continue
+    if ((!state.wraiths.length && !explicit) || (unit.guardUntil ?? 0) > state.time) continue
     if (unit.stance === 'pursue' && (!unit.task && !unit.path.length && !unit.orders?.length
       || unit.task?.kind === 'advance')) {
       const target = nearestThreat(state, unit, range + 4)
@@ -1448,10 +1544,12 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     }
     if (unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') continue
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
-    if (threat && unit.role === 'rifleman') {
-      unit.pendingShot = { id: 'shot-' + state.nextId++, target: threat.id, releaseAt: Math.round((state.time + .35) * 1000) / 1000 }
+    const breaching = threat?.id === hostileOutpost.id && unit.role === 'engineer' && hasUpgrade(state, 'breach')
+    if (threat && (unit.role === 'rifleman' || breaching)) {
+      const windup = breaching ? .8 : .35
+      unit.pendingShot = { id: 'shot-' + state.nextId++, target: threat.id, releaseAt: Math.round((state.time + windup) * 1000) / 1000 }
     } else if (threat) {
-      threat.hp -= damage
+      damageHostile(state, threat, damage)
       unit.guardUntil = state.time + cooldown
       unit.strikeAt = state.time
       unit.strikeTarget = { x: threat.x, y: threat.y }
@@ -1483,7 +1581,7 @@ export function swarmSchedule(state: Operation) {
   const { escalation, waveInterval: interval } = difficulties[state.difficulty]
   const first = state.field.trainingMap ? state.practiceRaidAt ?? escalation : escalation
   const next = first + Math.max(0, raidWaveIndex(state.time, first, interval) + 1) * interval
-  const exposed = state.districts.filter(district => !district.coverage)
+  const exposed = state.outpost?.hp === 0 ? [] : state.districts.filter(district => !district.coverage)
   return { first, next, interval, exposed, source: state.terrain.raidEntry }
 }
 
@@ -1547,6 +1645,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
     if (state.wraiths.length > countBefore) fieldEvent(state, airborne ? 'Swarm inbound.' : 'Wraiths inbound.', false)
   }
   wardThreats(state, delta, airborne)
+  fireOutpost(state)
   if (!state.wraiths.length) return
   const shelter = threatenedShelter(state)
   const shelterDistrict = shelter && state.districts.find(item => item.id === shelter.id)
@@ -1575,25 +1674,15 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
         obstruction.integrity = Math.max(0, Math.round((obstruction.integrity - damage / scale) * 100) / 100)
         if (!obstruction.integrity) {
           if (obstruction.kind !== 'command') {
-            state.walk = operationWalkMask(state.terrain, state.structures)
+            state.walk = fieldWalkMask(state)
             for (const enemy of state.wraiths) enemy.nextRouteAt = undefined
           }
           fieldEvent(state, obstruction.kind === 'command' ? 'Command Post disabled.' : facilityName(obstruction) + ' breached.')
         }
       } else if (nearby) {
-        nearby.hp = Math.max(0, nearby.hp - (isProtected(state, nearby) ? 1 : 2))
-        nearby.hitAt = state.time
-        if (!isProtected(state, nearby)) nearby.acheUntil = state.time + 12
-        nearby.morale = Math.max(0, nearby.morale - 2)
-        if (!nearby.hp) {
-          const interrupted = nearby.task?.district && state.districts.find(item => item.id === nearby.task?.district)
-          if (interrupted) interrupted.referrals = Math.min(6, interrupted.referrals + 1)
-          dropCargo(state, nearby)
-          nearby.task = undefined
-          nearby.path = []
-          nearby.guardPost = undefined
-          state.message = roles[nearby.role].name + ' is down. Send a Field Nurse.'
-        }
+        const protectedCrew = isProtected(state, nearby)
+        if (!protectedCrew) nearby.acheUntil = state.time + 12
+        hurtCrew(state, nearby, protectedCrew ? 1 : 2)
       } else if (shelterDistrict) {
         const reinforced = state.upgrades.includes('shelters')
         shelterDistrict.pressure = Math.min(100, shelterDistrict.pressure + (reinforced ? 1 : 4))
@@ -1679,7 +1768,7 @@ export function advance(state: Operation, delta: number) {
     }
     if (previous < floodAt && state.time >= floodAt) {
       state.terrain = floodLowCrossing(state.terrain)
-      state.walk = operationWalkMask(state.terrain, state.structures)
+      state.walk = fieldWalkMask(state)
       for (const unit of state.crew) {
         const cell = { x: Math.floor(unit.x), y: Math.floor(unit.y) }
         if (state.walk[tileIndex(cell.x, cell.y)]) continue
@@ -1712,8 +1801,8 @@ export function advance(state: Operation, delta: number) {
     if (state.crew.some(other => other.role === 'nurse' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
     if (unit.task?.kind === 'attack' && !unit.retreat) {
       const task = unit.task
-      const target = state.wraiths.find(item => item.id === task.target && item.hp > 0)
-      const { range } = defenseProfile(state, unit)
+      const target = task.target && hostileTarget(state, task.target)
+      const { range } = defenseProfile(state, unit, target || undefined)
       if (!target || unit.guardPost && !within(unit.guardPost, target, range + 5)) { finishPursuit(state, unit); continue }
       if (within(unit, target, range)) {
         unit.path = []
@@ -1790,7 +1879,7 @@ export function advance(state: Operation, delta: number) {
       const next = unit.orders?.shift()
       if (next) {
         if (next.action === 'attack') {
-          const threat = state.wraiths.find(item => item.id === next.target && item.hp > 0)
+          const threat = next.target && hostileTarget(state, next.target)
           if (threat) engage(state, unit, threat)
         } else if (next.action === 'heal') {
           const patient = state.crew.find(item => item.id === next.target)
@@ -1826,7 +1915,7 @@ export function advance(state: Operation, delta: number) {
       target.work += (count < 2 ? [1, .6][count] : .35 * .6 ** (count - 2)) * builderRate(unit.role) * delta
       working.set(target.id, count + 1)
       if (complete(target) && target.kind !== 'barrier') {
-        if (target.kind === 'gate') state.walk = operationWalkMask(state.terrain, state.structures)
+        if (target.kind === 'gate') state.walk = fieldWalkMask(state)
         fieldEvent(state, buildings[target.kind].name + ' opened.')
       }
     }
@@ -1891,7 +1980,7 @@ export function advance(state: Operation, delta: number) {
       target.integrity = Math.min(100, Math.round((target.integrity + 8 / scale) * 100) / 100)
       task.elapsed = 0
       workCue(state, unit, 'repair', center(target), 1, true)
-      if (reopening) state.walk = operationWalkMask(state.terrain, state.structures)
+      if (reopening) state.walk = fieldWalkMask(state)
     }
     if (task.kind === 'recover' && 'integrity' in target && task.elapsed >= 6) {
       if (availableSupplies(state) > 0 && unit.hp < maxHealth(state, unit.role)) {

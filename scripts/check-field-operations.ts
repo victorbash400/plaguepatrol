@@ -1402,6 +1402,61 @@ assert.equal(hasAche(vaccineDone, doseRecipient), false)
 assert.equal(hasAche(vaccineDone, undosed), true)
 console.log('Verified Protection Dose production, eligibility, staffing pauses, checkpoint contact, refunds and combat protection.')
 
+const { hostileOutpost, hostileTarget } = await import('../src/components/operations/operation')
+const siegeField = deployOperation(createOperation(trainingFields[0]))
+const enemyPost = siegeField.outpost!
+assert.ok(enemyPost && siegeField.walk[tileIndex(enemyPost.x - 1, enemyPost.y - 1)] === false)
+const siegeEngineer = siegeField.crew.find(unit => unit.role === 'engineer')!
+const siegeRifleman = siegeField.crew.find(unit => unit.role === 'rifleman')!
+for (const unit of siegeField.crew) unit.stance = 'passive'
+assert.equal(combatProfile(siegeField, 'rifleman').damage, 5)
+assert.equal(combatProfile(siegeField, 'rifleman', enemyPost).damage, 8)
+assert.equal(combatProfile(siegeField, 'engineer', enemyPost).damage, 2)
+const siegeShop = { ...foundation('workshop', { x: 56, y: 78 }, 0), kind: 'workshop' as const, id: 'siege-workshop',
+  work: buildings.workshop.seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: true }
+siegeField.structures.push(siegeShop)
+const preResearchStock = [...siegeField.stock]
+upgrade(siegeField, siegeShop, 'breach')
+assert.deepEqual(siegeField.stock, preResearchStock.map((amount, index) => amount - [24, 12, 4][index]))
+for (let step = 0; step < 521; step++) advance(siegeField, .05)
+assert.equal(combatProfile(siegeField, 'engineer', enemyPost).damage, 18)
+assert.equal(combatProfile(siegeField, 'engineer').damage, 2)
+Object.assign(siegeRifleman, { x: enemyPost.x - 7.5, y: enemyPost.y })
+Object.assign(siegeEngineer, { x: enemyPost.x - 2.75, y: enemyPost.y })
+attack(siegeField, [siegeEngineer.id, siegeRifleman.id], enemyPost)
+advance(siegeField, .05)
+assert.ok(siegeEngineer.pendingShot)
+assert.ok(siegeRifleman.pendingShot)
+const retaliation = siegeField.shots.find(shot => shot.hostile)
+assert.ok(retaliation && retaliation.target === siegeEngineer.id)
+assert.ok(saveOperation('outpost-counterfire', siegeField))
+const restoredSiege = restoreOperation('outpost-counterfire', siegeField.field)
+assert.equal(restoredSiege.walk[tileIndex(enemyPost.x - 1, enemyPost.y - 1)], false)
+assert.deepEqual(restoredSiege.shots, siegeField.shots)
+for (let step = 0; step < 16; step++) {
+  advance(siegeField, .05)
+  advance(restoredSiege, .05)
+}
+assert.equal(activeWorkCue(siegeField, siegeEngineer)?.kind, 'siege')
+assert.equal(activeWorkCue(siegeField, siegeEngineer)?.contact, true)
+assert.equal(siegeEngineer.hp, roles.engineer.hp - hostileOutpost.damage)
+assert.equal(restoredSiege.crew.find(unit => unit.id === siegeEngineer.id)?.hp, siegeEngineer.hp)
+assert.equal(enemyPost.hp, hostileOutpost.hp - 18 - 8)
+assert.equal(restoredSiege.outpost?.hp, enemyPost.hp)
+for (let step = 0; step < 400 && enemyPost.hp; step++) advance(siegeField, .05)
+assert.equal(enemyPost.hp, 0)
+assert.equal(hostileTarget(siegeField, enemyPost.id), undefined)
+assert.equal(siegeField.walk[tileIndex(enemyPost.x - 1, enemyPost.y - 1)], true)
+assert.ok(siegeField.timeline.some(entry => entry.text.includes('Raid Outpost destroyed')))
+assert.ok(setPracticeRaidDelay(siegeField, 5))
+for (let step = 0; step < 101; step++) advance(siegeField, .05)
+assert.equal(siegeField.wraiths.length, 0)
+assert.ok(saveOperation('outpost-destroyed', siegeField))
+const clearedOutpost = restoreOperation('outpost-destroyed', siegeField.field)
+assert.equal(clearedOutpost.outpost?.hp, 0)
+assert.equal(clearedOutpost.walk[tileIndex(enemyPost.x - 1, enemyPost.y - 1)], true)
+console.log('Verified Workshop breach research, Rifleman ground targeting, timed siege and counterfire across checkpoints, and raid suppression.')
+
 const workField = deployOperation(createOperation(trainingFields[0]))
 const [workPatient, , workEngineer, , workNurse] = workField.crew
 Object.assign(workPatient, { x: 50.5, y: 76.5, hp: 25 })

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Battlefield } from '../battle/battlefield'
-import { createOperation, difficulties, floodAt, operationWalkMask, type Difficulty, roles, legacyRoles, buildings, upgrades, maxHealth, type Operation } from './operation'
+import { createOperation, difficulties, floodAt, fieldWalkMask, hostileOutpost, type Difficulty, roles, legacyRoles, buildings, upgrades, maxHealth, type Operation } from './operation'
 import { layouts, type Layout } from './geography'
 import { floodLowCrossing, mapSize, occupies, tileIndex } from './terrain'
 
@@ -56,7 +56,8 @@ const checkpoint = z.object({
       id, name: z.literal('Dropped field cargo'), kind: z.literal('cargo'), art: z.literal('supplies'),
       width: z.literal(1), height: z.literal(1), resource: quantity.max(3), material: material.optional(), amount: quantity.min(1),
     })).max(1000).default([]),
-    shots: z.array(z.object({ id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
+    outpost: cell.extend({ id: z.literal(hostileOutpost.id), hp: seconds.max(hostileOutpost.hp), nextShotAt: seconds }).optional(),
+    shots: z.array(z.object({ hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
     message: z.string().max(500),
   }),
@@ -103,7 +104,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     }))
     terrain.sites = terrain.sites.filter(site => site.id !== 'herbs' || !structures.some(item => occupies(item, site)))
     const state: Operation = { ...initial, ...saved.data.state, structures, crew: [], terrain,
-      walk: operationWalkMask(terrain, structures) }
+      walk: fieldWalkMask({ terrain, structures, outpost: saved.data.state.outpost }) }
     state.crew = saved.data.state.crew.map(unit => {
       if (!isLegacyRole(unit.role) && saved.data.version === 2) return { ...unit, role: unit.role, hp: unit.hp ?? maxHealth(state, unit.role) }
       const original = isLegacyRole(unit.role) ? legacyRoles[unit.role] : roles[unit.role]

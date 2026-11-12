@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -720,7 +720,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }
 
   const target = targetId ? entity(state, targetId) : undefined
-  const selectedThreat = state.wraiths.find(item => item.id === targetId)
+  const selectedThreat = targetId && hostileTarget(state, targetId)
+  const outpostSelected = selectedThreat && selectedThreat.id === hostileOutpost.id
+  const outpost = state.outpost?.hp ? state.outpost : undefined
   const facility = target && 'queue' in target ? target : undefined
   const kitTreatment = facility && clinicKitTreatment(state, facility)
   const vaccination = facility?.hospital ? vaccinationPreview(state, facility) : undefined
@@ -947,7 +949,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           style={cursorPosition(aim.current.point)}>
           <FieldGlyph name={hover.icon} />{hover.label}
         </div>}
-        <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|disabled|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
+        <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|destroyed|disabled|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
         {blueprint && <div className={styles.placement} data-valid={!buildProblem}>
           <FieldGlyph name="build" /> <span><strong>{buildings[blueprint.kind].name}</strong>
           <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${wallMaterials} materials · ${wallMaterials > state.stock[0]
@@ -983,7 +985,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             width="5" height="5" href={hudImages['./assets/hud/attack.webp']} />)}
           {state.crew.map(unit => <circle key={unit.id} cx={unit.x} cy={unit.y} r={selected.includes(unit.id) ? 2 : 1} fill={selected.includes(unit.id) ? "#fff2cc" : "#b6d7c4"} />)}
           {territory && <circle cx={territory.center.x} cy={territory.center.y} r={territory.radius} fill="none" stroke="#eec575" strokeWidth=".8" />}
-          {wave && <image x={wave.source.x - 4} y={wave.source.y - 4} width="8" height="8" href={hudImages['./assets/hud/attack.webp']} />}
+          {outpost && <image x={outpost.x - 4} y={outpost.y - 4} width="8" height="8" href={battleImage(hostileOutpost.art)} />}
+          {wave && state.outpost?.hp !== 0 && <image x={wave.source.x - 4} y={wave.source.y - 4} width="8" height="8" href={hudImages['./assets/hud/attack.webp']} />}
           <polygon points={mapView} fill="none" stroke="#ffe2a0" />
         </svg>
         </div>
@@ -1009,8 +1012,12 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               {facility.hospital && <small>{Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
             </div>
           </> : selectedThreat ? <>
-            <img className={styles.portrait} src={battleImage(field.threat.art)} alt="" />
-            <div><h2>{field.threat.name}</h2><span>Hostile</span><small>{Math.ceil(selectedThreat.hp)} health</small></div>
+            <img className={styles.portrait} src={battleImage(outpostSelected ? hostileOutpost.art : field.threat.art)} alt="" />
+            <div><h2>{outpostSelected ? hostileOutpost.name : field.threat.name}</h2>
+              <span>{outpostSelected ? 'Hostile structure · Raid staging' : 'Hostile'}</span>
+              {outpostSelected && <meter aria-label="Outpost integrity" max={hostileOutpost.hp} value={selectedThreat.hp} />}
+              <small>{Math.ceil(selectedThreat.hp)} health{outpostSelected ? ' · ' + hostileOutpost.range + ' tile range' : ''}</small>
+            </div>
           </> : target && 'name' in target && <>
             {target.art && <img className={styles.portrait} src={battleImage(target.art)} alt="" />}
             <div><h2>{target.name}</h2>
@@ -1188,6 +1195,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               onClick={() => { upgrade(state, facility, key); refresh(tick => tick + 1) }}>
               <span><FieldGlyph name="repair" /><strong>{research.name}</strong></span>
               <small>{cost.join(' · ')} · {research.seconds}s</small>
+              {key === 'breach' && <small>Engineer · 18 damage against hostile structures</small>}
               {key === 'hospital' && <small>Requires a Nurse on duty · {Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
               {unavailable && <small>{unavailable}</small>}
             </button>
@@ -1223,6 +1231,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           else setTargetId(site.id)
         }}>{site.name}{site.kind === 'cache' ? ' · ' + state.caches[site.id] : cargo ? ` · ${cargo.amount} ${cargoName(cargo)}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>
         })}</div>
+        {outpost && <button type="button" onClick={event => {
+          setIndexOpen(false)
+          focusPoint(outpost)
+          if (attacker) {
+            attack(state, selected, outpost, event.shiftKey)
+            startOnOrder()
+          } else setTargetId(outpost.id)
+        }}><FieldGlyph name="attack" />{attacker ? 'Attack Raid Outpost' : 'Raid Outpost'}</button>}
         {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
           aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
               && (item.kind === 'water' && !item.active && unit.role === 'engineer' || item.kind === 'annex' && !item.active && unit.role === 'nurse' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
