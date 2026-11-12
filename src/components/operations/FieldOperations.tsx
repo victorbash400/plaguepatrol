@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -720,6 +720,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const target = targetId ? entity(state, targetId) : undefined
   const selectedThreat = state.wraiths.find(item => item.id === targetId)
   const facility = target && 'queue' in target ? target : undefined
+  const vaccination = facility?.hospital ? vaccinationPreview(state, facility) : undefined
   const salvageMaterials = facility ? salvageValue(state, facility) : 0
   const rosterQuery = query.trim().toLowerCase()
   const visibleCrew = state.crew.filter(unit => roles[unit.role].name.toLowerCase().includes(rosterQuery))
@@ -984,7 +985,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <div><h2>{roles[lead.role].name}</h2>
               <span>{selectedUnits.length} selected · {roleDetails[lead.role][0]}</span>
               <meter aria-label="Stamina" min={0} max={maxHealth(state, lead.role)} value={lead.hp} />
-              <small>{Math.ceil(lead.hp)}/{maxHealth(state, lead.role)} stamina · {lead.task?.kind ?? 'Idle'}{hasAche(state, lead) ? ' · Ache' : ''}</small>
+              <small>{Math.ceil(lead.hp)}/{maxHealth(state, lead.role)} stamina · {lead.task?.kind ?? 'Idle'}{hasAche(state, lead) ? ' · Ache' : ''}{isProtected(state, lead) ? ' · Protected' : ''}</small>
               {lead.load && <small>{lead.load.amount} {cargoName(lead.load)} carried</small>}
               {builderRate(lead.role) > 0 && <small>Build rate {builderRate(lead.role)} work/s</small>}</div>
           </> : facility ? <>
@@ -1113,13 +1114,13 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             const profile = turretProfile(facility.kind)!
             return <small>{profile.airborne ? 'Air' : 'Ground'} · {profile.range} range · {profile.damage} damage</small>
           })()}
-          {(Object.keys(recipes) as (keyof typeof recipes)[]).filter(key => recipes[key].facility === facility.kind).map(key => {
+          {(Object.keys(recipes) as (keyof typeof recipes)[]).filter(key => recipes[key].facility === facility.kind && (key !== 'protection' || facility.hospital)).map(key => {
             const recipe = recipes[key]
             const unavailable = productionAvailability(state, facility, key)
             const cost = recipe.cost.flatMap((amount, index) => amount ? [`${amount} ${key === 'kits' && index === 0 ? 'timber' : cargoNames[index]}`] : [])
             if (recipe.herbs) cost.unshift(`${recipe.herbs} herbs`)
             const output = `+${recipe.output} ${recipe.outputName} · ${recipe.seconds}s`
-            const target = key === 'kits' ? 'Wounded crew' : key === 'relief' ? 'Crew with Ache' : 'Field inventory'
+            const target = key === 'kits' ? 'Wounded crew' : key === 'relief' ? 'Crew with Ache' : key === 'protection' ? 'Unprotected crew near Hospital' : 'Field inventory'
             return <button key={key} className={styles.facilityTile} type="button" disabled={Boolean(unavailable)}
               aria-label={`${recipe.name}, ${output}, ${cost.join(' and ') || 'no cost'}, ${target}${unavailable ? ', ' + unavailable : ''}`}
               onClick={() => { produce(state, facility, key); refresh(tick => tick + 1) }}>
@@ -1142,6 +1143,21 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               onClick={() => { useReliefPack(state, facility); refresh(tick => tick + 1) }}>
               <FieldGlyph name="kits" />Use Relief Pack
             </button>
+          </>}
+          {facility && vaccination && <>
+            <button type="button" className={styles.facilityTile} disabled={Boolean(vaccination.unavailable)}
+              onClick={() => { queueVaccinations(state, facility); refresh(tick => tick + 1) }}>
+              <span><FieldGlyph name="kits" /><strong>Vaccinate nearby crew</strong></span>
+              <small>{vaccination.eligible.length} eligible · {vaccination.eligible.length} doses required · {state.protectionDoses} available</small>
+              <small>{vaccinationRadius} tile radius · Half swarm damage and no Ache for {protectionSeconds}s</small>
+              {vaccination.unavailable && <small>{vaccination.unavailable}</small>}
+            </button>
+            {!!facility.vaccinations?.length && <button type="button" onClick={() => {
+              cancelVaccinations(state, facility); refresh(tick => tick + 1)
+            }} aria-label="Cancel queued vaccinations">
+              <FieldGlyph name="stop" />{facility.vaccinations.length} awaiting dose · {Math.ceil(facility.vaccinations[0].remaining)}s
+              {vaccinationWaitingForStaff(state, facility) && ' · Needs an idle Nurse'} · Cancel
+            </button>}
           </>}
           {facility.production?.map((job, index) => <button key={index} type="button"
             aria-label={`Cancel ${recipes[job.recipe].name}`}

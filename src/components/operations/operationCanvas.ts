@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -417,8 +417,8 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       if (pose) return pose
     }
   }
-  if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'harvest')) {
-    const treating = cue.kind === 'heal'
+  if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'protect' || cue?.kind === 'harvest')) {
+    const treating = cue.kind !== 'harvest'
     const phase = treating ? cue.phase : (cue.phase * 3) % 1
     const frame = cue.contact ? (treating ? 7 : 6) : Math.min(treating ? 6 : 7, Math.floor(phase * (treating ? 7 : 8)))
     const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
@@ -486,13 +486,14 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
   const hand = point.x + direction * 12
   const age = state.time - cue.at
   const phase = cue.contact ? Math.min(1, age / .2) : (cue.phase * 4) % 1
-  if (cue.kind === 'heal' && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
-  if (cue.kind === 'heal' || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
-    const art = cue.kind === 'heal' ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
+  if ((cue.kind === 'heal' || cue.kind === 'protect') && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
+  const treating = cue.kind === 'heal' || cue.kind === 'protect'
+  if (treating || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
+    const art = treating ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
     const image = sprite(art)
     if (image.complete && image.naturalWidth) {
-      const x = cue.kind === 'heal' && cue.contact ? target.x : hand
-      const y = cue.kind === 'heal' && cue.contact ? target.y - 20 : point.y - 18 - 4 * Math.sin(phase * Math.PI)
+      const x = treating && cue.contact ? target.x : hand
+      const y = treating && cue.contact ? target.y - 20 : point.y - 18 - 4 * Math.sin(phase * Math.PI)
       ctx.drawImage(image, x - 7, y - 7, 14, 14)
     }
     return
@@ -638,6 +639,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     canvas.width = Math.round(width * ratio)
     canvas.height = Math.round(height * ratio)
   }
+  const hospital = selectedTarget && state.structures.find(item => item.id === selectedTarget && item.hospital)
+  const vaccineTargets = hospital ? new Set(vaccinationPreview(state, hospital).eligible.map(unit => unit.id)) : undefined
   const ctx = canvas.getContext('2d')
   if (!ctx) return
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -844,6 +847,22 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)
       if (cue && !unloading && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
         drawWorkCue(ctx, state, point, cue)
+      }
+      const protectedCrew = isProtected(state, unit)
+      if (protectedCrew || vaccineTargets?.has(unit.id)) {
+        const y = point.y - actor.size - 17
+        ctx.beginPath()
+        ctx.moveTo(point.x, y - 4)
+        ctx.lineTo(point.x + 4, y)
+        ctx.lineTo(point.x, y + 4)
+        ctx.lineTo(point.x - 4, y)
+        ctx.closePath()
+        ctx.strokeStyle = '#b4e7ce'
+        ctx.lineWidth = 1.5
+        if (protectedCrew) {
+          ctx.fillStyle = '#b4e7ce'
+          ctx.fill()
+        } else ctx.stroke()
       }
       const mark = specialtyMarks[unit.role]
       if (mark) {

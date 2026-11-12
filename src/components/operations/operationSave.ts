@@ -25,16 +25,17 @@ const crew = point.extend({
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), careReserved: z.boolean().optional(), patient: point.extend({ facing: quantity.max(7), stride: seconds.max(.9) }).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
-  acheUntil: seconds.optional(), reliefUntil: seconds.optional(),
+  protectedUntil: seconds.optional(), acheUntil: seconds.optional(), reliefUntil: seconds.optional(),
   load: z.object({ resource: quantity.max(3), material: material.optional(), amount: quantity }).optional(),
 })
 const structures = cell.extend({
   id, materialsPaid: materialReceipt.optional(), kind: z.enum(Object.keys(buildings) as (keyof typeof buildings)[]),
   width: quantity.min(1).max(4), height: quantity.min(1).max(4), barrierAxis: z.enum(['x', 'y', 'diagonal', 'antidiagonal']).optional(), facing: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(), work: seconds,
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0), admission: z.object({ at: seconds, from: point, to: point }).optional(), dischargedAt: seconds.optional(),
+  vaccinations: z.array(z.object({ id, patient: id, remaining: seconds.max(2) })).max(42).optional(),
   hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
   queue: z.array(z.object({ role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
-  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits', 'relief']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
+  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits', 'relief', 'protection']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize
   && (!item.hospital || item.kind === 'clinic'))
@@ -44,7 +45,7 @@ const checkpoint = z.object({
   difficulty: z.enum(Object.keys(difficulties) as Difficulty[]).default('standard'),
   layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
   state: z.object({
-    stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
+    stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), protectionDoses: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
     caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64), herbs: quantity.default(36) }), timber: z.record(z.string(), quantity.max(48)).default({}),
     surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),

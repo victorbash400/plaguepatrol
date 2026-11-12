@@ -1260,6 +1260,89 @@ assert.equal(staffedHospital.served, finishingHospital.served + 1)
 console.log('Verified independent Hospital conversion, Nurse staffing, refunds, and referral care across checkpoints.')
 
 const { activeWorkCue, availableSupplies } = await import('../src/components/operations/operation')
+const { vaccinationPreview, queueVaccinations, cancelVaccinations, isProtected } = await import('../src/components/operations/operation')
+const vaccineState = deployOperation(createOperation(trainingFields[0]))
+const hospital: typeof vaccineState.structures[number] = { ...reliefClinic, hospital: true, production: [] }
+vaccineState.structures.push(hospital)
+const [vaccinePatient, departingPatient, distant, rifle, vaccineNurse] = vaccineState.crew
+const vaccinationSide = accessCells(hospital)
+Object.assign(vaccineNurse, vaccinationSide[0], { ward: 100 })
+Object.assign(vaccinePatient, vaccinationSide[1])
+Object.assign(departingPatient, vaccinationSide[2])
+Object.assign(distant, { x: 48.5, y: 78.5 })
+Object.assign(rifle, { x: 47.5, y: 77.5 })
+vaccineState.herbs = 4
+const vaccineStock = [...vaccineState.stock]
+assert.equal(vaccinationPreview(vaccineState, hospital).unavailable, 'Insufficient Protection Doses')
+assert.equal(queueVaccinations(vaccineState, hospital), false)
+produce(vaccineState, hospital, 'protection')
+cancelProduction(vaccineState, hospital, 0)
+assert.deepEqual(vaccineState.stock, vaccineStock)
+assert.equal(vaccineState.herbs, 4)
+produce(vaccineState, hospital, 'protection')
+assert.equal(vaccineState.herbs, 2)
+assert.deepEqual(vaccineState.stock, [vaccineStock[0], vaccineStock[1] - 4, vaccineStock[2] - 2])
+for (let tick = 0; tick < 399; tick++) advance(vaccineState, .05)
+assert.equal(vaccineState.protectionDoses, 0)
+assert.ok(saveOperation('dose-in-production', vaccineState))
+const resumedProduction = restoreOperation('dose-in-production', vaccineState.field)
+advance(resumedProduction, .05)
+advance(resumedProduction, .05)
+assert.equal(resumedProduction.protectionDoses, 4)
+advance(vaccineState, .05)
+assert.equal(vaccineState.protectionDoses, 4)
+const vaccinePreview = vaccinationPreview(vaccineState, hospital)
+assert.deepEqual(vaccinePreview.eligible.map(unit => unit.id), [vaccinePatient.id, departingPatient.id, vaccineNurse.id])
+assert.ok(queueVaccinations(vaccineState, hospital))
+assert.equal(queueVaccinations(vaccineState, hospital), false)
+assert.equal(vaccineState.protectionDoses, 1)
+assert.equal(new Set(hospital.vaccinations?.map(job => job.id)).size, 3)
+const patientJob = hospital.vaccinations?.[0].id
+Object.assign(departingPatient, { x: 75.5, y: 83.5 })
+const pausedForNurse = { ...vaccineNurse }
+// Stand nearby without occupying a Hospital service tile.
+Object.assign(vaccineNurse, { x: hospital.x - 2, y: hospital.y + 1 })
+advance(vaccineState, .05)
+assert.equal(hospital.vaccinations?.[0].remaining, 2)
+assert.equal(vaccineState.protectionDoses, 2)
+Object.assign(vaccineNurse, pausedForNurse)
+advance(vaccineState, .05)
+assert.equal(activeWorkCue(vaccineState, vaccineNurse)?.kind, 'protect')
+assert.ok(saveOperation('vaccination-queued', vaccineState))
+const resumedVaccination = restoreOperation('vaccination-queued', vaccineState.field)
+const resumedHospital = resumedVaccination.structures.find(item => item.id === hospital.id)!
+assert.equal(resumedHospital.vaccinations?.[0].id, patientJob)
+for (let tick = 0; tick < 39; tick++) advance(resumedVaccination, .05)
+const protectedCrew = resumedVaccination.crew.find(unit => unit.id === vaccinePatient.id)!
+assert.ok(isProtected(resumedVaccination, protectedCrew))
+assert.equal(resumedVaccination.protectionDoses, 2)
+assert.equal(resumedHospital.vaccinations?.length, 1)
+cancelVaccinations(resumedVaccination, resumedHospital)
+cancelVaccinations(resumedVaccination, resumedHospital)
+assert.equal(resumedVaccination.protectionDoses, 3)
+assert.ok(saveOperation('vaccination-complete', resumedVaccination))
+const vaccineDone = restoreOperation('vaccination-complete', vaccineState.field)
+const doseRecipient = vaccineDone.crew.find(unit => unit.id === protectedCrew.id)!
+assert.equal(doseRecipient.protectedUntil, protectedCrew.protectedUntil)
+assert.equal(vaccineDone.protectionDoses, 3)
+const undosed = vaccineDone.crew.find(unit => unit.id === distant.id)!
+const defendingRifleman = vaccineDone.crew.find(unit => unit.id === rifle.id)!
+defendingRifleman.stance = 'passive'
+Object.assign(doseRecipient, { x: 53.5, y: 78.5, stance: 'passive' })
+Object.assign(undosed, { x: 48.5, y: 78.5, stance: 'passive' })
+const protectedHp = doseRecipient.hp
+const unprotectedHp = undosed.hp
+vaccineDone.wraiths.push(
+  { id: 'protected-hit', x: doseRecipient.x, y: doseRecipient.y, hp: 24, ward: 0, path: [], district: 'west-home' },
+  { id: 'unprotected-hit', x: undosed.x, y: undosed.y, hp: 24, ward: 0, path: [], district: 'west-home' },
+)
+advance(vaccineDone, .05)
+assert.equal(doseRecipient.hp, protectedHp - 1)
+assert.equal(undosed.hp, unprotectedHp - 2)
+assert.equal(hasAche(vaccineDone, doseRecipient), false)
+assert.equal(hasAche(vaccineDone, undosed), true)
+console.log('Verified Protection Dose production, eligibility, staffing pauses, checkpoint contact, refunds and combat protection.')
+
 const workField = deployOperation(createOperation(trainingFields[0]))
 const [workPatient, , workEngineer, , workNurse] = workField.crew
 Object.assign(workPatient, { x: 50.5, y: 76.5, hp: 25 })
