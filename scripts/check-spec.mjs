@@ -5,6 +5,7 @@ const specs = [
   ['outbreak-map', 'requirements.md'],
   ['report-source-links', 'bugfix.md'],
   ['halloween-workspace', 'requirements.md'],
+  ['ugrde', 'requirements.md'],
 ]
 
 for (const [folder, criteriaFile] of specs) {

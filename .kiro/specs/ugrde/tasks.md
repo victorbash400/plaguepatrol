@@ -1,0 +1,52 @@
+# Battlefield upgrade tasks
+
+- [x] 1. Review source patterns and establish the existing game and repository baseline.
+  - _Requirements: 1.1, 2.1, 4.1, 6.4_
+- [ ] 2. Derive terrain clearances before populating groves.
+  - _Requirements: 1.1, 1.2_
+  - _Dependencies: 1_
+- [ ] 3. Compile and spatially index deterministic scenery for each layout.
+  - _Requirements: 1.3, 1.4, 5.4_
+  - _Dependencies: 2_
+- [ ] 4. Add quarter-turn geometry and optional checkpoint metadata.
+  - _Requirements: 2.1, 2.5, 6.1_
+  - _Dependencies: 1_
+- [ ] 5. Share entrance geometry among placement, construction, and presentation.
+  - _Requirements: 2.2, 2.3, 2.4_
+  - _Dependencies: 4_
+- [ ] 6. Add gate occupancy, starter placement, breach, and repairs.
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 5.5_
+  - _Dependencies: 5_
+- [ ] 7. Preserve fractional clock state across pause, visibility, and speed changes.
+  - _Requirements: 4.1, 4.2, 4.3_
+  - _Dependencies: 1_
+- [ ] 8. Interpolate unit presentation and picking from committed tick positions.
+  - _Requirements: 4.4, 6.2_
+  - _Dependencies: 7_
+- [ ] 9. Reuse navigation traversal storage and validate blocked and batched paths.
+  - _Requirements: 5.1, 5.2, 5.5_
+  - _Dependencies: 1_
+- [ ] 10. Avoid repeating identical placement validation during render.
+  - _Requirements: 5.3, 5.5_
+  - _Dependencies: 5_
+- [ ] 11. Verify map layers, clock, movement, oriented construction, gates, and old checkpoints.
+  - _Requirements: 1.4, 2.5, 3.3, 4.4, 5.2, 6.1, 6.3_
+  - _Dependencies: 3, 6, 8, 9, 10_
+- [ ] 12. Run browser gameplay and repository checks and publish the verified slices.
+  - _Requirements: 6.2, 6.3, 6.4_
+  - _Dependencies: 11_
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1"] },
+    { "id": 1, "tasks": ["2", "4", "7", "9"] },
+    { "id": 2, "tasks": ["3", "5", "8"] },
+    { "id": 3, "tasks": ["6", "10"] },
+    { "id": 4, "tasks": ["11"] },
+    { "id": 5, "tasks": ["12"] }
+  ]
+}
+```
