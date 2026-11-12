@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { Battlefield } from '../src/components/battle/battlefield'
 import { advance, capacity, complete, createOperation, foundation, order, place, placementError, train, cancelTraining, upgrade, cancelResearch, roles, setRally, stopOrders, cancelFoundation, moveTrainingUp, evacuate, operationEnded, salvage } from '../src/components/operations/operation'
-import { accessCells, cartWalkMask, findPath, origin, project, tileIndex, unproject } from '../src/components/operations/terrain'
+import { accessCells, cartWalkMask, findPath, origin, project, spriteFacing, tileIndex, unproject } from '../src/components/operations/terrain'
 
 const field: Battlefield = {
   id: 'lake-training', diseaseId: 'malaria', title: 'Malaria training', location: 'Lakeshore exercise', zoom: 8,
@@ -1181,3 +1181,15 @@ assert.ok(buildingWork.structures.at(-1)!.work > 0)
 stopOrders(buildingWork, [builderUnit.id])
 assert.equal(activeWorkCue(buildingWork, builderUnit), undefined)
 console.log('Verified work cues at arrival, heal reservation cancellation and contact after restore, gather contact, and construction interruption.')
+
+const atlasDirections = [[1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0]]
+assert.deepEqual(atlasDirections.map(([x, y]) => spriteFacing({ x: 10, y: 10 }, { x: 10 + x, y: 10 + y })),
+  [0, 1, 2, 3, 4, 5, 6, 7])
+const atlasMovement = deployOperation(createOperation(trainingFields[0]))
+const atlasRifleman = atlasMovement.crew.find(unit => unit.role === 'rifleman')!
+Object.assign(atlasRifleman, { x: 43.5, y: 48.5, path: [{ x: 45.5, y: 48.5 }] })
+advance(atlasMovement, .05)
+assert.equal(atlasRifleman.facing, 7)
+assert.ok(saveOperation('atlas-facing', atlasMovement))
+assert.equal(restoreOperation('atlas-facing', atlasMovement.field).crew.find(unit => unit.id === atlasRifleman.id)?.facing, 7)
+console.log('Verified all eight projected atlas rows and checkpoint facing.')

@@ -25,7 +25,7 @@ const stances = [
 const portraits = import.meta.glob<string>('./assets/portraits/*.webp', { eager: true, query: '?url', import: 'default' })
 
 function crewPortrait(role: keyof typeof roles) {
-  return portraits[`./assets/portraits/${role === 'gatherer' ? 'runner' : role}.webp`] ?? battleImage(roles[role].art)
+  return portraits[`./assets/portraits/${role === 'gatherer' ? 'runner' : role === 'rifleman' ? 'rifleman-atlas' : role}.webp`] ?? battleImage(roles[role].art)
 }
 
 const hudImages = import.meta.glob<string>('./assets/hud/*.webp', { eager: true, query: '?url', import: 'default' })

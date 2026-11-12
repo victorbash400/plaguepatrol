@@ -1,7 +1,7 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
-import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
+import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -321,7 +321,9 @@ export function pickThreat(state: Operation, point: Position, camera: Camera, vi
   })
 }
 
-function opaqueAt(bounds: NonNullable<ReturnType<typeof spriteBounds>> & { frame?: number; frameWidth?: number }, point: Position) {
+type SpriteFrame = { x: number; y: number; width: number; height: number }
+
+function opaqueAt(bounds: NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }, point: Position) {
   const horizontal = (point.x - bounds.x) / bounds.width
   const u = bounds.flip ? 1 - horizontal : horizontal
   const v = (point.y - bounds.y) / bounds.height
@@ -338,9 +340,10 @@ function opaqueAt(bounds: NonNullable<ReturnType<typeof spriteBounds>> & { frame
     pixels = ctx.getImageData(0, 0, surface.width, surface.height)
     spritePixels.set(image, pixels)
   }
-  const frameWidth = bounds.frameWidth ?? pixels.width
-  const x = (bounds.frame ?? 0) * frameWidth + Math.floor(u * frameWidth)
-  return pixels.data[(Math.floor(v * pixels.height) * pixels.width + x) * 4 + 3] > 48
+  const source = bounds.source
+  const x = (source?.x ?? 0) + Math.floor(u * (source?.width ?? pixels.width))
+  const y = (source?.y ?? 0) + Math.floor(v * (source?.height ?? pixels.height))
+  return pixels.data[(y * pixels.width + x) * 4 + 3] > 48
 }
 
 function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit' | 'item'>) {
@@ -352,9 +355,48 @@ function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit' | 
   return Boolean(unit?.hp && (next ? next.x - next.y < unit.x - unit.y : unit.facingLeft))
 }
 
-function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean) {
+const atlasTile = 128
+const atlasScale = crewHeight / 78
+
+const riflemanMuzzles = [
+  [[65, 49], [46, 44], [41, 42], [46, 42], [63, 38], [82, 41], [89, 43], [79, 48]],
+  [[66, 31], [47, 31], [43, 30], [49, 33], [65, 27], [79, 30], [84, 29], [77, 33]],
+] as const
+
+const airborneThreat = (state: Operation) => state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
+
+function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: Position) {
+  const [x, y] = riflemanMuzzles[Number(airborneThreat(state))][spriteFacing(from, to)]
+  return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
+}
+
+function riflemanAtlas(name: string, point: Position, row: number, frame: number) {
+  const image = sprite(`rifleman-atlas-${name}`)
+  if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
+  return {
+    image, x: point.x - 64 * atlasScale, y: point.y - 106 * atlasScale,
+    width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false,
+    source: { x: frame * atlasTile, y: row * atlasTile, width: atlasTile, height: atlasTile },
+  }
+}
+
+function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
   if (!unit.hp) return
   const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
+  const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
+  if (unit.role === 'rifleman') {
+    const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
+    const aim = unit.pendingShot && state.wraiths.find(threat => threat.id === unit.pendingShot?.target)
+    const target = strike ? unit.strikeTarget : aim
+    if (target) {
+      const pose = riflemanAtlas('aim', point, spriteFacing(unit, target), Number(airborneThreat(state)))
+      if (pose) return pose
+    } else {
+      const pose = moving ? riflemanAtlas('walk', point, facing, Math.floor((unit.stride ?? 0) / .15) % 8)
+        : riflemanAtlas('neutral', point, facing, 0)
+      if (pose) return pose
+    }
+  }
   if (strike && unit.role === 'rifleman') {
     const target = unit.strikeTarget
     const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
@@ -368,13 +410,12 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       if (pose) return pose
     }
   }
-  const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
   const image = sprite(`walk-${unit.role === 'gatherer' ? 'runner' : unit.role}`)
   if (image.complete && image.naturalWidth) {
     const frameWidth = image.naturalWidth / 4
     const width = crewHeight * frameWidth / image.naturalHeight
     return { image, x: point.x - width / 2, y: point.y - crewHeight + 3, width, height: crewHeight, flip,
-      frame: moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1, frameWidth }
+      source: { x: (moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1) * frameWidth, y: 0, width: frameWidth, height: image.naturalHeight } }
   }
 }
 
@@ -652,8 +693,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       }
       ctx.translate(bounds.flip ? bounds.x + bounds.width : bounds.x, bounds.y)
       if (bounds.flip) ctx.scale(-1, 1)
-      if (animation && 'frame' in animation) {
-        ctx.drawImage(bounds.image, animation.frame * animation.frameWidth, 0, animation.frameWidth, bounds.image.naturalHeight, 0, 0, bounds.width, bounds.height)
+      if (animation?.source) {
+        const { x, y, width, height } = animation.source
+        ctx.drawImage(bounds.image, x, y, width, height, 0, 0, bounds.width, bounds.height)
       } else ctx.drawImage(bounds.image, 0, 0, bounds.width, bounds.height)
       ctx.restore()
     }
@@ -703,8 +745,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         const strength = 1 - (state.time - unit.strikeAt) / .24
         const target = unit.strikeTarget && project(unit.strikeTarget, state.terrain)
         const ranged = unit.role === 'rifleman'
-        const x = point.x + (target && target.x < point.x ? -1 : 1) * (unit.role === 'rifleman' ? 22 : 12)
-        const y = point.y - 23
+        const { x, y } = ranged && unit.strikeTarget ? riflemanMuzzle(state, unit, unit.strikeTarget, point)
+          : { x: point.x + (target && target.x < point.x ? -12 : 12), y: point.y - 23 }
         const radius = ranged ? 14 : 9
         const flare = ctx.createRadialGradient(x, y, 0, x, y, radius)
         flare.addColorStop(0, `rgba(255, 227, 155, ${strength})`)
@@ -764,11 +806,12 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   }
   for (const shot of state.shots) {
     if (!visible(shot.from) && !visible(shot.to)) continue
-    const from = project(shot.from, state.terrain)
+    const from = riflemanMuzzle(state, shot.from, shot.to, project(shot.from, state.terrain))
     const to = project(shot.to, state.terrain)
     const progress = Math.max(0, Math.min(1, (state.time - shot.launchedAt) / (shot.impactAt - shot.launchedAt)))
     const x = from.x + (to.x - from.x) * progress
-    const y = from.y - 23 + (to.y + 8 - from.y) * progress
+    const impactY = to.y - (airborneThreat(state) ? 21 : 15)
+    const y = from.y + (impactY - from.y) * progress
     ctx.fillStyle = '#ffd594'
     ctx.fillRect(x - 2, y - 1, 4, 2)
   }

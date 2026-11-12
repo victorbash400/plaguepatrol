@@ -37,6 +37,12 @@ export function projectBase({ x, y }: Position, terrain?: Terrain): Position {
   return { x: (x - y) * 24, y: (x + y) * 12 - (terrain ? elevationAt(terrain, { x, y }) : 0) }
 }
 
+// Rows in a character atlas run clockwise from screen south.
+export function spriteFacing(from: Position, to: Position) {
+  const { x, y } = projectBase({ x: to.x - from.x, y: to.y - from.y })
+  return (Math.round(Math.atan2(-x, y) / (Math.PI / 4)) + 8) % 8
+}
+
 export function projectDeck(terrain: Terrain, tile: Position, point: Position) {
   const surface = terrain.decks.get(tileIndex(tile.x, tile.y))
   const flat = projectBase(point, terrain)
