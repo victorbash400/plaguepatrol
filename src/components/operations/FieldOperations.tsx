@@ -63,6 +63,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const [nextDifficulty, setNextDifficulty] = useState(state.difficulty)
   const [, refresh] = useState(0)
   const [paused, setPaused] = useState(true)
+  const [pauseAction, setPauseAction] = useState<'restart' | 'stop'>()
   const deploymentStarted = useRef(state.time > 0)
   const [speed, setSpeed] = useState(1)
   const [selected, setSelected] = useState<string[]>(() => {
@@ -362,12 +363,13 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }
 
   function resumeOperation() {
+    setPauseAction(undefined)
     deploymentStarted.current = true
     setPaused(false)
   }
 
   function startOnOrder() {
-    if (!deploymentStarted.current && state.time === 0 && !ended) resumeOperation()
+    if (!pauseAction && !deploymentStarted.current && state.time === 0 && !ended) resumeOperation()
   }
 
   function issueAt(point: Position, queued = false, attackMove = false, single = false, attackTarget?: string) {
@@ -677,7 +679,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 
   function escapeField(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== 'Escape' || settingsOpen) return
-    if (indexOpen) setIndexOpen(false)
+    if (pauseAction) setPauseAction(undefined)
+    else if (indexOpen) setIndexOpen(false)
     else if (briefing) setBriefing(false)
     else if (blueprint) setBlueprint(undefined)
     else if (mode !== 'select') setMode('select')
@@ -880,9 +883,34 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <small>Defend {shelter ? 'the west district shelter' : commandPost ? 'the Command Post' : 'the staging area'}{threatActive ? ' · ' + state.wraiths.length + ' active' : ''}</small>
             <small>East approach · View enemy entry</small></span>
         </button>}
-        {!ended && paused && !settingsOpen && <button type="button" className={styles.deployment} onClick={resumeOperation}>
-          <FieldGlyph name="play" /><span><strong>Game paused</strong><small>Click to continue</small></span>
-        </button>}
+        {!ended && paused && !settingsOpen && <section className={styles.deployment} aria-labelledby="field-pause-title">
+          <h2 id="field-pause-title">Game paused</h2>
+          {pauseAction ? <>
+            <p>{pauseAction === 'restart' ? 'Start this deployment over at the current difficulty?' : 'End this deployment and open the evacuation report?'}</p>
+            <div className={styles.pauseActions}>
+              <button type="button" onClick={() => setPauseAction(undefined)}>Cancel</button>
+              <button type="button" onClick={() => {
+                if (pauseAction === 'restart') onRestart(state.difficulty)
+                else {
+                  evacuate(state)
+                  setPauseAction(undefined)
+                  setBriefing(false)
+                  setIndexOpen(false)
+                  clearSelection()
+                }
+              }}>{pauseAction === 'restart' ? 'Confirm restart' : 'Confirm stop'}</button>
+            </div>
+          </> : <>
+            <button type="button" className={styles.pauseResume} onClick={resumeOperation}>
+              <FieldGlyph name="play" /><span><strong>Resume</strong><small>Click to continue</small></span>
+            </button>
+            <div className={styles.pauseActions}>
+              <button type="button" onClick={() => setPauseAction('restart')}>Restart</button>
+              <button type="button" onClick={() => setPauseAction('stop')}>Stop</button>
+              <button type="button" onClick={onClose}>Return to map</button>
+            </div>
+          </>}
+        </section>}
         {hover && aim.current && <div ref={cursorOrder} className={styles.cursorOrder} data-action={hover.label}
           style={cursorPosition(aim.current.point)}>
           <FieldGlyph name={hover.icon} />{hover.label}

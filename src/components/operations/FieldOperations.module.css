@@ -216,18 +216,23 @@
   top: 50%;
   left: 50%;
   translate: -50% -50%;
-  display: flex;
-  align-items: center;
-  gap: 9px;
+  display: grid;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
   padding: 12px 17px;
-  text-align: start;
   color: #ffdd9f;
   background: #24171bf5;
   border: 1px solid #c69b58;
   border-radius: 5px;
 }
-.deployment strong { font: 600 19px Georgia, serif; }
+.deployment h2 { margin: 0; font: 600 19px Georgia, serif; }
+.deployment p { max-width: 25ch; margin: 0; color: #ecd8be; }
+.field .pauseResume { display: flex; gap: 8px; align-items: center; justify-self: start; padding-inline: 0; text-align: start; }
+.pauseResume strong { font-weight: 650; }
 .deployment small { display: block; color: #ecd8be; font-size: 11px; }
+.pauseActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pauseActions button { text-decoration: underline; text-underline-offset: 3px; }
 @container workspace (max-width: 650px) {
   .header .raidClock { min-width: 74px; padding-inline: 4px; gap: 4px; }
   .raidClock .hudArt { width: 20px; height: 20px; }
