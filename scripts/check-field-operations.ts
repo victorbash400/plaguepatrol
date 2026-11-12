@@ -899,3 +899,111 @@ advance(advanceTest, .05)
 assert.equal(advanceUnit.task?.kind, 'advance')
 assert.deepEqual(advanceUnit.path.at(-1), { x: 45.5, y: 45.5 })
 console.log('Verified attack-move resumes its original destination after a stance-driven detour.')
+
+const { buildings, clearRally, produce, cancelProduction, timberRemaining, turretProfile } = await import('../src/components/operations/operation')
+const economy = deployOperation(createOperation(trainingFields[2]))
+const headquartersForRally = economy.structures.find(item => item.kind === 'command')!
+assert.ok(setRally(economy, headquartersForRally, { x: 60, y: 82 }))
+assert.ok(setRally(economy, headquartersForRally, { x: 61, y: 84 }, undefined, true))
+train(economy, headquartersForRally, 'crew')
+for (let i = 0; i < 282; i++) advance(economy, .05)
+assert.deepEqual(economy.crew.at(-1)?.orders, [{ point: { x: 61, y: 84 }, target: undefined }])
+clearRally(headquartersForRally)
+assert.equal(headquartersForRally.rally, undefined)
+assert.equal(headquartersForRally.rallyOrders, undefined)
+
+const tree = economy.terrain.sites.filter(site => site.kind === 'tree')
+  .find(site => Math.hypot(site.x - origin.x, site.y - origin.y) < 17 && accessCells(site).some(point => economy.walk[tileIndex(point.x, point.y)]))!
+assert.ok(tree)
+assert.equal(timberRemaining(economy, tree), 48)
+economy.timber[tree.id] = 10
+const gatherer = economy.crew[0]
+const workingSide = accessCells(tree).find(point => economy.walk[tileIndex(point.x, point.y)])!
+Object.assign(gatherer, { x: workingSide.x + .5, y: workingSide.y + .5 })
+const stockBeforeTimber = economy.stock[0]
+order(economy, [gatherer.id], tree, tree)
+for (let i = 0; i < 500 && economy.stock[0] === stockBeforeTimber; i++) advance(economy, .05)
+assert.equal(economy.stock[0], stockBeforeTimber + 10)
+assert.equal(economy.timber[tree.id], 0)
+assert.equal(economy.walk[tileIndex(tree.x, tree.y)], true)
+assert.ok(saveOperation('timber-test', economy))
+assert.ok(!restoreOperation('timber-test', economy.field).terrain.sites.some(site => site.id === tree.id))
+
+const buildFixture = (kind: 'clinic' | 'garden' | 'sentry' | 'skyward', x: number, y: number) => {
+  const building = { ...foundation(kind, { x, y }, 0), id: 'test-' + kind, kind,
+    work: buildings[kind].seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: true }
+  economy.structures.push(building)
+  return building
+}
+const garden = buildFixture('garden', 62, 84)
+const clinicSupply = buildFixture('clinic', 57, 85)
+const stockBeforeProduction = [...economy.stock]
+produce(economy, garden, 'provisions')
+produce(economy, clinicSupply, 'kits')
+assert.deepEqual(economy.stock, [stockBeforeProduction[0] - 4, stockBeforeProduction[1] - 8, stockBeforeProduction[2]])
+cancelProduction(economy, clinicSupply, 0)
+assert.deepEqual(economy.stock, stockBeforeProduction)
+produce(economy, clinicSupply, 'kits')
+for (let i = 0; i < 702; i++) advance(economy, .05)
+assert.equal(economy.stock[1], stockBeforeProduction[1] + 2)
+assert.equal(economy.stock[2], stockBeforeProduction[2] + 6)
+
+const sentryTower = buildFixture('sentry', 47, 49)
+const skyTower = buildFixture('skyward', 49, 49)
+const towerTarget = { id: 'sentry-shot-test', x: 52, y: 50, hp: 24, ward: 20, path: [], district: 'west-home', nextRouteAt: 200 }
+economy.wraiths.push(towerTarget)
+advance(economy, .05)
+assert.equal(towerTarget.hp, 24 - turretProfile('sentry')!.damage)
+assert.equal(sentryTower.ward, turretProfile('sentry')!.cooldown)
+assert.equal(skyTower.ward, 0)
+console.log('Verified queued rallies, timber depletion and persistence, supply and clinic production, and turret targeting.')
+
+const wallFollow = deployOperation(createOperation(trainingFields[0]))
+const followBuilder = wallFollow.crew.find(unit => unit.role === 'engineer')!
+assert.equal(placeWall(wallFollow, { x: 58, y: 71 }, { x: 61, y: 71 }, [followBuilder.id]), '')
+const followWall = wallFollow.structures.slice(-2)
+stopOrders(wallFollow, [followBuilder.id])
+order(wallFollow, [followBuilder.id], followWall[0], followWall[0])
+assert.equal(followBuilder.orders?.length ?? 0, 0, 'the builder has only been assigned the first piece')
+for (let i = 0; i < 900 && !followWall.every(complete); i++) advance(wallFollow, .05)
+assert.ok(followWall.every(complete), 'a single foundation order continues into an adjacent unfinished section')
+console.log('Verified a builder automatically continues an unqueued neighboring wall foundation.')
+
+const airDefense = deployOperation(createOperation(trainingFields[0]))
+for (const unit of airDefense.crew) unit.stance = 'passive'
+const airTower = { ...foundation('skyward', { x: 56, y: 79 }, 0), id: 'test-air-turret', kind: 'skyward' as const,
+  work: buildings.skyward.seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: false }
+airDefense.structures.push(airTower)
+const airTarget = { id: 'air-turret-target', x: 54, y: 80, hp: 14, ward: 0, path: [], district: 'west-home' }
+airDefense.wraiths.push(airTarget)
+advance(airDefense, .05)
+assert.equal(airTarget.hp, 14 - turretProfile('skyward')!.damage)
+assert.equal(airTower.ward, turretProfile('skyward')!.cooldown)
+
+const quarry = deployOperation(createOperation(trainingFields[0]))
+for (const sourceId of ['stone', 'salvage']) {
+  const source = quarry.terrain.sites.find(site => site.id === sourceId)!
+  const quarryCrew = quarry.crew[0]
+  const quarrySide = accessCells(source).find(point => quarry.walk[tileIndex(point.x, point.y)])!
+  Object.assign(quarryCrew, { x: quarrySide.x + .5, y: quarrySide.y + .5 })
+  const materials = quarry.stock[0]
+  const reserve = quarry.caches[sourceId]
+  order(quarry, [quarryCrew.id], source, source)
+  for (let i = 0; i < 500 && quarry.stock[0] === materials; i++) advance(quarry, .05)
+  assert.equal(quarry.stock[0], materials + 12)
+  assert.equal(quarry.caches[sourceId], reserve - 12)
+  stopOrders(quarry, [quarryCrew.id])
+}
+console.log('Verified skyward turret shots and delivered Materials from stone and salvage sources.')
+
+const { useClinicKit } = await import('../src/components/operations/operation')
+const clinicNurse = economy.crew.find(unit => unit.role === 'nurse')!
+const clinicPatient = economy.crew.find(unit => unit.role === 'scout')!
+const [staffPosition, patientPosition] = accessCells(clinicSupply)
+Object.assign(clinicNurse, { x: staffPosition.x + .5, y: staffPosition.y + .5, path: [] })
+Object.assign(clinicPatient, { x: patientPosition.x + .5, y: patientPosition.y + .5, hp: 20, path: [] })
+const stockedKits = economy.stock[2]
+assert.ok(useClinicKit(economy, clinicSupply))
+assert.equal(economy.stock[2], stockedKits - 1)
+assert.equal(clinicPatient.hp, 44)
+console.log('Verified a staffed Clinic uses a manufactured Kit on a nearby wounded crew member.')

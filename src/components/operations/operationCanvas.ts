@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
+import { baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -103,8 +103,8 @@ function groundCircle(ctx: CanvasRenderingContext2D, center: Position, radius: n
   }))
 }
 
-function wardRange(ctx: CanvasRenderingContext2D, center: Position, terrain: Terrain) {
-  groundCircle(ctx, center, lanternRange, terrain)
+function wardRange(ctx: CanvasRenderingContext2D, center: Position, terrain: Terrain, range: number) {
+  groundCircle(ctx, center, range, terrain)
   ctx.fillStyle = '#a9dabc16'
   ctx.strokeStyle = '#c0ecb5b0'
   ctx.lineWidth = 1.5
@@ -271,7 +271,7 @@ const specialtyMarks: Partial<Record<Role, string>> = {
 export const crewHeight = 40
 const buildingHeights: Partial<Record<BuildingKind, number>> = {
   command: 124, quarters: 86, depot: 57, clinic: 91, outreach: 68, workshop: 88,
-  lab: 88, vector: 88, water: 60, lantern: 94, barrier: 25, barracks: 100,
+  lab: 88, vector: 88, water: 60, lantern: 94, sentry: 104, skyward: 112, barrier: 25, barracks: 100,
 }
 
 function buildingHeight(kind: BuildingKind) {
@@ -282,7 +282,7 @@ function sceneActors(state: Operation, visible: (point: Position) => boolean, si
   const props = [
     ...[...sites, ...state.cargo].filter(site => site.art && visible(site)).map(site => ({
       ...site, heightPx: site.kind === 'tree' ? 126 + (site.x * 13 + site.y * 7) % 31 : site.kind === 'home' ? 80 : site.art === 'harbor-cold-store' ? 96
-        : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
+        : site.deposit === 'stone' ? 56 : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
       active: site.kind !== 'cache' || state.caches[site.id] > 0,
     })),
     ...state.structures.filter(visible).map(item => ({ ...item, art: buildings[item.kind].art, heightPx: buildingHeight(item.kind), active: complete(item) })),
@@ -384,7 +384,7 @@ export function pickActor(state: Operation, ground: Position, targetOnly = false
     sitesNear(state.terrain, ground.x - 9, ground.y - 9, ground.x + 9, ground.y + 9), positions)
   for (let index = actors.length - 1; index >= 0; index--) {
     const actor = actors[index]
-    if (targetOnly && !actor.item || selectableOnly && (actor.item?.kind === 'tree' || actor.item?.kind === 'prop')) continue
+    if (targetOnly && !actor.item || selectableOnly && actor.item?.kind === 'prop') continue
     const anchor = project(actor.anchor, state.terrain)
     const flip = facesLeft(actor)
     const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
@@ -536,12 +536,30 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     if (visible(prop.anchor)) actors.push({ ...prop, item: undefined, unit: undefined })
   }
   actors.sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
-  const selectedTower = state.structures.find(item => item.id === selectedTarget && item.kind === 'lantern')
+  const selectedTower = state.structures.find(item => item.id === selectedTarget && turretProfile(item.kind))
   if (selectedTower && complete(selectedTower)) {
-    wardRange(ctx, { x: selectedTower.x + selectedTower.width / 2, y: selectedTower.y + selectedTower.height / 2 }, state.terrain)
+    wardRange(ctx, { x: selectedTower.x + selectedTower.width / 2, y: selectedTower.y + selectedTower.height / 2 }, state.terrain, turretProfile(selectedTower.kind)!.range)
   }
   for (const actor of actors) {
     const point = project(actor.anchor, state.terrain)
+    if (actor.item?.kind === 'garden') {
+      const bed = actor.item
+      for (let row = 0; row < bed.height; row++) {
+        footprint(ctx, { x: bed.x + .2, y: bed.y + row + .12, width: bed.width - .4, height: .65 }, state.terrain)
+        ctx.fillStyle = '#4e3827'
+        ctx.fill()
+        for (let stem = 0; stem < bed.width * 3; stem++) {
+          const plant = project({ x: bed.x + .3 + stem / 3, y: bed.y + row + .42 }, state.terrain)
+          ctx.strokeStyle = stem % 2 ? '#b0a765' : '#7a9360'
+          ctx.lineWidth = 1.5
+          ctx.beginPath()
+          ctx.moveTo(plant.x - 2, plant.y - 4)
+          ctx.lineTo(plant.x, plant.y)
+          ctx.lineTo(plant.x + 3, plant.y - 5)
+          ctx.stroke()
+        }
+      }
+    }
     if (actor.item?.kind === 'home' || actor.art === 'lantern' || actor.id === 'drop') {
       ctx.save()
       ctx.translate(point.x, point.y)
@@ -602,6 +620,27 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.drawImage(bounds.image, animation.frame * animation.frameWidth, 0, animation.frameWidth, bounds.image.naturalHeight, 0, 0, bounds.width, bounds.height)
       } else ctx.drawImage(bounds.image, 0, 0, bounds.width, bounds.height)
       ctx.restore()
+    }
+    if (actor.item && 'ward' in actor.item && turretProfile(actor.item.kind) && progress === undefined) {
+      const tower = actor.item
+      const muzzle = { x: point.x, y: point.y - actor.size * (tower.kind === 'lantern' ? .73 : .86) }
+      const color = tower.kind === 'skyward' ? '#a7e6eb' : '#ffc77b'
+      const elapsed = tower.shotAt === undefined ? Infinity : state.time - tower.shotAt
+      if (tower.shotTarget && elapsed < .3) {
+        const target = project(tower.shotTarget, state.terrain)
+        const flight = Math.min(1, elapsed / .24)
+        const x = muzzle.x + (target.x - muzzle.x) * flight
+        const y = muzzle.y + (target.y - 15 - muzzle.y) * flight
+        ctx.save()
+        ctx.globalAlpha = 1 - elapsed / .3
+        ctx.shadowColor = color
+        ctx.shadowBlur = 9
+        ctx.fillStyle = color
+        ctx.beginPath()
+        ctx.arc(x, y, tower.kind === 'skyward' ? 4 : 2.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.restore()
+      }
     }
     if (progress !== undefined && actor.item) {
       if (progress < .9 && actor.item.kind !== 'barrier' && actor.item.kind !== 'gate') scaffold(ctx, actor.item, state.terrain, progress)
@@ -718,9 +757,35 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     ctx.fillStyle = threat.id === hoverTarget ? '#ff957d' : '#f5b8da'
     ctx.fillRect(point.x - 13, point.y - size - 5, 26 * threat.hp / (size === 28 ? 14 : 24), 2)
   }
+  const rallied = state.structures.find(item => item.id === selectedTarget && item.rally)
+  if (rallied?.rally) {
+    const waypoints = [{ point: rallied.rally, target: rallied.rallyTarget }, ...rallied.rallyOrders ?? []]
+    for (const [index, waypoint] of waypoints.entries()) {
+      const target = waypoint.target ? entity(state, waypoint.target) : undefined
+      const flag = project(target ? { x: target.x + target.width / 2, y: target.y + target.height / 2 }
+        : { x: waypoint.point.x + .5, y: waypoint.point.y + .5 }, state.terrain)
+      ctx.strokeStyle = '#edc681'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(flag.x, flag.y + 2)
+      ctx.lineTo(flag.x, flag.y - 25)
+      ctx.stroke()
+      outline(ctx, [{ x: flag.x, y: flag.y - 25 }, { x: flag.x + 22, y: flag.y - 25 },
+        { x: flag.x + 17, y: flag.y - 19 }, { x: flag.x + 22, y: flag.y - 13 }, { x: flag.x, y: flag.y - 13 }])
+      ctx.fillStyle = '#493621'
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.stroke()
+      ctx.fillStyle = '#fff0bd'
+      ctx.font = 'bold 10px system-ui'
+      ctx.textAlign = 'center'
+      ctx.fillText(String(index + 1), flag.x + 9, flag.y - 15)
+    }
+  }
   if (preview) for (const box of preview.boxes) {
     const anchorPoint = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    if (preview.kind === 'lantern') wardRange(ctx, anchorPoint, state.terrain)
+    const turret = turretProfile(preview.kind)
+    if (turret) wardRange(ctx, anchorPoint, state.terrain, turret.range)
     footprint(ctx, box, state.terrain)
     ctx.strokeStyle = preview.valid ? '#b5e889' : '#ff9eaa'
     ctx.fillStyle = preview.valid ? '#b5e88935' : '#ff9eaa28'

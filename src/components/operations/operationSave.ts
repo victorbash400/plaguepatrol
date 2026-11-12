@@ -26,6 +26,8 @@ const structures = cell.extend({
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0),
   active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds }).optional(),
   queue: z.array(z.object({ role, remaining: seconds })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
+  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits']), remaining: seconds.max(35) })).max(4).optional(),
+  rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize)
 
 const checkpoint = z.object({
@@ -34,7 +36,7 @@ const checkpoint = z.object({
   layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
   state: z.object({
     stock, crew: z.array(crew).max(42), structures: z.array(structures).max(300),
-    caches: z.object({ materials: quantity, supplies: quantity, kits: quantity }),
+    caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64) }), timber: z.record(z.string(), quantity.max(48)).default({}),
     surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
     served: quantity.default(0), deliveries: quantity.default(0), relief: z.boolean().default(false),
@@ -72,9 +74,12 @@ export function restoreOperation(account: string, field: Battlefield): Operation
       if (destination) reserve(destination)
       for (const order of unit.orders ?? []) reserve(order.point)
     }
-    for (const item of saved.data.state.structures) if (item.rally) reserve(item.rally)
+    for (const item of saved.data.state.structures) {
+      if (item.rally) reserve(item.rally)
+      for (const order of item.rallyOrders ?? []) reserve(order.point)
+    }
     terrain.sites = terrain.sites.filter(site => site.kind !== 'tree' || (
-      !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
+      saved.data.state.timber[site.id] !== 0 && !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
     ))
     return { ...initial, ...saved.data.state, crew: saved.data.state.crew.map(unit => ({ ...unit, hp: unit.hp ?? roles[unit.role].hp })), terrain, walk: operationWalkMask(terrain, saved.data.state.structures) }
   } catch {

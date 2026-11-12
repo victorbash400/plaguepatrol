@@ -4,7 +4,7 @@ import { layouts, type Layout } from './geography'
 export const mapSize = 144
 export const origin = { x: 62, y: 77 }
 export type Ground = 'earth' | 'road' | 'water' | 'bridge' | 'marsh' | 'slope' | 'shore'
-export type Site = Position & { id: string; name: string; kind: 'home' | 'tree' | 'cache' | 'survey' | 'drop' | 'landmark' | 'prop' | 'cargo'; art: string; width: number; height: number; habitat?: 'surveyed-pool' }
+export type Site = Position & { id: string; name: string; kind: 'home' | 'tree' | 'cache' | 'survey' | 'drop' | 'landmark' | 'prop' | 'cargo'; art: string; width: number; height: number; habitat?: 'surveyed-pool'; deposit?: 'stone' | 'salvage' }
 export type Terrain = { biome: Biome; layout: Layout; elevation: Float32Array; grades: Float32Array; decks: Map<number, Deck>; tiles: Ground[]; sites: Site[]; woodland: Set<number>; raidEntry: Position; crossings: { north: number; low: number }; floodable: boolean }
 
 export function tileIndex(x: number, y: number) {
@@ -285,6 +285,12 @@ export function makeTerrain(legacyBiome: Biome, layout: Layout = 'legacy', extra
       tiles.push(water ? (channel && crossing || pier) ? 'bridge' : 'water'
         : pool ? 'marsh' : road ? 'road' : slope ? 'slope' : shore ? 'shore' : 'earth')
     }
+  }
+  if (layout !== 'legacy') {
+    sites.push(
+      { x: 49, y: 79, id: 'stone', name: 'Stone outcrop', art: 'boulder', kind: 'cache', width: 2, height: 2, deposit: 'stone' },
+      { x: 51, y: 86, id: 'salvage', name: 'Salvage pile', art: 'supplies', kind: 'cache', width: 2, height: 2, deposit: 'salvage' },
+    )
   }
   if (layout === 'legacy') add('tree-' + tileIndex(69, 69), 'Woodland canopy', 69, 69, biome === 'dry' ? 'date-palm' : 'forest-canopy', 'tree')
   const woodland = plantGroves(tiles, sites, biome, layout)

@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, recipes, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -315,6 +315,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       y: camera.y + (point.y - viewport.height / 2) / camera.zoom,
     }, presentedPositions.current, true)
     if (actor) return { asset: actor.id }
+
   }
 
   function boxedCrew(from: Position, to: Position, militaryOnly = false) {
@@ -391,7 +392,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       if (action.interaction.kind === 'repair' && state.message === 'Order queued.') state.message = 'Repair queued.'
     }
     else if (selected.length) order(state, choose(selected), { x: Math.floor(world.x), y: Math.floor(world.y) }, undefined, queued, action?.kind === 'advance')
-    else command(world)
+    else command(world, undefined, queued)
     if (/ordered\.$|assigned\.$/i.test(state.message)) startOnOrder()
     refresh(tick => tick + 1)
   }
@@ -404,7 +405,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     }
     else {
       const facility = state.structures.find(item => item.id === targetId && complete(item))
-      if (facility) setRally(state, facility, tile, target)
+      if (facility) setRally(state, facility, tile, target, queued)
     }
     refresh(tick => tick + 1)
   }
@@ -991,7 +992,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
                 : <meter aria-label="Facility integrity" min={0} max={100} value={facility.integrity} />}
               <small>{facility.work < constructionWork(facility)
                 ? `${Math.floor(facility.work / constructionWork(facility) * 100)}% built`
-                : `${Math.ceil(facility.integrity)}% integrity · ${facility.queue.length} training`}</small></div>
+                : `${Math.ceil(facility.integrity)}% integrity${buildings[facility.kind].trains.length ? ' · ' + facility.queue.length + ' training' : ''}`}</small></div>
           </> : selectedThreat ? <>
             <img className={styles.portrait} src={battleImage(field.threat.art)} alt="" />
             <div><h2>{field.threat.name}</h2><span>Hostile</span><small>{Math.ceil(selectedThreat.hp)} health</small></div>
@@ -999,6 +1000,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             {target.art && <img className={styles.portrait} src={battleImage(target.art)} alt="" />}
             <div><h2>{target.name}</h2>
               {target.kind === 'cache' && <span>{state.caches[target.id]} available</span>}
+              {target.kind === 'tree' && <span>{timberRemaining(state, target)} Timber</span>}
               {target.kind === 'cargo' && 'amount' in target && typeof target.amount === 'number' && <span>{target.amount} available</span>}
             </div>
           </>}
@@ -1099,7 +1101,31 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               refresh(tick => tick + 1)
             }}><img src={crewPortrait(role)} alt="" />{roles[role].name}</button>
         })}</div><div className={styles.actions}>
-          {buildings[facility.kind].trains.length > 0 && <button type="button" aria-pressed={mode === 'order'} onClick={() => { setMode('order'); canvas.current?.focus() }}><FieldGlyph name="order" /> Set rally</button>}
+          {buildings[facility.kind].trains.length > 0 && <button type="button" aria-pressed={mode === 'order'} onClick={() => { setMode('order'); canvas.current?.focus() }} title="Right-click sets the rally point. Shift adds waypoints."><FieldGlyph name="order" /> Set rally</button>}
+          {facility.rally && <button type="button" onClick={() => { clearRally(facility); refresh(tick => tick + 1) }}>Clear rally</button>}
+          {turretProfile(facility.kind) && (() => {
+            const profile = turretProfile(facility.kind)!
+            return <small>{profile.airborne ? 'Air' : 'Ground'} · {profile.range} range · {profile.damage} damage</small>
+          })()}
+          {(Object.keys(recipes) as (keyof typeof recipes)[]).filter(key => recipes[key].facility === facility.kind).map(key => {
+            const recipe = recipes[key]
+            const unavailable = productionAvailability(state, facility, key)
+            return <button key={key} type="button" disabled={Boolean(unavailable)}
+              title={unavailable ?? `+${recipe.output} ${recipe.resource === 1 ? 'Supplies' : 'Kits'} · ${recipe.seconds}s${recipe.cost[1] ? ` · ${recipe.cost[0]} Materials, ${recipe.cost[1]} Supplies` : ''}`}
+              onClick={() => { produce(state, facility, key); refresh(tick => tick + 1) }}>
+              <FieldGlyph name={recipe.resource === 1 ? 'supplies' : 'kits'} />{recipe.name}
+            </button>
+          })}
+          {(facility.kind === 'clinic' || facility.kind === 'annex') && <button type="button"
+            disabled={!clinicKitPatient(state, facility)} title="Spend one Kit to treat wounded crew at a staffed Clinic"
+            onClick={() => { useClinicKit(state, facility); refresh(tick => tick + 1) }}>
+            <FieldGlyph name="kits" />Treat with kit
+          </button>}
+          {facility.production?.map((job, index) => <button key={index} type="button"
+            aria-label={`Cancel ${recipes[job.recipe].name}`}
+            onClick={() => { cancelProduction(state, facility, index); refresh(tick => tick + 1) }}>
+            {recipes[job.recipe].name} · {Math.ceil(job.remaining)}s ×
+          </button>)}
           {(Object.keys(upgrades) as (keyof typeof upgrades)[]).filter(key =>
             upgrades[key].facility === facility.kind && (key !== 'shelters' || shelter) && !state.upgrades.includes(key) && !(key === 'harness' && state.upgraded)
             && !state.structures.some(item => item.research?.upgrade === key)).map(key =>

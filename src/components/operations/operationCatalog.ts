@@ -16,6 +16,9 @@ export const buildingDetails = {
   immunization: ['Medical · Appointments', 'Hosts district immunization appointments when staffed by a Field Nurse.'],
   lantern: ['Defense · Ground ward', 'Automatically wards ground threats within range.'],
   gate: ['Defense · Passage', 'Crew can pass. Hostiles must breach it or go around. Build on a dry road.'],
+  sentry: ['Defense · Ground', 'Automatically fires on ground threats. Longer reach than a Lantern Tower.'],
+  skyward: ['Defense · Air', 'Projects a ward pulse at flying swarms.'],
+  garden: ['Logistics · Production', 'Harvests provisions into the Supplies stockpile.'],
   barrier: ['Defense · Obstruction', 'Blocks ground movement and stalls flying swarms that cross it. Builders can repair breaches.'],
 } satisfies Record<BuildingKind, readonly [string, string]>
 
