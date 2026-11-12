@@ -944,12 +944,24 @@ const buildFixture = (kind: 'clinic' | 'garden' | 'sentry' | 'skyward', x: numbe
 const garden = buildFixture('garden', 62, 84)
 const clinicSupply = buildFixture('clinic', 57, 85)
 const stockBeforeProduction = [...economy.stock]
+const timberBeforeProduction = economy.materialStock.timber
 produce(economy, garden, 'provisions')
 produce(economy, clinicSupply, 'kits')
 assert.deepEqual(economy.stock, [stockBeforeProduction[0] - 4, stockBeforeProduction[1] - 8, stockBeforeProduction[2]])
+assert.equal(economy.materialStock.timber, timberBeforeProduction - 4)
+assert.ok(saveOperation('typed-craft-reservation', economy))
+const savedCraft = restoreOperation('typed-craft-reservation', economy.field)
+cancelProduction(savedCraft, savedCraft.structures.find(item => item.id === clinicSupply.id)!, 0)
+assert.equal(savedCraft.materialStock.timber, timberBeforeProduction)
+assert.deepEqual(savedCraft.stock, stockBeforeProduction)
 cancelProduction(economy, clinicSupply, 0)
+assert.equal(economy.materialStock.timber, timberBeforeProduction)
 assert.deepEqual(economy.stock, stockBeforeProduction)
 produce(economy, clinicSupply, 'kits')
+advance(economy, .05)
+assert.equal(economy.structures.find(item => item.id === clinicSupply.id)?.production?.[0].remaining, 24)
+const productionNurse = economy.crew.find(unit => unit.role === 'nurse')!
+Object.assign(productionNurse, accessCells(clinicSupply)[0], { path: [] })
 for (let i = 0; i < 702; i++) advance(economy, .05)
 assert.equal(economy.stock[1], stockBeforeProduction[1] + 2)
 assert.equal(economy.stock[2], stockBeforeProduction[2] + 6)
@@ -994,9 +1006,16 @@ for (const sourceId of ['stone', 'salvage']) {
   Object.assign(quarryCrew, { x: quarrySide.x + .5, y: quarrySide.y + .5 })
   const materials = quarry.stock[0]
   const reserve = quarry.caches[sourceId]
+  const material = sourceId === 'stone' ? 'stone' : 'metal'
   order(quarry, [quarryCrew.id], source, source)
+  for (let i = 0; i < 300 && !quarryCrew.load; i++) advance(quarry, .05)
+  assert.deepEqual(quarryCrew.load, { resource: 0, amount: 12, material })
+  assert.equal(quarry.materialStock[material], 0)
+  assert.ok(saveOperation('typed-in-transit', quarry))
+  assert.deepEqual(restoreOperation('typed-in-transit', quarry.field).crew[0].load, quarryCrew.load)
   for (let i = 0; i < 500 && quarry.stock[0] === materials; i++) advance(quarry, .05)
   assert.equal(quarry.stock[0], materials + 12)
+  assert.equal(quarry.materialStock[material], 12)
   assert.equal(quarry.caches[sourceId], reserve - 12)
   stopOrders(quarry, [quarryCrew.id])
 }
@@ -1207,3 +1226,27 @@ assert.equal(atlasRifleman.facing, 7)
 assert.ok(saveOperation('atlas-facing', atlasMovement))
 assert.equal(restoreOperation('atlas-facing', atlasMovement.field).crew.find(unit => unit.id === atlasRifleman.id)?.facing, 7)
 console.log('Verified all eight projected atlas rows and checkpoint facing.')
+
+const { mixedMaterials, productionAvailability } = await import('../src/components/operations/operation')
+assert.ok(saveOperation('old-material-stock', quarry))
+const oldStockKey = [...values.keys()].find(key => key.includes('"old-material-stock"'))!
+const oldStockSave = JSON.parse(values.get(oldStockKey)!)
+delete oldStockSave.state.materialStock
+values.set(oldStockKey, JSON.stringify(oldStockSave))
+const oldStock = restoreOperation('old-material-stock', quarry.field)
+assert.deepEqual(oldStock.stock, quarry.stock)
+assert.equal(mixedMaterials(oldStock), quarry.stock[0])
+assert.deepEqual(oldStock.materialStock, { timber: 0, stone: 0, metal: 0 })
+assert.equal(productionAvailability(oldStock, clinicSupply, 'kits'), 'Insufficient timber')
+const typedBuild = deployOperation(createOperation(trainingFields[0]))
+const typedBuilder = typedBuild.crew.find(unit => unit.role === 'engineer')!
+typedBuild.materialStock = { timber: 20, stone: 20, metal: 20 }
+typedBuild.stock[0] = 60
+assert.equal(place(typedBuild, 'clinic', foundation('clinic', { x: 57, y: 76 }, false), [typedBuilder.id]), '')
+assert.ok(typedBuild.materialStock.stone < 20)
+assert.ok(saveOperation('typed-foundation', typedBuild))
+const restoredTypedBuild = restoreOperation('typed-foundation', typedBuild.field)
+cancelFoundation(restoredTypedBuild, restoredTypedBuild.structures.at(-1)!)
+assert.deepEqual(restoredTypedBuild.materialStock, { timber: 20, stone: 20, metal: 20 })
+assert.equal(restoredTypedBuild.stock[0], 60)
+console.log('Verified legacy material migration and exact typed foundation refunds after reload.')

@@ -17,6 +17,9 @@ export const districtName = (id: string) => id[0].toUpperCase() + id.slice(1, -5
 type Ending = 'evacuated' | 'crew-down'
 type FieldEvent = { at: number; text: string }
 type Stock = [number, number, number]
+const materialKinds = ['stone', 'metal', 'timber'] as const
+type Material = typeof materialKinds[number]
+type MaterialReceipt = Partial<Record<Material, number>>
 export const roles = {
   crew: { hp: 70, name: 'Field Crew', art: 'crew-worker', cost: [0, 16, 0], seconds: 14, speed: 2.5 },
   gatherer: { hp: 65, name: 'Resource Gatherer', art: 'crew-runner', cost: [0, 14, 0], seconds: 16, speed: 2.8 },
@@ -94,7 +97,7 @@ export const upgrades = {
 type Upgrade = keyof typeof upgrades
 type Task = { careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' }
-type Cargo = { resource: number; amount: number }
+type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { target: string; releaseAt: number }
@@ -102,8 +105,8 @@ type Shot = { target: string; impactAt: number; launchedAt: number; from: Positi
 type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
-type Training = { role: Role; remaining: number; paid?: Stock; duration?: number }
-type Building = Footprint & { id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number }[]; shotAt?: number; shotTarget?: Position }
+type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
+type Building = Footprint & { materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type District = { id: string; fleaControlled: boolean; lotHeld?: boolean; replacementDelivered?: boolean; outreach?: number; immunizationDue?: number; habitat: number; pressure: number; coverage: number; trust: number; referrals: number }
 
@@ -187,7 +190,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
     id: 'crew-' + index, role, x: origin.x - 2.5 + index, y: origin.y + 3.5, path: [], morale: 75, hp: roles[role].hp, ward: 0,
   }))
   return {
-    field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, herbs: 0, reliefPacks: 0,
+    field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
     wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
@@ -276,7 +279,30 @@ export const availableSupplies = (state: Operation) => state.stock[1] - state.cr
   unit.hp > 0 && !unit.retreat && unit.task?.kind === 'heal' && unit.task.careReserved).length
 
 export const affordable = (state: Operation, cost: readonly number[]) => cost.every((amount, index) => amount <= (index === 1 && amount ? availableSupplies(state) : state.stock[index]))
-const spend = (state: Operation, cost: readonly number[]) => cost.forEach((amount, index) => { state.stock[index] -= amount })
+export const mixedMaterials = (state: Operation) => state.stock[0] - materialKinds.reduce((sum, kind) => sum + state.materialStock[kind], 0)
+
+function spend(state: Operation, cost: readonly number[], material?: Material) {
+  const paid: MaterialReceipt = {}
+  let needed = material ? cost[0] : Math.max(0, cost[0] - mixedMaterials(state))
+  for (const kind of material ? [material] : materialKinds) {
+    const amount = Math.min(needed, state.materialStock[kind])
+    if (!amount) continue
+    paid[kind] = amount
+    state.materialStock[kind] -= amount
+    needed -= amount
+  }
+  cost.forEach((amount, index) => { state.stock[index] -= amount })
+  return Object.keys(paid).length ? paid : undefined
+}
+
+function refundStock(state: Operation, cost: readonly number[], ratio: number, paid?: MaterialReceipt) {
+  cost.forEach((amount, index) => { state.stock[index] += Math.floor(amount * ratio) })
+  for (const kind of materialKinds) state.materialStock[kind] += Math.floor((paid?.[kind] ?? 0) * ratio)
+}
+
+export function cargoName(load: Cargo) {
+  return load.material ?? cargoNames[load.resource]
+}
 export const entity = (state: Operation, id: string) => state.terrain.sites.find(site => site.id === id) ?? state.structures.find(item => item.id === id) ?? state.cargo.find(item => item.id === id)
 
 export function foundation(kind: BuildingKind, point: Position, orientation: Facing | boolean): Footprint {
@@ -455,7 +481,7 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
   const placed = boxes.map((box): Building => ({
     ...box, id: 'building-' + state.nextId++, kind, work: 0, queue: [], integrity: 100, ward: 0, patients: 0, care: 0, samples: [], active: false,
   }))
-  spend(state, constructionCost(kind, boxes))
+  for (const item of placed) item.materialsPaid = spend(state, constructionCost(kind, [item]))
   state.structures.push(...placed)
   state.walk = walk
   const orders = placed.map((item): Command => ({ point: { x: item.x, y: item.y }, target: item.id, action: 'construct' }))
@@ -478,7 +504,7 @@ export function cancelFoundation(state: Operation, item: Building) {
   const work = constructionWork(item)
   if (operationEnded(state) || item.work >= work || !state.structures.includes(item)) return
   const refund = item.work === 0 ? 1 : .75 * (1 - item.work / work)
-  constructionCost(item.kind, [item]).forEach((cost, index) => { state.stock[index] += Math.floor(cost * refund) })
+  refundStock(state, constructionCost(item.kind, [item]), refund, item.materialsPaid)
   removeStructure(state, item)
   state.message = buildings[item.kind].name + ' foundation canceled.'
 }
@@ -715,17 +741,24 @@ export function productionAvailability(state: Operation, item: Building, key: Re
   const recipe = recipes[key]
   if (operationEnded(state) || !complete(item) || item.kind !== recipe.facility) return 'Complete the facility first'
   if ((item.production?.length ?? 0) >= 4) return 'Production queue is full'
+  if (key === 'kits' && state.materialStock.timber < recipe.cost[0]) return 'Insufficient timber'
   if (!affordable(state, recipe.cost) || state.herbs < recipe.herbs) return 'Insufficient stock'
+}
+
+export function productionWaitingForStaff(state: Operation, item: Building) {
+  const job = item.production?.[0]
+  return (job?.recipe === 'relief' || job?.recipe === 'kits' && Boolean(job.materialsPaid?.timber))
+    && !clinicStaffed(state, item)
 }
 
 export function produce(state: Operation, item: Building, key: Recipe) {
   const error = productionAvailability(state, item, key)
   if (error) { state.message = error + '.'; return }
   const recipe = recipes[key]
-  spend(state, recipe.cost)
+  const materialsPaid = spend(state, recipe.cost, key === 'kits' ? 'timber' : undefined)
   state.herbs -= recipe.herbs
   item.production ??= []
-  item.production.push({ recipe: key, remaining: recipe.seconds })
+  item.production.push({ recipe: key, remaining: recipe.seconds, materialsPaid })
 }
 
 export function cancelProduction(state: Operation, item: Building, index: number) {
@@ -734,7 +767,7 @@ export function cancelProduction(state: Operation, item: Building, index: number
   if (!job) return
   const recipe = recipes[job.recipe]
   const refund = job.remaining === recipe.seconds ? 1 : .75 * job.remaining / recipe.seconds
-  recipe.cost.forEach((cost, resource) => { state.stock[resource] += Math.floor(cost * refund) })
+  refundStock(state, recipe.cost, refund, job.materialsPaid)
   state.herbs += Math.floor(recipe.herbs * refund)
   item.production?.splice(index, 1)
 }
@@ -804,8 +837,8 @@ export function train(state: Operation, item: Building, role: Role) {
     if (!operationEnded(state)) state.message = unavailable + '.'
     return
   }
-  spend(state, roles[role].cost)
-  item.queue.push({ role, remaining: roles[role].seconds })
+  const materialsPaid = spend(state, roles[role].cost)
+  item.queue.push({ role, remaining: roles[role].seconds, materialsPaid })
   state.message = roles[role].name + ' queued.'
 }
 
@@ -815,9 +848,7 @@ export function cancelTraining(state: Operation, item: Building, index: number) 
   if (!job) return
   const duration = job.duration ?? roles[job.role].seconds
   const paid = job.paid ?? roles[job.role].cost
-  paid.forEach((cost, resource) => {
-    state.stock[resource] += job.remaining >= duration ? cost : Math.floor(cost * .75 * job.remaining / duration)
-  })
+  refundStock(state, paid, job.remaining >= duration ? 1 : .75 * job.remaining / duration, job.materialsPaid)
   item.queue.splice(index, 1)
 }
 
@@ -829,8 +860,8 @@ export function upgrade(state: Operation, item: Building, key: Upgrade) {
     state.message = 'Research needs an idle facility, stock, and a lab finding for technical upgrades.'
     return
   }
-  spend(state, research.cost)
-  item.research = { upgrade: key, remaining: research.seconds }
+  const materialsPaid = spend(state, research.cost)
+  item.research = { upgrade: key, remaining: research.seconds, materialsPaid }
   state.message = research.name + ' research started.'
 }
 
@@ -841,9 +872,7 @@ export function cancelResearch(state: Operation, item: Building) {
   if (operationEnded(state) || !item.research) return
   const { upgrade, remaining } = item.research
   const research = upgrades[upgrade]
-  research.cost.forEach((cost, resource) => {
-    state.stock[resource] += remaining === research.seconds ? cost : Math.floor(cost * .75 * remaining / research.seconds)
-  })
+  refundStock(state, research.cost, remaining === research.seconds ? 1 : .75 * remaining / research.seconds, item.research.materialsPaid)
   item.research = undefined
 }
 
@@ -985,6 +1014,7 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
   const load = unit.load!
   if (load.resource === 3) state.herbs += load.amount
   else state.stock[load.resource] += load.amount
+  if (load.material) state.materialStock[load.material] += load.amount
   unit.load = undefined
   if (!unit.orders?.length && !source && task.target?.startsWith('tree-')) {
     const cell = Number(task.target.slice(5))
@@ -1025,7 +1055,9 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
       state.walk = operationWalkMask(state.terrain, state.structures)
     }
   } else state.caches[site.id] -= amount
-  unit.load = { resource, amount }
+  const material = crate?.material ?? (site.kind === 'tree' || site.id === 'materials' ? 'timber'
+    : site.deposit === 'stone' ? 'stone' : site.deposit === 'salvage' ? 'metal' : undefined)
+  unit.load = material ? { resource, amount, material } : { resource, amount }
   workCue(state, unit, motion, center(site), 1, true)
 }
 
@@ -1641,7 +1673,7 @@ export function advance(state: Operation, delta: number) {
       }
       if (!target.integrity && target.kind === 'barrier' && state.crew.some(crew => occupies(target, crew))) continue
       const reopening = !target.integrity && (target.kind === 'barrier' || target.kind === 'gate')
-      state.stock[0]--
+      spend(state, [1, 0, 0])
       const scale = target.kind === 'barrier' ? wallLength(target) : 1
       target.integrity = Math.min(100, Math.round((target.integrity + 8 / scale) * 100) / 100)
       task.elapsed = 0
@@ -1742,7 +1774,7 @@ export function advance(state: Operation, delta: number) {
   advanceThreats(state, previous, delta)
   for (const item of state.structures) {
     const production = item.production?.[0]
-    if (production && complete(item) && (production.recipe !== 'relief' || clinicStaffed(state, item))) {
+    if (production && complete(item) && !productionWaitingForStaff(state, item)) {
       production.remaining = Math.max(0, production.remaining - delta)
       if (production.remaining === 0) {
         const recipe = recipes[production.recipe]
