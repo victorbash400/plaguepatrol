@@ -299,7 +299,17 @@ export function floodLowCrossing(terrain: Terrain) {
   return { ...terrain, tiles, decks: bridgeSurfaces(tiles) }
 }
 
-export type Footprint = Position & { width: number; height: number; barrierAxis?: 'x' | 'y' }
+export type Facing = 0 | 1 | 2 | 3
+export const nextFacing = (facing: Facing): Facing => facing === 3 ? 0 : facing === 0 ? 1 : facing === 1 ? 2 : 3
+export type Footprint = Position & { width: number; height: number; facing?: Facing; barrierAxis?: 'x' | 'y' }
+
+export function entranceCells(box: Footprint) {
+  if (box.facing === undefined) return []
+  const sideways = box.facing % 2 === 1
+  return Array.from({ length: sideways ? box.height : box.width }, (_, offset) => sideways
+    ? { x: box.facing === 1 ? box.x + box.width : box.x - 1, y: box.y + offset }
+    : { x: box.x + offset, y: box.facing === 0 ? box.y + box.height : box.y - 1 }).filter(inside)
+}
 
 export function occupies(box: Footprint, { x, y }: Position) {
   return x >= box.x && y >= box.y && x < box.x + box.width && y < box.y + box.height

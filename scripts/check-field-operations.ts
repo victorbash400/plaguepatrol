@@ -747,7 +747,7 @@ const defenseGate = works.terrain.crossings.low
 const starterWalls = works.structures.filter(item => item.kind === 'barrier')
 assert.ok(starterWalls.every(item => item.barrierAxis === 'y'))
 assert.equal(new Set(starterWalls.map(item => item.x)).size, 1)
-assert.deepEqual(starterWalls.map(item => item.y - defenseGate), [-4, -3, -2, 2, 3, 4])
+assert.deepEqual(starterWalls.map(item => item.y - defenseGate), [-4, -3, -2, -1, 1, 2, 3, 4])
 assert.ok(works.walk[tileIndex(starterWalls[0].x, defenseGate)])
 assert.ok(starterWalls.every(item => !works.walk[tileIndex(item.x, item.y)]))
 assert.equal(place(works, 'barracks', foundation('barracks', { x: 57, y: 76 }, false), works.crew.map(unit => unit.id)), '')
@@ -790,3 +790,43 @@ for (let step = 0; step < 1400; step++) advance(wallSite, .05)
 assert.ok(existingWall.every(complete))
 assert.ok(wallSite.structures.some(item => item.kind === 'quarters' && complete(item)))
 console.log('Verified snapped wall runs, atomic rejection, and queued repeat construction.')
+
+
+const { entranceCells, nextFacing } = await import('../src/components/operations/terrain')
+const { previewConstructionError } = await import('../src/components/operations/operation')
+const turns = [0, 1, 2, 3] as const
+const plot = { x: 66, y: 86 }
+const orientations = turns.map(turn => foundation('quarters', plot, turn))
+assert.deepEqual(turns.map(nextFacing), [1, 2, 3, 0])
+assert.deepEqual(orientations.map(box => [box.width, box.height]), [[3, 2], [2, 3], [3, 2], [2, 3]])
+assert.deepEqual(orientations.map(box => entranceCells(box)[0]), [
+  { x: 66, y: 88 }, { x: 68, y: 86 }, { x: 66, y: 85 }, { x: 65, y: 86 },
+])
+
+const gateTest = deployOperation(createOperation(trainingFields[2]))
+const patrolGate = gateTest.structures.find(item => item.kind === 'gate')!
+assert.ok(patrolGate && complete(patrolGate))
+const gateIndex = tileIndex(patrolGate.x, patrolGate.y)
+assert.equal(gateTest.walk[gateIndex], true, 'friendly movement can use the gate')
+assert.equal(previewConstructionError(gateTest, [foundation('barrier', patrolGate, true)], 'barrier'), 'Footprint overlaps an obstacle')
+const gateBuilder = gateTest.crew.find(unit => unit.role === 'engineer')!
+const gateApproach = accessCells(patrolGate).find(cell => cell.x === patrolGate.x + 1 && gateTest.walk[tileIndex(cell.x, cell.y)])!
+for (const unit of gateTest.crew) unit.stance = 'passive'
+const gateIntruder = { id: 'gate-intruder', x: gateApproach.x + .5, y: gateApproach.y + .5, hp: 24, ward: 0, path: [], district: 'west-home' }
+gateTest.wraiths.push(gateIntruder)
+patrolGate.integrity = 6
+advance(gateTest, .05)
+assert.equal(patrolGate.integrity, 0)
+assert.equal(gateTest.walk[gateIndex], true)
+assert.match(gateTest.message, /Patrol Gate breached/)
+gateTest.wraiths.length = 0
+order(gateTest, [gateBuilder.id], patrolGate, patrolGate)
+for (let tick = 0; tick < 300; tick++) advance(gateTest, .05)
+assert.ok(patrolGate.integrity > 0)
+const gatePlan = gateTest.structures.find(item => item.kind === 'command')!
+gatePlan.facing = 3
+assert.ok(saveOperation('gate-test', gateTest))
+const restoredGate = restoreOperation('gate-test', gateTest.field)
+assert.equal(restoredGate.structures.find(item => item.kind === 'command')?.facing, 3)
+assert.equal(restoredGate.structures.find(item => item.kind === 'gate')?.integrity, patrolGate.integrity)
+console.log('Verified all four building entrances and gate traversal, breach, repair, and checkpoint round-trip.')

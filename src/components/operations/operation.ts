@@ -1,6 +1,6 @@
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
-import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, movementPath, occupies, origin, siteOccupied, tileIndex, type Footprint, type Site } from './terrain'
+import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, movementPath, occupies, origin, siteOccupied, tileIndex, type Facing, type Footprint, type Site } from './terrain'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -47,6 +47,7 @@ export const buildings = {
   immunization: { name: 'Immunization Post', width: 3, height: 2, cost: [16, 10, 8], seconds: 18, art: 'immunization-post', trains: [], capacity: 0 },
   lantern: { name: 'Lantern Tower', width: 2, height: 2, cost: [18, 4, 4], seconds: 18, art: 'lantern', trains: [], capacity: 0 },
   barrier: { name: 'Barricade', width: 1, height: 1, cost: [5, 0, 0], seconds: 5, art: 'barricade', trains: [], capacity: 0 },
+  gate: { name: 'Patrol Gate', width: 1, height: 1, cost: [12, 0, 0], seconds: 8, art: 'barricade', trains: [], capacity: 0 },
   barracks: { name: 'Patrol Barracks', width: 4, height: 3, cost: [36, 18, 4], seconds: 34, art: 'patrol-barracks', trains: ['escort', 'rifleman'], capacity: 0 },
 } as const satisfies Record<string, { name: string; width: number; height: number; cost: readonly number[]; seconds: number; art: string; trains: readonly Role[]; capacity: number }>
 export type BuildingKind = keyof typeof buildings
@@ -171,15 +172,19 @@ export function deployOperation(state: Operation) {
   const candidates = [{ x: 65, y: 76 }, { x: 58, y: 76 }, { x: 64, y: 83 }, { x: 57, y: 83 }]
   const box = candidates.map(point => foundation('command', point, false)).find(spot => !placementError(state, spot, 'command', true))
   if (!box) return state
-  const starter = (kind: 'command' | 'barrier', footprint: Footprint): Building => ({
+  const starter = (kind: 'command' | 'barrier' | 'gate', footprint: Footprint): Building => ({
     ...footprint, kind, id: 'building-' + state.nextId++, work: buildings[kind].seconds, integrity: 100, ward: 0, queue: [], patients: 0, care: 0, samples: [], active: false,
   })
   state.structures.push(starter('command', box))
   state.walk = operationWalkMask(state.terrain, state.structures)
   if (state.time === 0) {
-    const gate = state.terrain.crossings.low
+    const gate = state.terrain.raidEntry.y
     const wallX = box.x + box.width + (state.terrain.layout === 'courtyard' ? 0 : 1)
-    for (const offset of [-4, -3, -2, 2, 3, 4]) {
+    const opening = foundation('gate', { x: wallX, y: gate }, true)
+    const hasGate = !placementError(state, opening, 'gate', true)
+    const offsets = hasGate ? [-4, -3, -2, -1, 1, 2, 3, 4] : [-4, -3, -2, 2, 3, 4]
+    if (hasGate) state.structures.push(starter('gate', opening))
+    for (const offset of offsets) {
       const segment = foundation('barrier', { x: wallX, y: gate + offset }, true)
       if (placementError(state, segment, 'barrier', true)) continue
       state.structures.push(starter('barrier', segment))
@@ -213,7 +218,7 @@ export const complete = (item: Building) => item.integrity > 0 && item.work >= b
 export const canBuild = (crew: Crew) => crew.hp > 0 && (crew.role === 'engineer' || crew.role === 'crew')
 export const builderRate = (role: Role) => role === 'engineer' ? 1.4 : role === 'crew' ? 1 : 0
 export function operationWalkMask(terrain: Operation['terrain'], structures: Building[], pending: Footprint[] = []) {
-  const obstacles: Footprint[] = structures.filter(item => item.kind !== 'barrier' || item.integrity > 0)
+  const obstacles: Footprint[] = structures.filter(item => item.kind !== 'gate' && (item.kind !== 'barrier' || item.integrity > 0))
   obstacles.push(...pending)
   return makeWalkMask(terrain, obstacles)
 }
@@ -221,10 +226,12 @@ export const affordable = (state: Operation, cost: readonly number[]) => cost.ev
 const spend = (state: Operation, cost: readonly number[]) => cost.forEach((amount, index) => { state.stock[index] -= amount })
 export const entity = (state: Operation, id: string) => state.terrain.sites.find(site => site.id === id) ?? state.structures.find(item => item.id === id) ?? state.cargo.find(item => item.id === id)
 
-export function foundation(kind: BuildingKind, point: Position, rotated: boolean): Footprint {
+export function foundation(kind: BuildingKind, point: Position, orientation: Facing | boolean): Footprint {
   const { width, height } = buildings[kind]
+  const facing = typeof orientation === 'boolean' ? orientation ? 1 : 0 : orientation
+  const rotated = facing % 2 === 1
   return { x: Math.floor(point.x), y: Math.floor(point.y), width: rotated ? height : width, height: rotated ? width : height,
-    ...(kind === 'barrier' ? { barrierAxis: rotated ? 'y' : 'x' } : {}) }
+    ...(kind === 'barrier' || kind === 'gate' ? { barrierAxis: rotated ? 'y' : 'x' } : typeof orientation === 'number' ? { facing } : {}) }
 }
 
 export function buildAvailability(state: Operation, kind: BuildingKind, free = false) {
@@ -246,11 +253,14 @@ export function placementError(state: Operation, box: Footprint, kind: BuildingK
   for (let y = box.y; y < box.y + box.height; y++) {
     for (let x = box.x; x < box.x + box.width; x++) {
       const tile = state.terrain.tiles[tileIndex(x, y)]
-      if (!inside({ x, y }) || tile !== 'earth' && !(kind === 'barrier' && tile === 'road')) return 'Choose dry ground away from routes'
+      if (!inside({ x, y }) || (kind === 'gate' ? tile !== 'road' : tile !== 'earth' && !(kind === 'barrier' && tile === 'road'))) {
+        return kind === 'gate' ? 'Choose a dry road for the gate' : 'Choose dry ground away from routes'
+      }
       if (state.terrain.grades[tileIndex(x, y)] > 3) return 'The ground is too steep for this foundation'
       supports.push(elevationAt(state.terrain, { x, y }), elevationAt(state.terrain, { x: x + 1, y }),
         elevationAt(state.terrain, { x, y: y + 1 }), elevationAt(state.terrain, { x: x + 1, y: y + 1 }))
-      if (!state.walk[tileIndex(x, y)] || siteOccupied(state.terrain, x, y)) return 'Footprint overlaps an obstacle'
+      if (!state.walk[tileIndex(x, y)] || siteOccupied(state.terrain, x, y)
+        || state.structures.some(item => item.kind === 'gate' && occupies(item, { x, y }))) return 'Footprint overlaps an obstacle'
       if (state.crew.some(crew => Math.floor(crew.x) === x && Math.floor(crew.y) === y)) return 'Move crew clear of the footprint'
     }
   }
@@ -293,7 +303,7 @@ export function wallFootprints(state: Operation, start: Position, end: Position)
     y: y + (alongY ? offset * Math.sign(distance) : 0),
   }, alongY))
   const existingEnd = (piece: Footprint) => state.structures.some(item =>
-    item.kind === 'barrier' && item.integrity > 0 && item.x === piece.x && item.y === piece.y
+    (item.kind === 'barrier' || item.kind === 'gate') && item.integrity > 0 && item.x === piece.x && item.y === piece.y
       && (!item.barrierAxis || item.barrierAxis === piece.barrierAxis))
   if (length > 1 && existingEnd(pieces[0])) pieces.shift()
   if (pieces.length && length > 1 && existingEnd(pieces[pieces.length - 1])) pieces.pop()
@@ -309,6 +319,31 @@ export function constructionError(state: Operation, boxes: Footprint[], kind: Bu
   }
 }
 
+function preservesServiceRoutes(state: Operation, walk: boolean[], boxes: Footprint[]) {
+  const services = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && site.kind !== 'landmark'), ...state.structures, ...boxes]
+  return canReachEvery(walk, { x: origin.x - 1, y: origin.y + 1 }, services.map(accessCells), state.terrain)
+}
+
+const placementPreviews = new WeakMap<Operation, { walk: boolean[]; key: string; error?: string }>()
+
+export function previewConstructionError(state: Operation, boxes: Footprint[], kind: BuildingKind) {
+  const geometry = boxes.map(box => [box.x, box.y, box.width, box.height, box.facing, box.barrierAxis].join(',')).join(';')
+  const crewInside = state.crew.filter(unit => boxes.some(box => occupies(box, unit)))
+    .map(unit => tileIndex(Math.floor(unit.x), Math.floor(unit.y))).sort((a, b) => a - b).join(',')
+  const available = buildAvailability(state, kind)
+  const canAffordRun = affordable(state, buildings[kind].cost.map(amount => amount * boxes.length))
+  const key = [kind, geometry, available, canAffordRun, baseTerritory(state)?.radius, crewInside].join('|')
+  const cached = placementPreviews.get(state)
+  if (cached?.walk === state.walk && cached.key === key) return cached.error
+  let error = constructionError(state, boxes, kind)
+  if (!error) {
+    const walk = kind === 'gate' ? state.walk : operationWalkMask(state.terrain, state.structures, boxes)
+    if (!preservesServiceRoutes(state, walk, boxes)) error = 'This footprint would block a service route'
+  }
+  placementPreviews.set(state, { walk: state.walk, key, error })
+  return error
+}
+
 export function place(state: Operation, kind: BuildingKind, box: Footprint, selected: string[], queued = false) {
   return placeBlueprints(state, kind, [box], selected, queued)
 }
@@ -322,13 +357,16 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
   if (error) return error
   const workers = state.crew.filter(unit => selected.includes(unit.id) && canBuild(unit) && !unit.retreat)
   if (!workers.length) return 'Select a Field Crew or Site Engineer'
-  const walk = operationWalkMask(state.terrain, state.structures, boxes)
+  const walk = operationWalkMask(state.terrain, state.structures, kind === 'gate' ? [] : boxes)
   const first = boxes[0]
   const slots = accessCells(first)
+  const entrances = entranceCells(first)
   const assignments = workers.flatMap(unit => {
     const append = queued && Boolean(unit.task || unit.orders?.length)
     if (append && (unit.orders?.length ?? 0) + boxes.length > 12) return []
-    const path = movementPath(walk, unit, slots.length ? slots : accessCells(first), state.terrain)
+    const preferred = entrances.filter(entrance => slots.some(slot => slot.x === entrance.x && slot.y === entrance.y))
+    const path = (preferred.length ? movementPath(walk, unit, preferred, state.terrain) : undefined)
+      ?? movementPath(walk, unit, slots.length ? slots : accessCells(first), state.terrain)
     if (!path) return []
     const destination = path.at(-1) ?? unit
     const index = slots.findIndex(cell => cell.x === Math.floor(destination.x) && cell.y === Math.floor(destination.y))
@@ -336,8 +374,7 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
     return [{ unit, path, append }]
   })
   if (!assignments.length) return 'No builder can reach the footprint or accept a queued foundation'
-  const services = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && site.kind !== 'landmark'), ...state.structures, ...boxes]
-  if (!canReachEvery(walk, { x: origin.x - 1, y: origin.y + 1 }, services.map(accessCells), state.terrain)) return 'This footprint would block a service route'
+  if (!preservesServiceRoutes(state, walk, boxes)) return 'This footprint would block a service route'
   const placed = boxes.map((box): Building => ({
     ...box, id: 'building-' + state.nextId++, kind, work: 0, queue: [], integrity: 100, ward: 0, patients: 0, care: 0, samples: [], active: false,
   }))
@@ -930,6 +967,20 @@ function interceptsSwarm(barrier: Footprint, threat: Position, goal: Position) {
     && Math.abs(x * dy - y * dx) / distance < .65
 }
 
+const hostileMasks = new WeakMap<boolean[], boolean[]>()
+
+function hostileWalkMask(state: Operation) {
+  let mask = hostileMasks.get(state.walk)
+  if (!mask) {
+    mask = state.walk.slice()
+    for (const item of state.structures) {
+      if (item.kind === 'gate' && complete(item)) mask[tileIndex(item.x, item.y)] = false
+    }
+    hostileMasks.set(state.walk, mask)
+  }
+  return mask
+}
+
 function advanceThreats(state: Operation, previous: number, delta: number) {
   if (!state.prevention.duration) return
   const airborne = state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
@@ -953,7 +1004,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
   const shelterDistrict = shelter && state.districts.find(item => item.id === shelter.id)
   const post = state.structures.find(item => item.kind === 'command' && complete(item))
   const destination = accessCells(shelter ?? post ?? state.terrain.sites[0])
-  const barriers = state.structures.filter(item => item.kind === 'barrier' && complete(item))
+  const barriers = state.structures.filter(item => (item.kind === 'barrier' || item.kind === 'gate') && complete(item))
     .map(item => ({ item, approach: airborne ? [] : accessCells(item) }))
   const postApproach = post ? accessCells(post) : []
   const airGoal = { x: destination[0].x + .5, y: destination[0].y + .5 }
@@ -971,10 +1022,13 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
       if (threat.ward > 0) continue
       threat.ward = 3
       if (obstruction) {
-        obstruction.integrity = Math.max(0, obstruction.integrity - (obstruction.kind === 'barrier' ? airborne ? 4 : 6 : 2))
+        obstruction.integrity = Math.max(0, obstruction.integrity - (obstruction.kind === 'command' ? 2 : airborne ? 4 : 6))
         if (!obstruction.integrity) {
-          if (obstruction.kind === 'barrier') state.walk = operationWalkMask(state.terrain, state.structures)
-          fieldEvent(state, obstruction.kind === 'barrier' ? 'Barricade breached.' : 'Command Post disabled.')
+          if (obstruction.kind !== 'command') {
+            state.walk = operationWalkMask(state.terrain, state.structures)
+            for (const enemy of state.wraiths) enemy.nextRouteAt = undefined
+          }
+          fieldEvent(state, obstruction.kind === 'command' ? 'Command Post disabled.' : buildings[obstruction.kind].name + ' breached.')
         }
       } else if (nearby) {
         nearby.hp = Math.max(0, nearby.hp - 2)
@@ -998,12 +1052,12 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
     if (airborne) {
       threat.path = [airGoal]
     } else if (state.time >= (threat.nextRouteAt ?? 0)) {
-      threat.path = movementPath(state.walk, threat, destination, state.terrain) ?? []
+      threat.path = movementPath(hostileWalkMask(state), threat, destination, state.terrain) ?? []
       threat.nextRouteAt = state.time + 3
     }
     const next = threat.path[0]
     if (!next) continue
-    if (!airborne && !canTravelStraight(state.walk, threat, next, state.terrain)) { threat.path = []; continue }
+    if (!airborne && !canTravelStraight(hostileWalkMask(state), threat, next, state.terrain)) { threat.path = []; continue }
     const distance = Math.hypot(next.x - threat.x, next.y - threat.y)
     if (distance < .05) {
       threat.path.shift()
@@ -1159,7 +1213,10 @@ export function advance(state: Operation, delta: number) {
       const count = working.get(target.id) ?? 0
       target.work += (count < 2 ? [1, .6][count] : .35 * .6 ** (count - 2)) * builderRate(unit.role) * delta
       working.set(target.id, count + 1)
-      if (complete(target) && target.kind !== 'barrier') fieldEvent(state, buildings[target.kind].name + ' opened.')
+      if (complete(target) && target.kind !== 'barrier') {
+        if (target.kind === 'gate') state.walk = operationWalkMask(state.terrain, state.structures)
+        fieldEvent(state, buildings[target.kind].name + ' opened.')
+      }
     }
     if (task.kind === 'survey' && task.elapsed >= (hasUpgrade(state, 'optics') ? 5 : 8)) {
       if (!state.surveyed.includes(target.id)) {
@@ -1208,7 +1265,7 @@ export function advance(state: Operation, delta: number) {
     if (task.kind === 'repair' && 'integrity' in target && task.elapsed >= 2) {
       if (state.stock[0] && target.integrity < 100) {
         if (!target.integrity && target.kind === 'barrier' && state.crew.some(crew => occupies(target, crew))) continue
-        const reopening = !target.integrity && target.kind === 'barrier'
+        const reopening = !target.integrity && (target.kind === 'barrier' || target.kind === 'gate')
         state.stock[0]--
         target.integrity = Math.min(100, target.integrity + 8)
         task.elapsed = 0

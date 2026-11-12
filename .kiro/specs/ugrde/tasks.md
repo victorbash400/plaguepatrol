@@ -8,13 +8,13 @@
 - [x] 3. Compile and spatially index deterministic scenery for each layout.
   - _Requirements: 1.3, 1.4, 5.4_
   - _Dependencies: 2_
-- [ ] 4. Add quarter-turn geometry and optional checkpoint metadata.
+- [x] 4. Add quarter-turn geometry and optional checkpoint metadata.
   - _Requirements: 2.1, 2.5, 6.1_
   - _Dependencies: 1_
-- [ ] 5. Share entrance geometry among placement, construction, and presentation.
+- [x] 5. Share entrance geometry among placement, construction, and presentation.
   - _Requirements: 2.2, 2.3, 2.4_
   - _Dependencies: 4_
-- [ ] 6. Add gate occupancy, starter placement, breach, and repairs.
+- [x] 6. Add gate occupancy, starter placement, breach, and repairs.
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 5.5_
   - _Dependencies: 5_
 - [x] 7. Preserve fractional clock state across pause, visibility, and speed changes.
@@ -26,15 +26,21 @@
 - [x] 9. Reuse navigation traversal storage and validate blocked and batched paths.
   - _Requirements: 5.1, 5.2, 5.5_
   - _Dependencies: 1_
-- [ ] 10. Avoid repeating identical placement validation during render.
+- [x] 10. Avoid repeating identical placement validation during render.
   - _Requirements: 5.3, 5.5_
   - _Dependencies: 5_
-- [ ] 11. Verify map layers, clock, movement, oriented construction, gates, and old checkpoints.
+- [x] 11. Verify map layers, clock, movement, oriented construction, gates, and old checkpoints.
   - _Requirements: 1.4, 2.5, 3.3, 4.4, 5.2, 6.1, 6.3_
   - _Dependencies: 3, 6, 8, 9, 10_
 - [ ] 12. Run browser gameplay and repository checks and publish the verified slices.
   - _Requirements: 6.2, 6.3, 6.4_
   - _Dependencies: 11_
+
+## Verification evidence
+
+- The field operations suite covers authored scene stability, bridge and flood routes, fixed-tick fractions, group path legality, all entrance edges, saved orientation, and gate breach and repair.
+- The mission suite completes the supported exercises through their ordinary command and simulation paths.
+- The desktop browser run cycles all four facade directions and verifies placement, builder approach, construction, and Barracks recruitment.
 
 ## Task Dependency Graph
 

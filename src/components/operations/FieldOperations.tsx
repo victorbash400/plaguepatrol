@@ -3,15 +3,16 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, constructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
 import { saveOperation } from './operationSave'
-import { mapSize, occupies, origin, project } from './terrain'
+import { nextFacing, type Facing, mapSize, occupies, origin, project } from './terrain'
 import styles from './FieldOperations.module.css'
 
 type Gesture = { id: number; from: Position; to: Position; kind: 'pan' | 'right' | 'select'; x: number; y: number }
+const entranceLabels = ['South entrance', 'East entrance', 'North entrance', 'West entrance'] as const
 const dragThreshold = 5
 const rightDragThreshold = 9
 const stances = [
@@ -57,7 +58,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 }) {
   const { field, outcome } = state
   const ended = operationEnded(state)
-  const cleanDeployment = state.time < 15 && !ended && state.structures.every(item => ['command', 'barrier'].includes(item.kind) && complete(item)) && !state.crew.some(unit => unit.task || unit.orders?.length)
+  const cleanDeployment = state.time < 15 && !ended && state.structures.every(item => ['command', 'barrier', 'gate'].includes(item.kind) && complete(item)) && !state.crew.some(unit => unit.task || unit.orders?.length)
   const [nextDifficulty, setNextDifficulty] = useState(state.difficulty)
   const [, refresh] = useState(0)
   const [paused, setPaused] = useState(true)
@@ -68,7 +69,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     return first ? [first.id] : []
   })
   const [targetId, setTargetId] = useState<string>()
-  const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; rotated: boolean; point: Position; wallAnchor?: Position }>()
+  const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; facing: Facing; point: Position; wallAnchor?: Position }>()
   const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair'>('select')
   const [multi, setMulti] = useState(false)
   const [groundMoves, setGroundMoves] = useState(true)
@@ -155,7 +156,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       clock.pump(now, active ? speed : 0, step => {
         const previous = previousPositions.current
         previous.clear()
-        for (const unit of state.crew) previous.set(unit.id, { x: unit.x, y: unit.y })
+        for (const unit of [...state.crew, ...state.wraiths]) previous.set(unit.id, { x: unit.x, y: unit.y })
         advance(state, step)
       })
       if (now >= nextUi && !document.hidden) {
@@ -200,7 +201,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       const phase = renderPhase.current(now)
       const positions = presentedPositions.current
       positions.clear()
-      if (phase < 1) for (const unit of state.crew) {
+      if (phase < 1) for (const unit of [...state.crew, ...state.wraiths]) {
         const previous = previousPositions.current.get(unit.id)
         if (previous && Math.hypot(unit.x - previous.x, unit.y - previous.y) < 1) {
           positions.set(unit.id, { x: previous.x + (unit.x - previous.x) * phase,
@@ -214,9 +215,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         && Math.hypot(selection.to.x - selection.from.x, selection.to.y - selection.from.y) > dragThreshold
         ? toWorld(selection.from, view.camera, { width: element!.clientWidth, height: element!.clientHeight }, state.terrain) : undefined
       const anchor = preview?.wallAnchor ?? dragAnchor
-      const boxes = preview && (anchor ? wallFootprints(state, anchor, preview.point) : [foundation(preview.kind, preview.point, preview.rotated)])
+      const boxes = preview && (anchor ? wallFootprints(state, anchor, preview.point) : [foundation(preview.kind, preview.point, preview.facing)])
       drawOperation(element!, state, view.camera, view.selected, view.targetId,
-        boxes && preview ? { boxes, kind: preview.kind, valid: !constructionError(state, boxes, preview.kind) } : undefined,
+        boxes && preview ? { boxes, kind: preview.kind, valid: !previewConstructionError(state, boxes, preview.kind) } : undefined,
         selection?.kind === 'select' && !preview && controls.mode === 'select' ? selection : undefined, hoveredTarget.current, positions)
     }
     frame = requestAnimationFrame(run)
@@ -297,7 +298,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 
   function contextualAction(point: Position, attackMove = false) {
     const world = worldAt(point)
-    const threat = pickThreat(state, point, camera, size())
+    const threat = pickThreat(state, point, camera, size(), presentedPositions.current)
     const attackers = threat && state.crew.filter(unit => selected.includes(unit.id) && canAttack(state, unit)).map(unit => unit.id)
     if (threat && attackers?.length) {
       return { kind: 'attack' as const, icon: 'attack', label: 'Attack', id: threat.id, threat, ids: attackers }
@@ -379,7 +380,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     }
     const error = anchor && blueprint.kind === 'barrier'
       ? placeWall(state, anchor, snapped, selected, queued)
-      : place(state, blueprint.kind, foundation(blueprint.kind, snapped, blueprint.rotated), selected, queued)
+      : place(state, blueprint.kind, foundation(blueprint.kind, snapped, blueprint.facing), selected, queued)
     state.message = error || 'Foundation placed. Builders are on their way.'
     if (!error) {
       setBlueprint(queued ? { ...blueprint, point: snapped, wallAnchor: undefined } : undefined)
@@ -400,7 +401,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       }
     }
     const point = candidates.find(candidate => !placementError(state, foundation(kind, candidate, false), kind)) ?? candidates[0]
-    setBlueprint({ kind, rotated: false, point })
+    setBlueprint({ kind, facing: 0, point })
   }
 
   function clearAim() {
@@ -484,7 +485,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       confirm(world, event.shiftKey, dragAnchor)
       return
     }
-    if (mode === 'attack') { attack(state, selected, pickThreat(state, point, camera, size()) ?? world, event.shiftKey); setMode('select'); return }
+    if (mode === 'attack') { attack(state, selected, pickThreat(state, point, camera, size(), presentedPositions.current) ?? world, event.shiftKey); setMode('select'); return }
     if (mode === 'order' || mode === 'queue' || mode === 'repair') {
       issueAt(point, mode === 'queue' || event.shiftKey, event.ctrlKey || event.metaKey, event.altKey)
       if (mode !== 'queue') setMode('select')
@@ -510,7 +511,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       return
     }
     const actor = actorAt(point)
-    const threat = pickThreat(state, point, camera, size())
+    const threat = pickThreat(state, point, camera, size(), presentedPositions.current)
     const hit = actor?.unit ?? ((!actor?.item || actor.item.kind === 'tree' || actor.item.kind === 'prop') && !threat
       ? nearbyUnit(point, event.ctrlKey || event.metaKey) : undefined)
     if (hit) {
@@ -597,12 +598,12 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       setMode('repair')
     } else if (key === 'o' && !blueprint && (selected.length || targetId)) {
       setMode(event.shiftKey ? 'queue' : 'order')
-    } else if (key === 'r' && blueprint) setBlueprint({ ...blueprint, rotated: !blueprint.rotated })
+    } else if (key === 'r' && blueprint) setBlueprint({ ...blueprint, facing: nextFacing(blueprint.facing) })
     else if (key === 'enter' && blueprint) confirm(blueprint.point, event.shiftKey)
     else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair')) {
       const viewport = size()
       const point = { x: viewport.width / 2, y: viewport.height / 2 }
-      if (mode === 'attack') attack(state, selected, pickThreat(state, point, camera, viewport) ?? worldAt(point))
+      if (mode === 'attack') attack(state, selected, pickThreat(state, point, camera, viewport, presentedPositions.current) ?? worldAt(point))
       else issueAt(point, mode === 'queue')
       if (mode !== 'queue') setMode('select')
     } else if (/^[1-9]$/.test(key)) {
@@ -730,8 +731,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const territory = baseTerritory(state)
   const buildBoxes = blueprint && (blueprint.wallAnchor
     ? wallFootprints(state, blueprint.wallAnchor, blueprint.point)
-    : [foundation(blueprint.kind, blueprint.point, blueprint.rotated)])
-  const buildProblem = blueprint && buildBoxes && constructionError(state, buildBoxes, blueprint.kind)
+    : [foundation(blueprint.kind, blueprint.point, blueprint.facing)])
+  const buildProblem = blueprint && buildBoxes && previewConstructionError(state, buildBoxes, blueprint.kind)
   const focusObjective = (point: Position) => { focusPoint(point); canvas.current?.focus() }
   const objectives = [
     { icon: 'build', label: 'Command Post', detail: commandPost ? 'Base perimeter secured' : 'Restore the Command Post', done: !!commandPost, point: commandPost ?? origin },
@@ -838,7 +839,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           <FieldGlyph name="build" /> <span><strong>{buildings[blueprint.kind].name}</strong>
           <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${(buildBoxes?.length ?? 0) * buildings.barrier.cost[0]} materials · ${buildProblem ?? 'Click end to place'}`
             : buildProblem ?? (blueprint.kind === 'barrier' ? 'Drag a run or Shift-click its start · Right-click cancels'
-              : 'Click to place · Shift-click repeats · Right-click cancels')}</small></span>
+              : blueprint.kind === 'gate' ? 'Dry road · Crew passage'
+                : entranceLabels[blueprint.facing] + ' · R rotates')}</small></span>
         </div>}
         {(mode === 'order' || mode === 'queue' || mode === 'attack') && <div className={styles.reticle} aria-hidden="true">+</div>}
       </div>
@@ -976,7 +978,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             </button>)}
           </div>}
           {blueprint && <div className={styles.actions}>
-            <button type="button" onClick={() => setBlueprint({ ...blueprint, rotated: !blueprint.rotated })}>Rotate</button>
+            <button type="button" onClick={() => setBlueprint({ ...blueprint, facing: nextFacing(blueprint.facing) })}>Rotate</button>
             <button type="button" disabled={!!buildProblem} onClick={() => confirm(blueprint.point)}>Place {buildings[blueprint.kind].name}</button>
             <button type="button" onClick={() => setBlueprint(undefined)}>Cancel blueprint</button>
           </div>}

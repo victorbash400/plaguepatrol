@@ -1,7 +1,7 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { baseTerritory, buildings, complete, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
-import { mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
+import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -112,7 +112,7 @@ function wardRange(ctx: CanvasRenderingContext2D, center: Position, terrain: Ter
   ctx.stroke()
 }
 
-function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Operation, integrity: number, progress = 1, preview = false, marked = false) {
+function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Operation, integrity: number, progress = 1, preview = false, marked = false, gate = false) {
   const connectsSouth = state.structures.some(item => item.kind === 'barrier' && item.x === box.x && Math.abs(item.y - box.y) === 1)
   const alongY = box.barrierAxis === 'y' || !box.barrierAxis && connectsSouth
   const a = project({ x: box.x + (alongY ? .5 : 0), y: box.y + (alongY ? 0 : .5) }, state.terrain)
@@ -122,13 +122,14 @@ function drawBarrier(ctx: CanvasRenderingContext2D, box: Footprint, state: Opera
   ctx.globalAlpha = preview ? .6 : 1
   ctx.strokeStyle = preview ? '#b4b1ae' : marked ? '#edc27d' : '#936439'
   ctx.lineWidth = 2.7
-  for (const offset of [.26, .66]) {
+  for (const offset of gate && integrity ? [.92] : [.26, .66]) {
     ctx.beginPath()
     ctx.moveTo(a.x, a.y - height * offset)
     ctx.lineTo(b.x, b.y - height * offset)
     ctx.stroke()
   }
   for (let index = 0; index < 5; index++) {
+    if (gate && integrity && index > 0 && index < 4) continue
     const t = (index + .5) / 5
     const x = a.x + (b.x - a.x) * t
     const y = a.y + (b.y - a.y) * t
@@ -304,12 +305,12 @@ function threatSize(state: Operation) {
   return state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse' ? 28 : 35
 }
 
-export function pickThreat(state: Operation, point: Position, camera: Camera, viewport: Viewport) {
+export function pickThreat(state: Operation, point: Position, camera: Camera, viewport: Viewport, positions?: ReadonlyMap<string, Position>) {
   const height = threatSize(state)
   const width = height * 1.35
   return [...state.wraiths].reverse().find(threat => {
     if (threat.hp <= 0) return false
-    const anchor = toScreen(threat, camera, viewport, state.terrain)
+    const anchor = toScreen(positions?.get(threat.id) ?? threat, camera, viewport, state.terrain)
     return Math.abs(anchor.x - point.x) <= width * camera.zoom / 2 + 5
       && point.y >= anchor.y - height * camera.zoom - 5 && point.y <= anchor.y + 6
   })
@@ -337,8 +338,11 @@ function opaqueAt(bounds: NonNullable<ReturnType<typeof spriteBounds>> & { frame
   return pixels.data[(Math.floor(v * pixels.height) * pixels.width + x) * 4 + 3] > 48
 }
 
-function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit'>) {
+function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit' | 'item'>) {
   const unit = actor.unit
+  if (!unit && actor.item && 'work' in actor.item) {
+    return actor.item.facing === 1 || actor.item.facing === 3
+  }
   const next = unit?.path[0]
   return Boolean(unit?.hp && (next ? next.x - next.y < unit.x - unit.y : unit.facingLeft))
 }
@@ -569,8 +573,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     const flip = facesLeft(actor)
     const animation = actor.unit && unitAnimation(actor.unit, point, state, flip)
     const bounds = animation || spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item))
-    if (actor.item?.kind === 'barrier' && 'integrity' in actor.item) {
-      drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked)
+    if ((actor.item?.kind === 'barrier' || actor.item?.kind === 'gate') && 'integrity' in actor.item) {
+      drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked, actor.item.kind === 'gate')
     } else if (bounds) {
       const concealing = actor.item?.kind === 'tree' && state.crew.some(unit =>
         selected.includes(unit.id) && unit.x + unit.y < actor.anchor.x + actor.anchor.y
@@ -595,7 +599,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.restore()
     }
     if (progress !== undefined && actor.item) {
-      if (progress < .9 && actor.item.kind !== 'barrier') scaffold(ctx, actor.item, state.terrain, progress)
+      if (progress < .9 && actor.item.kind !== 'barrier' && actor.item.kind !== 'gate') scaffold(ctx, actor.item, state.terrain, progress)
       const barY = point.y - Math.max(18, actor.size * progress) - 7
       ctx.fillStyle = '#19151c'
       ctx.fillRect(point.x - 24, barY - 11, 48, 15)
@@ -607,7 +611,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     }
     if (progress === undefined && actor.item && 'integrity' in actor.item
       && actor.item.integrity > 0 && actor.item.integrity < 100) {
-      const barY = point.y - (actor.item.kind === 'barrier' ? 29 : actor.size + 5)
+      const barY = point.y - (actor.item.kind === 'barrier' || actor.item.kind === 'gate' ? 29 : actor.size + 5)
       ctx.fillStyle = '#19151c'
       ctx.fillRect(point.x - 16, barY, 32, 4)
       ctx.fillStyle = actor.item.integrity > 35 ? '#e2ae58' : '#e26b55'
@@ -689,8 +693,10 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     ctx.fillStyle = '#f8c3a1'
     ctx.fillText('Enemy entry', gate.x, gate.y - 34)
   }
-  for (const threat of state.wraiths.filter(visible)) {
-    const point = project(threat, state.terrain)
+  for (const threat of state.wraiths) {
+    const anchor = positions?.get(threat.id) ?? threat
+    if (!visible(anchor)) continue
+    const point = project(anchor, state.terrain)
     const image = sprite(state.field.threat.art)
     const size = threatSize(state)
     ctx.globalAlpha = .78
@@ -724,9 +730,22 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.stroke()
       }
     }
+    const entrance = entranceCells(box)
+    if (entrance.length) {
+      const door = project({ x: (entrance[0].x + entrance[entrance.length - 1].x) / 2 + .5,
+        y: (entrance[0].y + entrance[entrance.length - 1].y) / 2 + .5 }, state.terrain)
+      ctx.beginPath()
+      ctx.moveTo(door.x, door.y - 5)
+      ctx.lineTo(door.x + 6, door.y)
+      ctx.lineTo(door.x, door.y + 5)
+      ctx.lineTo(door.x - 6, door.y)
+      ctx.closePath()
+      ctx.fillStyle = preview.valid ? '#e3f7b8' : '#ff9eaa'
+      ctx.fill()
+    }
     const anchor = project(anchorPoint, state.terrain)
-    const ghost = spriteBounds(buildings[preview.kind].art, anchor, buildingHeight(preview.kind), box.width !== buildings[preview.kind].width, footprintWidth(box))
-    if (preview.kind === 'barrier') drawBarrier(ctx, box, state, 100, 1, true)
+    const ghost = spriteBounds(buildings[preview.kind].art, anchor, buildingHeight(preview.kind), box.facing === 1 || box.facing === 3, footprintWidth(box))
+    if (preview.kind === 'barrier' || preview.kind === 'gate') drawBarrier(ctx, box, state, 100, 1, true, false, preview.kind === 'gate')
     else if (ghost) {
       ctx.save()
       ctx.globalAlpha = .65
