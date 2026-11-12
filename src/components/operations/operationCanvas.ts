@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: 'rifleman' | 'nurse' | 'engineer' | 'gatherer', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate', point: Position, row: number, frame: number) {
+function characterAtlas(role: 'rifleman' | 'nurse' | 'engineer' | 'gatherer', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -408,6 +408,17 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const frame = cue.contact ? frames - 1 : Math.min(frames - 2, Math.floor(phase * (frames - 1)))
     const pose = characterAtlas('engineer', activating ? 'activate' : 'build', point, facing, frame)
     if (pose) return pose
+  }
+  if (unit.role === 'gatherer') {
+    if (cue?.kind === 'unload') {
+      const frame = cue.contact ? 3 : Math.min(2, Math.floor(cue.phase * 3))
+      const pose = characterAtlas('gatherer', 'unload', point, facing, frame)
+      if (pose) return pose
+    } else if (unit.load) {
+      const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
+      const pose = characterAtlas('gatherer', 'carry', point, facing, frame)
+      if (pose) return pose
+    }
   }
   if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse' || unit.role === 'engineer' || unit.role === 'gatherer') {
     const row = cue ? spriteFacing(unit, cue.target) : facing
@@ -774,7 +785,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
 
       }
       const cue = activeWorkCue(state, unit)
-      if (cue && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
+      const unloading = cue?.kind === 'unload' && unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload')
+      const carrying = unit.role === 'gatherer' && !!unit.load && animation?.image === sprite('gatherer-atlas-carry')
+      if (cue && !unloading && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
         drawWorkCue(ctx, state, point, cue)
       }
       const mark = specialtyMarks[unit.role]
@@ -784,7 +797,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.textAlign = 'center'
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
-      if (unit.load || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral' || unit.task?.kind === 'food-deliver') {
+      if (unit.load && !unloading && !carrying || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral' || unit.task?.kind === 'food-deliver') {
         const load = unit.load
         const art = unit.task?.kind === 'referral' ? 'treatment'
           : load?.resource === 3 ? 'shore-papyrus' : load?.material === 'stone' ? 'boulder' : 'supplies'
