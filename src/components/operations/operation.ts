@@ -66,7 +66,7 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean }
+type Task = { kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' }
 type Cargo = { resource: number; amount: number }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
@@ -492,12 +492,31 @@ export function order(state: Operation, ids: string[], point: Position, target?:
   if (!inside(point) || operationEnded(state)) return
   let assigned = false
   let waiting = false
-  const group = state.crew.filter(item => ids.includes(item.id) && item.hp)
+  const selectedIds = new Set(ids)
+  const group = state.crew.filter(item => selectedIds.has(item.id) && item.hp)
   const spread = Math.ceil(Math.sqrt(group.length))
+  let forward = { x: 0, y: 1 }
+  if (!target && group.length > 1) {
+    const sum = group.reduce((total, unit) => ({ x: total.x + unit.x, y: total.y + unit.y }), { x: 0, y: 0 })
+    const dx = point.x + .5 - sum.x / group.length
+    const dy = point.y + .5 - sum.y / group.length
+    forward = Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) || 1 }
+    const depth = (unit: Crew) => unit.x * forward.x + unit.y * forward.y
+    const lateral = (unit: Crew) => unit.x * forward.y - unit.y * forward.x
+    group.sort((a, b) => depth(b) - depth(a))
+    for (let start = 0; start < group.length; start += spread) {
+      const row = group.slice(start, start + spread).sort((a, b) => lateral(a) - lateral(b))
+      group.splice(start, row.length, ...row)
+    }
+  }
   const batches = new Map<boolean[], { unit: Crew; start: Position; goal: Position }[]>()
   const reserved = new Set<number>()
   for (const [index, unit] of group.entries()) {
-    const slot = { x: point.x + index % spread - Math.floor(spread / 2), y: point.y + Math.floor(index / spread) - Math.floor(spread / 2) }
+    const row = Math.floor(index / spread)
+    const width = Math.min(spread, group.length - row * spread)
+    const across = index % spread - Math.floor(width / 2)
+    const along = Math.floor(Math.ceil(group.length / spread) / 2) - row
+    const slot = { x: point.x + across * forward.y + along * forward.x, y: point.y - across * forward.x + along * forward.y }
     const walk = walkFor(state, unit)
     let goal = point
     if (!target && group.length > 1) {
@@ -663,6 +682,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
   if (!next) return
   const walk = walkFor(state, unit)
   if (!unit.retreat && !canTravelStraight(walk, unit, next, state.terrain)) {
+    if (unit.task?.kind === 'attack') { unit.path = []; return }
     const destination = unit.path.at(-1)!
     const path = movementPath(walk, unit, [{ x: Math.floor(destination.x), y: Math.floor(destination.y) }], state.terrain)
     unit.path = path ?? []
@@ -822,10 +842,12 @@ export function setStance(state: Operation, ids: string[], stance: Stance) {
 
 function finishPursuit(state: Operation, unit: Crew) {
   const post = unit.guardPost
+  const advanceGoal = unit.task?.resumeAdvance
   unit.guardPost = undefined
   unit.task = undefined
   unit.path = []
-  if (post) route(state, unit, [post], { kind: 'move', elapsed: 0 })
+  if (advanceGoal && route(state, unit, [advanceGoal], { kind: 'advance', elapsed: 0 })) return
+  if (post && !unit.orders?.length) route(state, unit, [post], { kind: 'move', elapsed: 0 })
 }
 
 export function combatProfile(state: Operation, role: Role) {
@@ -841,16 +863,36 @@ function defenseProfile(state: Operation, unit: Crew) {
   return combatProfile(state, unit.role)
 }
 
-function engage(state: Operation, unit: Crew, target: Wraith) {
-  const task = { kind: 'attack' as const, target: target.id, elapsed: 0 }
-  if (within(unit, target, defenseProfile(state, unit).range)) { unit.path = []; unit.task = task; return true }
-  return route(state, unit, attackGoals(state, target, defenseProfile(state, unit).range), task)
+function attackApproach(state: Operation, unit: Crew, target: Wraith, range: number) {
+  const walk = walkFor(state, unit)
+  const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
+  const fraction = (distance - range + .12) / distance
+  const edge = { x: unit.x + (target.x - unit.x) * fraction, y: unit.y + (target.y - unit.y) * fraction }
+  if (canTravelStraight(walk, unit, edge, state.terrain)) return [edge]
+  const goals = attackGoals(state, target, range, walk)
+  const path = movementPath(walk, unit, goals, state.terrain)
+  if (path?.length) return path
+  // The search may already be in a goal cell while the unit is outside firing range.
+  if (path) {
+    const center = { x: Math.floor(unit.x) + .5, y: Math.floor(unit.y) + .5 }
+    if (within(center, target, range) && canTravelStraight(walk, unit, center, state.terrain)) return [center]
+  }
 }
 
-export function attack(state: Operation, ids: string[], point: Position, queued = false) {
+function engage(state: Operation, unit: Crew, target: Wraith) {
+  const { range } = defenseProfile(state, unit)
+  const path = within(unit, target, range) ? [] : attackApproach(state, unit, target, range)
+  if (!path) return false
+  unit.path = path
+  unit.task = { kind: 'attack', target: target.id, elapsed: 0 }
+  return true
+}
+
+export function attack(state: Operation, ids: string[], point: Position & { id?: string }, queued = false) {
   if (operationEnded(state)) return
-  const target = state.wraiths.filter(item => item.hp > 0 && within(item, point, 2))
-    .sort((a, b) => Math.hypot(a.x - point.x, a.y - point.y) - Math.hypot(b.x - point.x, b.y - point.y))[0]
+  const target = point.id !== undefined
+    ? state.wraiths.find(item => item.hp > 0 && item.id === point.id)
+    : nearestThreat(state, point, 2)
   const assigned = target && state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit)).filter(unit => {
     if (carryingPatient(unit)) return false
     if (queued && (unit.task || unit.orders?.length)) {
@@ -899,14 +941,29 @@ export function treat(state: Operation, ids: string[], patient: Crew, queued = f
   state.message = 'No selected nurse can reach that unit.'
 }
 
-function attackGoals(state: Operation, target: Wraith, range: number) {
+function attackGoals(state: Operation, target: Wraith, range: number, walk = state.walk) {
   const goals: Position[] = []
   for (let y = Math.floor(target.y - range); y <= Math.floor(target.y + range); y++) {
     for (let x = Math.floor(target.x - range); x <= Math.floor(target.x + range); x++) {
-      if (inside({ x, y }) && state.walk[tileIndex(x, y)] && within({ x: x + .5, y: y + .5 }, target, range)) goals.push({ x, y })
+      if (inside({ x, y }) && walk[tileIndex(x, y)] && within({ x: x + .5, y: y + .5 }, target, range)) goals.push({ x, y })
     }
   }
   return goals
+}
+
+function nearestThreat(state: Operation, point: Position, range: number, id?: string) {
+  let distanceSquared = range * range
+  let nearest: Wraith | undefined
+  for (const threat of state.wraiths) {
+    if (threat.hp <= 0 || id !== undefined && threat.id !== id) continue
+    const dx = threat.x - point.x
+    const dy = threat.y - point.y
+    const squared = dx * dx + dy * dy
+    if (squared > distanceSquared || squared === distanceSquared && nearest) continue
+    distanceSquared = squared
+    nearest = threat
+  }
+  return nearest
 }
 
 function wardThreats(state: Operation, delta: number, airborne: boolean) {
@@ -914,17 +971,17 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     if (!state.wraiths.length) break
     if (!canAttack(state, unit) || unit.stance === 'passive' && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance' || (unit.guardUntil ?? 0) > state.time) continue
     const { range, damage, cooldown } = defenseProfile(state, unit)
-    if (unit.stance === 'pursue' && !unit.task && !unit.path.length && !unit.orders?.length) {
-      const target = state.wraiths.filter(item => item.hp > 0 && within(item, unit, range + 4))
-        .sort((a, b) => Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y))[0]
-      if (target && !within(target, unit, range) && route(state, unit, attackGoals(state, target, range), { kind: 'attack', target: target.id, elapsed: 0 })) {
+    if (unit.stance === 'pursue' && (!unit.task && !unit.path.length && !unit.orders?.length
+      || unit.task?.kind === 'advance')) {
+      const target = nearestThreat(state, unit, range + 4)
+      const destination = unit.task?.kind === 'advance' ? unit.path.at(-1) : undefined
+      if (target && !within(target, unit, range) && engage(state, unit, target)) {
         unit.guardPost = { x: Math.floor(unit.x), y: Math.floor(unit.y) }
+        if (destination && unit.task) unit.task.resumeAdvance = { x: Math.floor(destination.x), y: Math.floor(destination.y) }
       }
     }
     if (unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') continue
-    const threat = state.wraiths.filter(item => item.hp > 0
-      && (unit.task?.kind !== 'attack' || item.id === unit.task.target)
-      && within(item, unit, range)).sort((a, b) => Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y))[0]
+    const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
     if (threat) {
       threat.hp -= damage
       unit.guardUntil = state.time + cooldown
@@ -1149,12 +1206,31 @@ export function advance(state: Operation, delta: number) {
     }
     if (state.crew.some(other => other.role === 'liaison' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
     if (unit.task?.kind === 'attack' && !unit.retreat) {
-      const target = state.wraiths.find(item => item.id === unit.task?.target && item.hp > 0)
-      if (!target || unit.guardPost && !within(unit.guardPost, target, defenseProfile(state, unit).range + 5)) { finishPursuit(state, unit); continue }
-      if (within(unit, target, defenseProfile(state, unit).range)) { unit.path = []; continue }
-      unit.task.elapsed += delta
-      if (!unit.path.length || unit.task.elapsed >= .5) {
-        if (!route(state, unit, attackGoals(state, target, defenseProfile(state, unit).range), { ...unit.task, elapsed: 0 })) finishPursuit(state, unit)
+      const task = unit.task
+      const target = state.wraiths.find(item => item.id === task.target && item.hp > 0)
+      const { range } = defenseProfile(state, unit)
+      if (!target || unit.guardPost && !within(unit.guardPost, target, range + 5)) { finishPursuit(state, unit); continue }
+      if (within(unit, target, range)) {
+        unit.path = []
+        task.elapsed = .35
+        task.failedApproaches = undefined
+        continue
+      }
+      task.elapsed += delta
+      const end = unit.path.at(-1)
+      if ((!end || !within(end, target, range)) && task.elapsed >= .35) {
+        task.elapsed = 0
+        const path = attackApproach(state, unit, target, range)
+        if (path) {
+          unit.path = path
+          task.failedApproaches = undefined
+        } else if (!end) {
+          task.failedApproaches = (task.failedApproaches ?? 0) + 1
+          if (task.failedApproaches >= 3) {
+            if (!unit.guardPost) state.message = roles[unit.role].name + ' could not reach the attack target.'
+            finishPursuit(state, unit)
+          }
+        }
       }
       if (unit.path.length) travel(state, unit, delta)
       continue

@@ -830,3 +830,52 @@ const restoredGate = restoreOperation('gate-test', gateTest.field)
 assert.equal(restoredGate.structures.find(item => item.kind === 'command')?.facing, 3)
 assert.equal(restoredGate.structures.find(item => item.kind === 'gate')?.integrity, patrolGate.integrity)
 console.log('Verified all four building entrances and gate traversal, breach, repair, and checkpoint round-trip.')
+
+const pursuit = deployOperation(createOperation(trainingFields[2]))
+const pursuer = pursuit.crew.find(unit => unit.role === 'crew')!
+Object.assign(pursuer, { x: 38.5, y: 46.5, stance: 'passive', guardPost: { x: 37, y: 46 } })
+for (const unit of pursuit.crew) unit.stance = 'passive'
+const fleeing = { id: 'pursuit-target', x: 45.2, y: 46.5, hp: 24, ward: 20, path: [], district: 'west-home', nextRouteAt: 20 }
+pursuit.wraiths.push(fleeing)
+attack(pursuit, [pursuer.id], fleeing)
+assert.equal(pursuer.task?.target, fleeing.id)
+assert.equal(pursuer.guardPost, undefined, 'an explicit attack supersedes automatic return to post')
+for (let tick = 0; tick < 120 && fleeing.hp === 24; tick++) {
+  if (tick < 20) fleeing.x += .035
+  advance(pursuit, .05)
+}
+assert.ok(fleeing.hp < 24, 'the crew follows a moving target and fires at weapon range')
+assert.ok(pursuer.x < fleeing.x - 1.25, 'the crew stops short of the target')
+const reached = { x: pursuer.x, y: pursuer.y }
+pursuit.wraiths.length = 0
+advance(pursuit, .05)
+assert.deepEqual({ x: pursuer.x, y: pursuer.y }, reached)
+assert.equal(pursuer.task, undefined, 'explicit attack completion holds its current position')
+assert.equal(pursuer.path.length, 0)
+console.log('Verified explicit attack approach, moving target tracking, and hold position after the target disappears.')
+
+const grouped = deployOperation(createOperation(trainingFields[2]))
+for (const [index, unit] of grouped.crew.entries()) Object.assign(unit, { x: 38.5, y: 42.5 + index })
+order(grouped, grouped.crew.map(unit => unit.id), { x: 45, y: 45 })
+const groupEnds = grouped.crew.map(unit => unit.path.at(-1)!)
+assert.ok(groupEnds.every(Boolean))
+assert.equal(new Set(groupEnds.map(point => JSON.stringify(point))).size, grouped.crew.length)
+for (let index = 1; index < 3; index++) {
+  assert.ok(groupEnds[index].y >= groupEnds[index - 1].y, 'the front rank retains its lateral ordering')
+}
+console.log('Verified movement-facing group destinations and lateral rank ordering.')
+
+const advanceTest = deployOperation(createOperation(trainingFields[2]))
+const advanceUnit = advanceTest.crew[0]
+Object.assign(advanceUnit, { x: 38.5, y: 46.5, stance: 'pursue' })
+const advanceDestination = { x: 45, y: 45 }
+order(advanceTest, [advanceUnit.id], advanceDestination, undefined, false, true)
+advanceTest.wraiths.push({ id: 'advance-target', x: 43.5, y: 46.5, hp: 24, ward: 20, path: [], district: 'west-home', nextRouteAt: 20 })
+advance(advanceTest, .05)
+assert.equal(advanceUnit.task?.kind, 'attack')
+assert.deepEqual(advanceUnit.task?.resumeAdvance, advanceDestination)
+advanceTest.wraiths.length = 0
+advance(advanceTest, .05)
+assert.equal(advanceUnit.task?.kind, 'advance')
+assert.deepEqual(advanceUnit.path.at(-1), { x: 45.5, y: 45.5 })
+console.log('Verified attack-move resumes its original destination after a stance-driven detour.')
