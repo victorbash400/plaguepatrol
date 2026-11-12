@@ -690,8 +690,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.textAlign = 'center'
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
-      if (unit.load && unit.role !== 'gatherer' || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
-        const cargo = sprite(unit.task?.kind === 'referral' ? 'treatment' : 'supplies')
+      if (unit.load && (unit.role !== 'gatherer' || unit.load.resource === 3) || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
+        const cargo = sprite(unit.task?.kind === 'referral' ? 'treatment' : unit.load?.resource === 3 ? 'shore-papyrus' : 'supplies')
         if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + 8, point.y - 20, 20, 20)
       }
       if (unit.hp < maxHealth(state, unit.role)) {

@@ -294,6 +294,11 @@ export function makeTerrain(legacyBiome: Biome, layout: Layout = 'legacy', extra
   }
   if (layout === 'legacy') add('tree-' + tileIndex(69, 69), 'Woodland canopy', 69, 69, biome === 'dry' ? 'date-palm' : 'forest-canopy', 'tree')
   const woodland = plantGroves(tiles, sites, biome, layout)
+  const herbCell = [{ x: 54, y: 83 }, { x: 55, y: 83 }, { x: 53, y: 82 }].find(point =>
+    tiles[tileIndex(point.x, point.y)] === 'earth' && !sites.some(site => occupies(site, point)))
+  if (herbCell && layout !== 'legacy') {
+    sites.push({ ...herbCell, id: 'herbs', name: 'Field herb patch', art: 'shore-papyrus', kind: 'cache', width: 1, height: 1 })
+  }
   const raidEntry = { x: layout === 'port' ? 91 : 98, y: layout === 'foothills' ? 82 : crossings.low }
   return { biome, layout, ...heightField(layout), decks: bridgeSurfaces(tiles), tiles, sites, woodland, raidEntry, crossings, floodable: biome === 'river' }
 }

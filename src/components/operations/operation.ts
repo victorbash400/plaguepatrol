@@ -70,9 +70,12 @@ export function turretProfile(kind: BuildingKind) {
   return kind === 'lantern' || kind === 'sentry' || kind === 'skyward' ? turretProfiles[kind] : undefined
 }
 
+export const cargoNames = ['materials', 'supplies', 'kits', 'herbs'] as const
+
 export const recipes = {
-  provisions: { name: 'Harvest provisions', facility: 'garden', cost: [0, 0, 0], seconds: 35, resource: 1, output: 10 },
-  kits: { name: 'Pack care kits', facility: 'clinic', cost: [4, 8, 0], seconds: 24, resource: 2, output: 6 },
+  provisions: { name: 'Harvest provisions', facility: 'garden', cost: [0, 0, 0], seconds: 35, resource: 1, output: 10, herbs: 0, outputName: 'Supplies' },
+  kits: { name: 'Pack care kits', facility: 'clinic', cost: [4, 8, 0], seconds: 24, resource: 2, output: 6, herbs: 0, outputName: 'Kits' },
+  relief: { name: 'Pack relief supplies', facility: 'clinic', cost: [0, 4, 0], seconds: 16, resource: null, output: 3, herbs: 3, outputName: 'Relief Packs' },
 } as const
 type Recipe = keyof typeof recipes
 export const maxWallPieces = 12
@@ -96,7 +99,7 @@ type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { target: string; releaseAt: number }
 type Shot = { target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
-type Crew = Position & { pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
+type Crew = Position & { acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { role: Role; remaining: number; paid?: Stock; duration?: number }
 type Building = Footprint & { id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
@@ -182,7 +185,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
     id: 'crew-' + index, role, x: origin.x - 2.5 + index, y: origin.y + 3.5, path: [], morale: 75, hp: roles[role].hp, ward: 0,
   }))
   return {
-    field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64 } as Record<string, number>, timber: {} as Record<string, number>,
+    field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, herbs: 0, reliefPacks: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
     wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
@@ -505,7 +508,8 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
   let kind: Task['kind'] = 'move'
   if (target && 'kind' in target) {
     if (unit.load && depotReady(target)) kind = 'deliver'
-    else if ((target.kind === 'cache' || target.kind === 'cargo' || target.kind === 'tree') && canGather(unit)) kind = 'haul'
+    else if ((target.kind === 'cache' || target.kind === 'cargo' || target.kind === 'tree') && (target.id === 'herbs' || 'resource' in target && target.resource === 3
+      ? unit.hp > 0 && (unit.role === 'nurse' || unit.role === 'gatherer') : canGather(unit))) kind = 'haul'
     else if (state.prevention.pathway === 'food' && target.kind === 'home' && unit.role === 'gatherer') kind = 'food-pickup'
     else if (target.kind === 'survey' && canSurvey(unit) && (!state.surveyed.includes(target.id) || unit.role === 'rifleman')) kind = 'survey'
     else if (target.kind === 'survey' && unit.role === 'crew' && state.field.diseaseId === 'plague') kind = 'visit'
@@ -705,7 +709,7 @@ export function productionAvailability(state: Operation, item: Building, key: Re
   const recipe = recipes[key]
   if (operationEnded(state) || !complete(item) || item.kind !== recipe.facility) return 'Complete the facility first'
   if ((item.production?.length ?? 0) >= 4) return 'Production queue is full'
-  if (!affordable(state, recipe.cost)) return 'Insufficient stock'
+  if (!affordable(state, recipe.cost) || state.herbs < recipe.herbs) return 'Insufficient stock'
 }
 
 export function produce(state: Operation, item: Building, key: Recipe) {
@@ -713,6 +717,7 @@ export function produce(state: Operation, item: Building, key: Recipe) {
   if (error) { state.message = error + '.'; return }
   const recipe = recipes[key]
   spend(state, recipe.cost)
+  state.herbs -= recipe.herbs
   item.production ??= []
   item.production.push({ recipe: key, remaining: recipe.seconds })
 }
@@ -724,12 +729,39 @@ export function cancelProduction(state: Operation, item: Building, index: number
   const recipe = recipes[job.recipe]
   const refund = job.remaining === recipe.seconds ? 1 : .75 * job.remaining / recipe.seconds
   recipe.cost.forEach((cost, resource) => { state.stock[resource] += Math.floor(cost * refund) })
+  state.herbs += Math.floor(recipe.herbs * refund)
   item.production?.splice(index, 1)
+}
+
+function atClinic(clinic: Building, unit: Crew) {
+  return unit.hp > 0 && !unit.retreat && !unit.path.length && nearService(clinic, unit)
+}
+
+export function clinicStaffed(state: Operation, clinic: Building) {
+  return state.crew.some(unit => unit.role === 'nurse' && atClinic(clinic, unit))
+}
+
+export function hasAche(state: Operation, unit: Crew) {
+  return (unit.acheUntil ?? 0) > state.time && (unit.reliefUntil ?? 0) <= state.time
+}
+
+export function clinicReliefPatient(state: Operation, clinic: Building) {
+  if (operationEnded(state) || !careFacility(clinic) || !state.reliefPacks || !clinicStaffed(state, clinic)) return
+  return state.crew.find(unit => atClinic(clinic, unit) && hasAche(state, unit))
+}
+
+export function useReliefPack(state: Operation, clinic: Building) {
+  const patient = clinicReliefPatient(state, clinic)
+  if (!patient) return false
+  state.reliefPacks--
+  patient.reliefUntil = state.time + 30
+  fieldEvent(state, roles[patient.role].name + ' received a Relief Pack.')
+  return true
 }
 
 export function clinicKitPatient(state: Operation, clinic: Building) {
   if (operationEnded(state) || !careFacility(clinic) || !state.stock[2]) return
-  if (!state.crew.some(unit => unit.role === 'nurse' && unit.hp && !unit.path.length && nearService(clinic, unit))) return
+  if (!clinicStaffed(state, clinic)) return
   return state.crew.filter(unit => unit.hp && unit.hp < maxHealth(state, unit.role) && !unit.path.length && nearService(clinic, unit))
     .sort((a, b) => a.hp / maxHealth(state, a.role) - b.hp / maxHealth(state, b.role))[0]
 }
@@ -828,7 +860,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
   const ground = state.terrain.tiles[cell]
   const speed = unit.role === 'gatherer' && ground === 'road' ? 3.1 : roles[unit.role].speed
   const slowed = ground === 'marsh' || ground === 'slope' || state.terrain.grades[cell] > 3 ? .65 : 1
-  let remaining = speed * .8 * slowed * (unit.morale < 65 ? .85 : 1) * delta
+  let remaining = speed * .8 * slowed * (unit.morale < 65 ? .85 : 1) * (hasAche(state, unit) ? .85 : 1) * delta
   const fromX = unit.x
   const fromY = unit.y
   while (remaining > 0 && unit.path.length) {
@@ -929,7 +961,8 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
   }
   if (!serviceTurn(state, unit, depotSlots(depot), other => other.depot === depot.id) || task.elapsed < 2) return
   const load = unit.load!
-  state.stock[load.resource] += load.amount
+  if (load.resource === 3) state.herbs += load.amount
+  else state.stock[load.resource] += load.amount
   unit.load = undefined
   if (!unit.orders?.length && !source && task.target?.startsWith('tree-')) {
     const cell = Number(task.target.slice(5))
@@ -943,14 +976,14 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
 
 function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   const crate = site.kind === 'cargo' ? state.cargo.find(item => item.id === site.id) : undefined
-  const resource = site.kind === 'tree' || site.deposit ? 0 : crate?.resource ?? ['materials', 'supplies', 'kits'].indexOf(site.id)
+  const resource = site.kind === 'tree' || site.deposit ? 0 : crate?.resource ?? cargoNames.findIndex(name => name === site.id)
   if (resource < 0) { unit.task = undefined; return }
   if (!nearService(site, unit)) {
     if (!route(state, unit, serviceCells(site), { kind: 'haul', target: site.id, elapsed: 0 })) unit.task = undefined
     return
   }
   if (!serviceTurn(state, unit, crate ? 1 : 2, other => other.kind === 'haul' && !other.depot && other.target === site.id) || task.elapsed < (crate ? 2 : site.deposit === 'stone' ? 8 : 6)) return
-  const load = [12, 10, 6][resource]
+  const load = [12, 10, 6, 6][resource]
   const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], unit.role === 'gatherer' ? Math.floor(load * (hasUpgrade(state, 'axle') ? 2.5 : 2)) : load + (hasUpgrade(state, 'harness') ? 4 : 0))
   if (!amount) { unit.task = undefined; return }
   if (!sendToDepot(state, unit, task)) return
@@ -1288,6 +1321,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
         }
       } else if (nearby) {
         nearby.hp = Math.max(0, nearby.hp - 2)
+        nearby.acheUntil = state.time + 12
         nearby.morale = Math.max(0, nearby.morale - 2)
         if (!nearby.hp) {
           const interrupted = nearby.task?.district && state.districts.find(item => item.id === nearby.task?.district)
@@ -1656,13 +1690,14 @@ export function advance(state: Operation, delta: number) {
   advanceThreats(state, previous, delta)
   for (const item of state.structures) {
     const production = item.production?.[0]
-    if (production && complete(item)) {
+    if (production && complete(item) && (production.recipe !== 'relief' || clinicStaffed(state, item))) {
       production.remaining = Math.max(0, production.remaining - delta)
       if (production.remaining === 0) {
         const recipe = recipes[production.recipe]
-        state.stock[recipe.resource] += recipe.output
+        if (recipe.resource === null) state.reliefPacks += recipe.output
+        else state.stock[recipe.resource] += recipe.output
         item.production?.shift()
-        fieldEvent(state, recipe.resource === 1 ? 'The Supply Garden delivered provisions.' : 'The Clinic packed care kits.', false)
+        fieldEvent(state, 'Produced ' + recipe.output + ' ' + recipe.outputName + '.', false)
       }
     }
     const appointment = item.appointments?.[0]

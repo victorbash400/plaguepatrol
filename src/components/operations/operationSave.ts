@@ -22,7 +22,8 @@ const crew = point.extend({
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
-  load: z.object({ resource: quantity.max(2), amount: quantity }).optional(),
+  acheUntil: seconds.optional(), reliefUntil: seconds.optional(),
+  load: z.object({ resource: quantity.max(3), amount: quantity }).optional(),
 })
 const structures = cell.extend({
   id, kind: z.enum(Object.keys(buildings) as (keyof typeof buildings)[]),
@@ -30,7 +31,7 @@ const structures = cell.extend({
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0),
   active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds }).optional(),
   queue: z.array(z.object({ role: savedRole, remaining: seconds, paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
-  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits']), remaining: seconds.max(35) })).max(4).optional(),
+  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits', 'relief']), remaining: seconds.max(35) })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize)
 
@@ -39,8 +40,8 @@ const checkpoint = z.object({
   difficulty: z.enum(Object.keys(difficulties) as Difficulty[]).default('standard'),
   layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
   state: z.object({
-    stock, crew: z.array(crew).max(42), structures: z.array(structures).max(300),
-    caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64) }), timber: z.record(z.string(), quantity.max(48)).default({}),
+    stock, herbs: quantity.default(0), reliefPacks: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
+    caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64), herbs: quantity.default(36) }), timber: z.record(z.string(), quantity.max(48)).default({}),
     surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
     served: quantity.default(0), deliveries: quantity.default(0), relief: z.boolean().default(false),
@@ -48,7 +49,7 @@ const checkpoint = z.object({
     districts: z.array(z.object({ id, fleaControlled: z.boolean().default(false), lotHeld: z.boolean().optional(), replacementDelivered: z.boolean().optional(), outreach: seconds.max(210).optional(), immunizationDue: seconds.optional(), habitat: seconds.max(150).default(0), pressure: seconds.max(100), coverage: seconds.max(240), trust: seconds.max(100), referrals: quantity.max(6) })).min(2).max(3),
     cargo: z.array(cell.extend({
       id, name: z.literal('Dropped field cargo'), kind: z.literal('cargo'), art: z.literal('supplies'),
-      width: z.literal(1), height: z.literal(1), resource: quantity.max(2), amount: quantity.min(1),
+      width: z.literal(1), height: z.literal(1), resource: quantity.max(3), amount: quantity.min(1),
     })).max(1000).default([]),
     shots: z.array(z.object({ target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
@@ -95,6 +96,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
           paid: [...previous.cost] as [number, number, number] }
       }),
     }))
+    terrain.sites = terrain.sites.filter(site => site.id !== 'herbs' || !structures.some(item => occupies(item, site)))
     const state: Operation = { ...initial, ...saved.data.state, structures, crew: [], terrain,
       walk: operationWalkMask(terrain, structures) }
     state.crew = saved.data.state.crew.map(unit => {
