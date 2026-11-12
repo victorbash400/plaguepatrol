@@ -104,7 +104,7 @@ type PendingShot = { target: string; releaseAt: number }
 type Shot = { target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
 type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
-type Crew = Position & { workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
+type Crew = Position & { hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Building = Footprint & { admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
@@ -1264,6 +1264,12 @@ function resolveShots(state: Operation) {
   })
 }
 
+export function crewReaction(state: Operation, unit: Crew) {
+  const elapsed = unit.hitAt === undefined ? Infinity : Math.round((state.time - unit.hitAt) * 1000)
+  if (!unit.hp) return { clip: 'downed' as const, frame: Math.min(3, Math.floor(Math.max(0, elapsed) / 100)) }
+  if (elapsed >= 0 && elapsed < 200) return { clip: 'hit' as const, frame: Math.floor(elapsed / 50) }
+}
+
 export function riflemanRecovery(state: Operation, unit: Crew) {
   if (unit.role !== 'rifleman' || !unit.hp || unit.path.length || unit.pendingShot || unit.strikeAt === undefined || !unit.strikeTarget) return
   const age = Math.round((state.time - unit.strikeAt) * 1000)
@@ -1433,6 +1439,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
         }
       } else if (nearby) {
         nearby.hp = Math.max(0, nearby.hp - 2)
+        nearby.hitAt = state.time
         nearby.acheUntil = state.time + 12
         nearby.morale = Math.max(0, nearby.morale - 2)
         if (!nearby.hp) {
@@ -1556,7 +1563,12 @@ export function advance(state: Operation, delta: number) {
     if (!unit.hp) continue
     if (unit.role === 'nurse' && unit.task?.kind !== 'heal' && unit.ward <= state.time && availableSupplies(state) > 0) {
       const patient = state.crew.find(other => other.hp < maxHealth(state, other.role) && within(other, unit, 2))
-      if (patient) { state.stock[1]--; patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + (hasUpgrade(state, 'satchel') ? 20 : 15)); unit.ward = state.time + 10 }
+      if (patient) {
+        state.stock[1]--
+        if (!patient.hp) patient.hitAt = undefined
+        patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + (hasUpgrade(state, 'satchel') ? 20 : 15))
+        unit.ward = state.time + 10
+      }
     }
     if (state.crew.some(other => other.role === 'nurse' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
     if (unit.task?.kind === 'attack' && !unit.retreat) {
@@ -1613,6 +1625,7 @@ export function advance(state: Operation, delta: number) {
       workCue(state, unit, 'heal', patient, task.elapsed / 1.5, contact)
       if (contact) {
         state.stock[1]--
+        if (!patient.hp) patient.hitAt = undefined
         patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + 15)
         unit.task = undefined
         unit.ward = state.time + 10

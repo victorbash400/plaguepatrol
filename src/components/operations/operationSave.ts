@@ -20,7 +20,7 @@ const material = z.enum(['timber', 'stone', 'metal'])
 const materialReceipt = z.object({ timber: quantity.optional(), stone: quantity.optional(), metal: quantity.optional() })
 const crew = point.extend({
   id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
-  facing: quantity.max(7).optional(), strikeAt: seconds.optional(), strikeTarget: point.optional(),
+  facing: quantity.max(7).optional(), hitAt: seconds.optional(), strikeAt: seconds.optional(), strikeTarget: point.optional(),
   pendingShot: z.object({ target: id, releaseAt: seconds }).optional(),
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), careReserved: z.boolean().optional(), patient: point.extend({ facing: quantity.max(7), stride: seconds.max(.9) }).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),

@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -381,10 +381,20 @@ function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim'
 }
 
 function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
+  const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
+  if (unit.role === 'rifleman' || unit.role === 'nurse') {
+    // Warm the image during idle so the first short hit reaction can render.
+    sprite(`${unit.role}-atlas-reaction`)
+    const reaction = crewReaction(state, unit)
+    if (reaction) {
+      const frame = reaction.frame + (reaction.clip === 'downed' ? 4 : 0)
+      const pose = characterAtlas(unit.role, 'reaction', point, facing, frame)
+      if (pose) return pose
+    }
+  }
   if (!unit.hp) return
   const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
   const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
-  const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
   const cue = activeWorkCue(state, unit)
   if (unit.role === 'rifleman') {
     const recovery = riflemanRecovery(state, unit)

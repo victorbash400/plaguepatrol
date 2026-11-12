@@ -1304,3 +1304,31 @@ cancelFoundation(restoredTypedBuild, restoredTypedBuild.structures.at(-1)!)
 assert.deepEqual(restoredTypedBuild.materialStock, { timber: 20, stone: 20, metal: 20 })
 assert.equal(restoredTypedBuild.stock[0], 60)
 console.log('Verified legacy material migration and exact typed foundation refunds after reload.')
+
+const { crewReaction } = await import('../src/components/operations/operation')
+const reactionField = deployOperation(createOperation(trainingFields[2]))
+const reactionRifleman = reactionField.crew.find(unit => unit.role === 'rifleman')!
+Object.assign(reactionRifleman, { x: 38.5, y: 46.5, hp: 4, stance: 'passive', facing: 7 })
+const reactionEnemy = { id: 'reaction-test', x: 39, y: 46.5, hp: 24, ward: 0, path: [], district: 'west-home', nextRouteAt: 200 }
+reactionField.wraiths.push(reactionEnemy)
+advance(reactionField, .05)
+assert.equal(reactionRifleman.hp, 2)
+assert.deepEqual(crewReaction(reactionField, reactionRifleman), { clip: 'hit', frame: 0 })
+advance(reactionField, .05)
+assert.deepEqual(crewReaction(reactionField, reactionRifleman), { clip: 'hit', frame: 1 })
+reactionEnemy.ward = 0
+advance(reactionField, .05)
+assert.equal(reactionRifleman.hp, 0)
+assert.deepEqual(crewReaction(reactionField, reactionRifleman), { clip: 'downed', frame: 0 })
+assert.ok(saveOperation('downed-animation', reactionField))
+const restoredReaction = restoreOperation('downed-animation', reactionField.field)
+const restoredCasualty = restoredReaction.crew.find(unit => unit.id === reactionRifleman.id)!
+for (let tick = 0; tick < 12; tick++) {
+  assert.deepEqual(crewReaction(restoredReaction, restoredCasualty), crewReaction(reactionField, reactionRifleman))
+  advance(reactionField, .05)
+  advance(restoredReaction, .05)
+}
+assert.deepEqual(crewReaction(restoredReaction, restoredCasualty), { clip: 'downed', frame: 3 })
+restoredCasualty.hitAt = undefined
+assert.deepEqual(crewReaction(restoredReaction, restoredCasualty), { clip: 'downed', frame: 3 })
+console.log('Verified hit and downed frames from actual damage and checkpoint restore.')
