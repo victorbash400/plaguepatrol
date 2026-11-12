@@ -191,9 +191,23 @@ const technician = water.crew.find(unit => unit.role === 'engineer')!
 assert.ok(technician)
 assert.equal(point.active, false)
 order(water, [technician.id], point, point)
-waterTick(24)
-assert.equal(point.active, true)
-console.log('Verified an Engineer commissions the safe-water point.')
+for (let tick = 0; tick < 480 && (technician.workCue?.kind !== 'activate' || technician.workCue.phase < .995); tick++) advance(water, .05)
+assert.equal(technician.workCue?.kind, 'activate')
+assert.equal(technician.workCue.contact, false)
+assert.equal(point.active, false)
+assert.ok(saveOperation('water-contact', water))
+const restoredWater = restoreOperation('water-contact', water.field)
+for (const operation of [water, restoredWater]) {
+  const worker = operation.crew.find(unit => unit.id === technician.id)!
+  const utility = operation.structures.find(item => item.id === point.id)!
+  advance(operation, .05)
+  assert.equal(utility.active, true)
+  assert.equal(worker.workCue?.contact, true)
+  assert.equal(worker.task, undefined)
+  order(operation, [worker.id], utility, utility)
+  assert.notEqual(worker.task?.kind, 'activate')
+}
+console.log('Verified Engineer commissioning contact and checkpoint resume.')
 
 const freight = createOperation(field)
 const freightBuilder = freight.crew[2]

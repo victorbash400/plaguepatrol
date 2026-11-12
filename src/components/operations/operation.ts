@@ -99,7 +99,7 @@ type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { target: string; releaseAt: number }
 type Shot = { target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
-type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload'
+type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { role: Role; remaining: number; paid?: Stock; duration?: number }
@@ -526,7 +526,7 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
     else if ('work' in target) {
       if (target.work < constructionWork(target) && canBuild(unit, target.kind)) kind = 'build'
       else if (target.integrity < 100 && canBuild(unit, target.kind)) kind = 'repair'
-      else if (complete(target) && (target.kind === 'water' && unit.role === 'engineer' || target.kind === 'annex' && unit.role === 'nurse')) kind = 'activate'
+      else if (complete(target) && !target.active && (target.kind === 'water' && unit.role === 'engineer' || target.kind === 'annex' && unit.role === 'nurse')) kind = 'activate'
       else if (target.kind === 'clinic' && complete(target)) kind = 'recover'
     }
   }
@@ -1605,7 +1605,11 @@ export function advance(state: Operation, delta: number) {
       } else state.message = 'Survey the shallow pool and reserve two Kits before habitat work.'
       unit.task = undefined
     }
-    if (task.kind === 'activate' && 'active' in target && task.elapsed >= 12) {
+    if (task.kind === 'activate' && 'active' in target) {
+      if (target.active || !complete(target) || !nearService(target, unit)) { unit.task = undefined; continue }
+      const contact = task.elapsed + 1e-9 >= 12
+      workCue(state, unit, 'activate', center(target), task.elapsed / 12, contact)
+      if (!contact) continue
       target.active = true
       state.message = buildings[target.kind].name + ' is ready to serve the district.'
       unit.task = undefined

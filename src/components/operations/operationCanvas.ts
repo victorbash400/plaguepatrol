@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: 'rifleman' | 'nurse', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest', point: Position, row: number, frame: number) {
+function characterAtlas(role: 'rifleman' | 'nurse' | 'engineer', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -401,7 +401,15 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
     if (pose) return pose
   }
-  if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse') {
+  if (unit.role === 'engineer' && (cue?.kind === 'build' || cue?.kind === 'repair' || cue?.kind === 'activate')) {
+    const activating = cue.kind === 'activate'
+    const phase = activating ? (cue.phase * 3) % 1 : cue.phase
+    const frames = activating ? 6 : 8
+    const frame = cue.contact ? frames - 1 : Math.min(frames - 2, Math.floor(phase * (frames - 1)))
+    const pose = characterAtlas('engineer', activating ? 'activate' : 'build', point, facing, frame)
+    if (pose) return pose
+  }
+  if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse' || unit.role === 'engineer') {
     const row = cue ? spriteFacing(unit, cue.target) : facing
     const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
     const pose = characterAtlas(unit.role, moving ? 'walk' : 'neutral', point, row, frame)
