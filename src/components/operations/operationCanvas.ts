@@ -265,7 +265,7 @@ function drawShore(ctx: CanvasRenderingContext2D, terrain: Terrain, x: number, y
 }
 
 const specialtyMarks: Partial<Record<Role, string>> = {
-  runner: '↔', wash: '≈', ipc: '⊕', lab: '◇', animal: '△', technician: '⌘', liaison: '✦', escort: '◈',
+  gatherer: '↔', nurse: '⊕', engineer: '◇', rifleman: '◈',
 }
 
 export const crewHeight = 40
@@ -355,7 +355,7 @@ function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit' | 
 function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean) {
   if (!unit.hp) return
   const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
-  if (strike && (unit.role === 'escort' || unit.role === 'rifleman')) {
+  if (strike && unit.role === 'rifleman') {
     const target = unit.strikeTarget
     const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
     if (pose) return pose
@@ -370,7 +370,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     }
   }
   const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
-  const image = sprite(`walk-${unit.role}`)
+  const image = sprite(`walk-${unit.role === 'gatherer' ? 'runner' : unit.role}`)
   if (image.complete && image.naturalWidth) {
     const frameWidth = image.naturalWidth / 4
     const width = crewHeight * frameWidth / image.naturalHeight
@@ -666,13 +666,12 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       if (unit.strikeAt !== undefined && state.time - unit.strikeAt < .24) {
         const strength = 1 - (state.time - unit.strikeAt) / .24
         const target = unit.strikeTarget && project(unit.strikeTarget, state.terrain)
-        const ranged = unit.role === 'escort' || unit.role === 'rifleman'
-        const mist = unit.role === 'technician'
+        const ranged = unit.role === 'rifleman'
         const x = point.x + (target && target.x < point.x ? -1 : 1) * (unit.role === 'rifleman' ? 22 : 12)
         const y = point.y - 23
-        const radius = mist ? 22 : ranged ? 14 : 9
+        const radius = ranged ? 14 : 9
         const flare = ctx.createRadialGradient(x, y, 0, x, y, radius)
-        flare.addColorStop(0, mist ? `rgba(160, 229, 189, ${strength})` : `rgba(255, 227, 155, ${strength})`)
+        flare.addColorStop(0, `rgba(255, 227, 155, ${strength})`)
         flare.addColorStop(1, '#ffc76500')
         ctx.fillStyle = flare
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
@@ -697,7 +696,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.textAlign = 'center'
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
-      if (unit.load && unit.role !== 'runner' || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
+      if (unit.load && unit.role !== 'gatherer' || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral') {
         const cargo = sprite(unit.task?.kind === 'referral' ? 'treatment' : 'supplies')
         if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + 8, point.y - 20, 20, 20)
       }

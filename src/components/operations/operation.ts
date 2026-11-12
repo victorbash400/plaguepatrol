@@ -18,29 +18,34 @@ type FieldEvent = { at: number; text: string }
 type Stock = [number, number, number]
 export const roles = {
   crew: { hp: 70, name: 'Field Crew', art: 'crew-worker', cost: [0, 16, 0], seconds: 14, speed: 2.5 },
-  engineer: { hp: 90, name: 'Site Engineer', art: 'crew-engineer', cost: [12, 20, 0], seconds: 24, speed: 2.3 },
-  scout: { hp: 60, name: 'Scout', art: 'crew-scout', cost: [0, 18, 0], seconds: 18, speed: 3.3 },
+  gatherer: { hp: 65, name: 'Resource Gatherer', art: 'crew-runner', cost: [0, 14, 0], seconds: 16, speed: 2.8 },
+  engineer: { hp: 90, name: 'Engineer', art: 'crew-engineer', cost: [12, 20, 0], seconds: 24, speed: 2.3 },
   nurse: { hp: 68, name: 'Field Nurse', art: 'crew-nurse', cost: [0, 22, 8], seconds: 25, speed: 2.5 },
-  liaison: { hp: 65, name: 'Community Health Professional', art: 'crew-liaison', cost: [0, 22, 4], seconds: 22, speed: 2.7 },
-  technician: { hp: 75, name: 'Vector Technician', art: 'crew-vector', cost: [0, 18, 10], seconds: 25, speed: 2.6 },
-  runner: { hp: 75, name: 'Logistics Runner', art: 'crew-runner', cost: [10, 18, 0], seconds: 20, speed: 2.1 },
-  wash: { hp: 78, name: 'WASH Technician', art: 'crew-wash', cost: [10, 20, 8], seconds: 24, speed: 2.5 },
-  ipc: { hp: 72, name: 'Infection Prevention Specialist', art: 'crew-ipc', cost: [0, 20, 12], seconds: 28, speed: 2.4 },
-  lab: { hp: 58, name: 'Laboratory Officer', art: 'crew-lab', cost: [0, 18, 10], seconds: 26, speed: 2.3 },
-  animal: { hp: 72, name: 'Animal Health Officer', art: 'crew-animal', cost: [0, 20, 8], seconds: 25, speed: 2.6 },
-  escort: { hp: 110, name: 'Escort', art: 'crew-escort', cost: [8, 18, 0], seconds: 20, speed: 2.8 },
   rifleman: { hp: 78, name: 'Patrol Rifleman', art: 'crew-rifleman', cost: [14, 24, 4], seconds: 27, speed: 2.4 },
 } as const
 export type Role = keyof typeof roles
+
+export const legacyRoles = {
+  scout: { role: 'rifleman', hp: 60, cost: [0, 18, 0], seconds: 18 },
+  liaison: { role: 'nurse', hp: 65, cost: [0, 22, 4], seconds: 22 },
+  technician: { role: 'crew', hp: 75, cost: [0, 18, 10], seconds: 25 },
+  runner: { role: 'gatherer', hp: 75, cost: [10, 18, 0], seconds: 20 },
+  wash: { role: 'engineer', hp: 78, cost: [10, 20, 8], seconds: 24 },
+  ipc: { role: 'nurse', hp: 72, cost: [0, 20, 12], seconds: 28 },
+  lab: { role: 'engineer', hp: 58, cost: [0, 20, 10], seconds: 26 },
+  animal: { role: 'engineer', hp: 72, cost: [0, 20, 8], seconds: 25 },
+  escort: { role: 'rifleman', hp: 110, cost: [8, 18, 0], seconds: 20 },
+} as const satisfies Record<string, { role: Role; hp: number; cost: readonly number[]; seconds: number }>
+
 export const buildings = {
-  command: { name: 'Command Post', width: 4, height: 3, cost: [45, 12, 0], seconds: 32, art: 'command-post', trains: ['crew', 'scout', 'escort'], capacity: 4 },
+  command: { name: 'Command Post', width: 4, height: 3, cost: [45, 12, 0], seconds: 32, art: 'command-post', trains: ['crew', 'gatherer'], capacity: 4 },
   quarters: { name: 'Crew Quarters', width: 3, height: 2, cost: [25, 8, 0], seconds: 22, art: 'stone-house', trains: [], capacity: 6 },
-  depot: { name: 'Depot', width: 3, height: 2, cost: [22, 6, 0], seconds: 20, art: 'field-depot', trains: ['runner'], capacity: 0 },
-  clinic: { name: 'Clinic', width: 4, height: 3, cost: [35, 18, 8], seconds: 32, art: 'tent', trains: ['nurse', 'ipc'], capacity: 0 },
-  outreach: { name: 'Outreach Station', width: 3, height: 2, cost: [18, 10, 0], seconds: 20, art: 'lantern', trains: ['liaison'], capacity: 0 },
-  workshop: { name: 'Workshop', width: 4, height: 3, cost: [32, 10, 4], seconds: 30, art: 'engineering-workshop', trains: ['engineer', 'wash'], capacity: 0 },
-  lab: { name: 'Field Lab', width: 3, height: 3, cost: [27, 12, 8], seconds: 28, art: 'field-lab', trains: ['lab', 'animal'], capacity: 0 },
-  vector: { name: 'Vector Workshop', width: 3, height: 3, cost: [24, 10, 8], seconds: 26, art: 'vector-workshop', trains: ['technician'], capacity: 0 },
+  depot: { name: 'Depot', width: 3, height: 2, cost: [22, 6, 0], seconds: 20, art: 'field-depot', trains: ['gatherer'], capacity: 0 },
+  clinic: { name: 'Clinic', width: 4, height: 3, cost: [35, 18, 8], seconds: 32, art: 'tent', trains: ['nurse'], capacity: 0 },
+  outreach: { name: 'Outreach Station', width: 3, height: 2, cost: [18, 10, 0], seconds: 20, art: 'lantern', trains: [], capacity: 0 },
+  workshop: { name: 'Workshop', width: 4, height: 3, cost: [32, 10, 4], seconds: 30, art: 'engineering-workshop', trains: ['engineer'], capacity: 0 },
+  lab: { name: 'Field Lab', width: 3, height: 3, cost: [27, 12, 8], seconds: 28, art: 'field-lab', trains: [], capacity: 0 },
+  vector: { name: 'Vector Workshop', width: 3, height: 3, cost: [24, 10, 8], seconds: 26, art: 'vector-workshop', trains: [], capacity: 0 },
   water: { name: 'Safe-water Point', width: 2, height: 2, cost: [12, 8, 4], seconds: 18, art: 'water-point', trains: [], capacity: 0 },
   annex: { name: 'Referral Annex', width: 3, height: 3, cost: [24, 10, 8], seconds: 26, art: 'tent', trains: [], capacity: 0 },
   environmental: { name: 'Environmental Service Station', width: 2, height: 2, cost: [10, 6, 4], seconds: 16, art: 'environmental-station', trains: [], capacity: 0 },
@@ -51,7 +56,7 @@ export const buildings = {
   garden: { name: 'Supply Garden', width: 3, height: 2, cost: [16, 4, 0], seconds: 18, art: 'water-point', trains: [], capacity: 0 },
   barrier: { name: 'Barricade', width: 1, height: 1, cost: [5, 0, 0], seconds: 5, art: 'barricade', trains: [], capacity: 0 },
   gate: { name: 'Patrol Gate', width: 1, height: 1, cost: [12, 0, 0], seconds: 8, art: 'barricade', trains: [], capacity: 0 },
-  barracks: { name: 'Patrol Barracks', width: 4, height: 3, cost: [36, 18, 4], seconds: 34, art: 'patrol-barracks', trains: ['escort', 'rifleman'], capacity: 0 },
+  barracks: { name: 'Patrol Barracks', width: 4, height: 3, cost: [36, 18, 4], seconds: 34, art: 'patrol-barracks', trains: ['rifleman'], capacity: 0 },
 } as const satisfies Record<string, { name: string; width: number; height: number; cost: readonly number[]; seconds: number; art: string; trains: readonly Role[]; capacity: number }>
 export type BuildingKind = keyof typeof buildings
 export const lanternRange = 6
@@ -89,7 +94,7 @@ type Cargo = { resource: number; amount: number }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type Crew = Position & { id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
-type Training = { role: Role; remaining: number }
+type Training = { role: Role; remaining: number; paid?: Stock; duration?: number }
 type Building = Footprint & { id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type District = { id: string; fleaControlled: boolean; lotHeld?: boolean; replacementDelivered?: boolean; outreach?: number; immunizationDue?: number; habitat: number; pressure: number; coverage: number; trust: number; referrals: number }
@@ -110,19 +115,19 @@ type Playbook = {
 
 const protectedCare: Playbook = {
   action: 'Set up protected referrals', lesson: 'Use protected care and contact follow-up to interrupt exposure.',
-  lead: 'ipc', site: 'home', kits: 2, duration: 150, facility: 'annex', pathway: 'contact', source: 'https://www.who.int/news-room/fact-sheets/detail/marburg-virus-disease',
+  lead: 'nurse', site: 'home', kits: 2, duration: 150, facility: 'annex', pathway: 'contact', source: 'https://www.who.int/news-room/fact-sheets/detail/marburg-virus-disease',
 }
 const aedes: Playbook = {
   action: 'Cover water-holding containers', lesson: 'Aedes source control starts at water-holding containers near homes.',
-  lead: 'technician', site: 'survey', kits: 2, duration: 180, source: 'https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue',
+  lead: 'crew', site: 'survey', kits: 2, duration: 180, source: 'https://www.who.int/news-room/fact-sheets/detail/dengue-and-severe-dengue',
 }
 const vaccination: Playbook = {
   action: 'Book immunization appointments', lesson: 'Outreach connects households to a staffed immunization post. Protection follows the appointment and a maturation interval.',
-  lead: 'liaison', site: 'home', kits: 3, duration: 240, facility: 'immunization', pathway: 'immunization', maturity: 30, source: 'https://www.who.int/news-room/fact-sheets/detail/measles',
+  lead: 'nurse', site: 'home', kits: 3, duration: 240, facility: 'immunization', pathway: 'immunization', maturity: 30, source: 'https://www.who.int/news-room/fact-sheets/detail/measles',
 }
 const investigation: Playbook = {
   action: 'Complete an evidence handover', lesson: 'Keep possible exposures separate from verified findings. Survey and brief each priority district.',
-  lead: 'liaison', site: 'home', kits: 0, duration: 0, source: '', evidence: true,
+  lead: 'nurse', site: 'home', kits: 0, duration: 0, source: '', evidence: true,
 }
 const playbooks: Record<string, Playbook> = {
   dengue: { ...aedes, pathway: 'container' },
@@ -130,7 +135,7 @@ const playbooks: Record<string, Playbook> = {
   plague: { ...aedes, site: 'home', action: 'Secure rodent access', lesson: 'Flea control comes before rodent control in the flea-associated scenario.',
     source: 'https://www.who.int/news-room/fact-sheets/detail/plague' },
   cholera: { ...aedes, action: 'Connect safe-water service', lesson: 'Trace the contaminated source and provide an alternative safe-water service.',
-    lead: 'wash', facility: 'water', source: 'https://www.who.int/news-room/fact-sheets/detail/cholera' },
+    lead: 'engineer', facility: 'water', source: 'https://www.who.int/news-room/fact-sheets/detail/cholera' },
   malaria: { ...aedes, action: 'Install household nets', lesson: 'Bed nets reduce night exposure. Open water and suitable shallow habitats have distinct roles.',
     site: 'home', source: 'https://www.who.int/teams/global-malaria-programme/prevention/vector-control' },
   'yellow-fever': { ...vaccination, source: 'https://www.who.int/news-room/fact-sheets/detail/yellow-fever' },
@@ -148,7 +153,7 @@ const playbooks: Record<string, Playbook> = {
     source: 'https://www.who.int/news-room/fact-sheets/detail/trypanosomiasis-human-african-%28sleeping-sickness%29' },
   hantavirus: { ...aedes, action: 'Secure storage and arrange safe cleanup', lesson: 'Rodent exclusion and safe cleanup address exposure at affected buildings.',
     source: 'https://www.cdc.gov/hantavirus/prevention/index.html' },
-  'avian-influenza': { ...aedes, action: 'Coordinate site controls', lesson: 'Investigate exposure to affected birds and contaminated environments.', lead: 'animal', facility: 'lab', evidence: true,
+  'avian-influenza': { ...aedes, action: 'Coordinate site controls', lesson: 'Investigate exposure to affected birds and contaminated environments.', lead: 'engineer', facility: 'lab', evidence: true,
     source: 'https://www.who.int/news-room/fact-sheets/detail/influenza-%28avian-and-other-zoonotic%29' },
   salmonella: { ...aedes, action: 'Trace and hold affected stock', lesson: 'Trace the affected lot and preserve alternate food deliveries.',
     lead: 'engineer', facility: 'environmental', pathway: 'food', kits: 0, source: 'https://www.cdc.gov/salmonella/outbreaks/oysters-10-26/investigation.html' },
@@ -170,7 +175,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
       site.art = 'supplies'
     }
   }
-  const crew: Crew[] = (['crew', 'crew', 'engineer', 'scout', 'nurse'] as const).map((role, index) => ({
+  const crew: Crew[] = (['crew', 'crew', 'engineer', 'rifleman', 'nurse'] as const).map((role, index) => ({
     id: 'crew-' + index, role, x: origin.x - 2.5 + index, y: origin.y + 3.5, path: [], morale: 75, hp: roles[role].hp, ward: 0,
   }))
   return {
@@ -247,8 +252,13 @@ export function constructionCost(kind: BuildingKind, boxes: Footprint[]): Stock 
 }
 
 export const complete = (item: Building) => item.integrity > 0 && item.work >= constructionWork(item)
-export const canBuild = (crew: Crew) => crew.hp > 0 && (crew.role === 'engineer' || crew.role === 'crew')
-export const builderRate = (role: Role) => role === 'engineer' ? 1.4 : role === 'crew' ? 1 : 0
+export const canBuild = (crew: Crew, kind?: BuildingKind) => crew.hp > 0 && (
+  crew.role === 'engineer' || crew.role === 'crew'
+  || crew.role === 'nurse' && (!kind || kind === 'clinic' || kind === 'annex' || kind === 'immunization')
+)
+export const canGather = (crew: Crew) => crew.hp > 0 && (crew.role === 'crew' || crew.role === 'engineer' || crew.role === 'gatherer')
+export const canSurvey = (crew: Crew) => crew.hp > 0 && (crew.role === 'crew' || crew.role === 'rifleman')
+export const builderRate = (role: Role) => role === 'engineer' ? 1.4 : role === 'crew' ? 1 : role === 'nurse' ? .8 : 0
 export function operationWalkMask(terrain: Operation['terrain'], structures: Building[], pending: Footprint[] = []) {
   const obstacles: Footprint[] = structures.filter(item => item.kind !== 'gate' && (item.kind !== 'barrier' || item.integrity > 0))
   obstacles.push(...pending)
@@ -302,7 +312,7 @@ export function placementError(state: Operation, box: Footprint, kind: BuildingK
 const cartMasks = new WeakMap<boolean[], boolean[]>()
 const axleMasks = new WeakMap<boolean[], boolean[]>()
 function walkFor(state: Operation, unit: Pick<Crew, 'role'>) {
-  if (unit.role !== 'runner') return state.walk
+  if (unit.role !== 'gatherer') return state.walk
   const axle = hasUpgrade(state, 'axle')
   const cache = axle ? axleMasks : cartMasks
   let mask = cache.get(state.walk)
@@ -410,8 +420,8 @@ export function placeWall(state: Operation, start: Position, end: Position, sele
 function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[], selected: string[], queued: boolean) {
   const error = constructionError(state, boxes, kind)
   if (error) return error
-  const workers = state.crew.filter(unit => selected.includes(unit.id) && canBuild(unit) && !unit.retreat)
-  if (!workers.length) return 'Select a Field Crew or Site Engineer'
+  const workers = state.crew.filter(unit => selected.includes(unit.id) && canBuild(unit, kind) && !unit.retreat)
+  if (!workers.length) return 'Select a builder who can construct this facility'
   const walk = operationWalkMask(state.terrain, state.structures, kind === 'gate' ? [] : boxes)
   const first = boxes[0]
   const slots = accessCells(first)
@@ -490,19 +500,19 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
   let kind: Task['kind'] = 'move'
   if (target && 'kind' in target) {
     if (unit.load && depotReady(target)) kind = 'deliver'
-    else if (((target.kind === 'cache' || target.kind === 'cargo') && (canBuild(unit) || unit.role === 'runner')
-      || target.kind === 'tree' && canBuild(unit))) kind = 'haul'
-    else if (state.prevention.pathway === 'food' && target.kind === 'home' && unit.role === 'runner') kind = 'food-pickup'
-    else if (target.kind === 'survey' && unit.role === 'scout') kind = 'survey'
-    else if (target.kind === 'survey' && unit.role === 'technician' && state.field.diseaseId === 'plague') kind = 'visit'
-    else if ('habitat' in target && target.habitat && unit.role === 'technician' && state.field.diseaseId === 'malaria') kind = 'habitat'
-    else if (target.kind === 'survey' && (unit.role === 'lab' || unit.role === 'animal') && (unit.role !== state.prevention.lead || !state.confirmed.includes(target.id))) kind = 'sample'
-    else if (target.kind === 'home' && ['nurse', 'liaison', 'technician'].includes(unit.role)) kind = 'visit'
+    else if ((target.kind === 'cache' || target.kind === 'cargo' || target.kind === 'tree') && canGather(unit)) kind = 'haul'
+    else if (state.prevention.pathway === 'food' && target.kind === 'home' && unit.role === 'gatherer') kind = 'food-pickup'
+    else if (target.kind === 'survey' && canSurvey(unit) && (!state.surveyed.includes(target.id) || unit.role === 'rifleman')) kind = 'survey'
+    else if (target.kind === 'survey' && unit.role === 'crew' && state.field.diseaseId === 'plague') kind = 'visit'
+    else if ('habitat' in target && target.habitat && unit.role === 'crew' && state.field.diseaseId === 'malaria') kind = 'habitat'
+    else if (target.kind === 'survey' && unit.role === 'engineer' && state.prevention.evidence
+      && (unit.role !== state.prevention.lead || !state.confirmed.includes(target.id))) kind = 'sample'
+    else if (target.kind === 'home' && (unit.role === 'nurse' || unit.role === 'crew' && unit.role === state.prevention.lead)) kind = 'visit'
     else if (target.kind === state.prevention.site && unit.role === state.prevention.lead) kind = 'visit'
     else if ('work' in target) {
-      if (target.work < constructionWork(target) && canBuild(unit)) kind = 'build'
-      else if (target.integrity < 100 && canBuild(unit)) kind = 'repair'
-      else if (complete(target) && (target.kind === 'water' && unit.role === 'wash' || target.kind === 'annex' && unit.role === 'ipc')) kind = 'activate'
+      if (target.work < constructionWork(target) && canBuild(unit, target.kind)) kind = 'build'
+      else if (target.integrity < 100 && canBuild(unit, target.kind)) kind = 'repair'
+      else if (complete(target) && (target.kind === 'water' && unit.role === 'engineer' || target.kind === 'annex' && unit.role === 'nurse')) kind = 'activate'
       else if (target.kind === 'clinic' && complete(target)) kind = 'recover'
     }
   }
@@ -523,7 +533,7 @@ export function targetOrder(state: Operation, ids: string[], target: Site | Buil
 }
 
 function foodDepotConnected(state: Operation, item: Building) {
-  const cart = walkFor(state, { role: 'runner' })
+  const cart = walkFor(state, { role: 'gatherer' })
   return cart[tileIndex(deliveryEdge.x, deliveryEdge.y)]
     && !!findPath(cart, deliveryEdge, accessCells(item), state.terrain)
 }
@@ -757,8 +767,10 @@ export function cancelTraining(state: Operation, item: Building, index: number) 
   if (operationEnded(state)) return
   const job = item.queue[index]
   if (!job) return
-  roles[job.role].cost.forEach((cost, resource) => {
-    state.stock[resource] += job.remaining === roles[job.role].seconds ? cost : Math.floor(cost * .75 * job.remaining / roles[job.role].seconds)
+  const duration = job.duration ?? roles[job.role].seconds
+  const paid = job.paid ?? roles[job.role].cost
+  paid.forEach((cost, resource) => {
+    state.stock[resource] += job.remaining >= duration ? cost : Math.floor(cost * .75 * job.remaining / duration)
   })
   item.queue.splice(index, 1)
 }
@@ -777,7 +789,7 @@ export function upgrade(state: Operation, item: Building, key: Upgrade) {
 }
 
 const hasUpgrade = (state: Operation, key: Upgrade) => state.upgrades.includes(key) || key === 'harness' && state.upgraded
-export const maxHealth = (state: Operation, role: Role) => roles[role].hp + (role === 'escort' && hasUpgrade(state, 'lantern') ? 15 : 0)
+export const maxHealth = (state: Operation, role: Role) => roles[role].hp + (role === 'rifleman' && hasUpgrade(state, 'lantern') ? 15 : 0)
 
 export function cancelResearch(state: Operation, item: Building) {
   if (operationEnded(state) || !item.research) return
@@ -806,7 +818,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
   }
   const cell = tileIndex(Math.floor(unit.x), Math.floor(unit.y))
   const ground = state.terrain.tiles[cell]
-  const speed = unit.role === 'runner' && ground === 'road' ? 3.1 : roles[unit.role].speed
+  const speed = unit.role === 'gatherer' && ground === 'road' ? 3.1 : roles[unit.role].speed
   const slowed = ground === 'marsh' || ground === 'slope' || state.terrain.grades[cell] > 3 ? .65 : 1
   let remaining = speed * .8 * slowed * (unit.morale < 65 ? .85 : 1) * delta
   const fromX = unit.x
@@ -931,7 +943,7 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   }
   if (!serviceTurn(state, unit, crate ? 1 : 2, other => other.kind === 'haul' && !other.depot && other.target === site.id) || task.elapsed < (crate ? 2 : site.deposit === 'stone' ? 8 : 6)) return
   const load = [12, 10, 6][resource]
-  const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], unit.role === 'runner' ? Math.floor(load * (hasUpgrade(state, 'axle') ? 2.5 : 2)) : load + (hasUpgrade(state, 'harness') ? 4 : 0))
+  const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], unit.role === 'gatherer' ? Math.floor(load * (hasUpgrade(state, 'axle') ? 2.5 : 2)) : load + (hasUpgrade(state, 'harness') ? 4 : 0))
   if (!amount) { unit.task = undefined; return }
   if (!sendToDepot(state, unit, task)) return
   if (crate) {
@@ -985,10 +997,9 @@ function finishPursuit(state: Operation, unit: Crew) {
 
 export function combatProfile(state: Operation, role: Role) {
   const airborne = state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
-  if (role === 'technician' && airborne) return { range: 4, damage: 4, cooldown: 2.2 }
-  if (role === 'escort' && !airborne) return { range: hasUpgrade(state, 'lantern') ? 6 : 5, damage: 6, cooldown: 1.5 }
-  if (role === 'rifleman') return { range: airborne ? 4 : 8, damage: airborne ? 2 : 8, cooldown: 2.9 }
-  if (role === 'scout' || role === 'escort') return { range: 3, damage: 2, cooldown: 2.2 }
+  if (role === 'rifleman') return airborne
+    ? { range: 6, damage: 5, cooldown: 2.1 }
+    : { range: hasUpgrade(state, 'lantern') ? 9 : 8, damage: 8, cooldown: 2.9 }
   return { range: 2.5, damage: role === 'crew' || role === 'engineer' ? 2 : 1, cooldown: 2.6 }
 }
 
@@ -1306,7 +1317,7 @@ export function districtProtected(state: Operation, district: District) {
 function continueConstruction(state: Operation, unit: Crew, finished: Building) {
   unit.task = undefined
   if (unit.orders?.length || !canBuild(unit)) return
-  const candidates = state.structures.filter(item => item !== finished && item.integrity > 0
+  const candidates = state.structures.filter(item => item !== finished && item.integrity > 0 && canBuild(unit, item.kind)
     && item.work < constructionWork(item) && within(center(item), center(finished), 7))
     .sort((a, b) => Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y))
   candidates.some(item => assign(state, unit, item, item))
@@ -1357,7 +1368,7 @@ export function advance(state: Operation, delta: number) {
       const patient = state.crew.find(other => other.hp < maxHealth(state, other.role) && within(other, unit, 2))
       if (patient) { state.stock[1]--; patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + (hasUpgrade(state, 'satchel') ? 20 : 15)); unit.ward = state.time + 10 }
     }
-    if (state.crew.some(other => other.role === 'liaison' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
+    if (state.crew.some(other => other.role === 'nurse' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
     if (unit.task?.kind === 'attack' && !unit.retreat) {
       const task = unit.task
       const target = state.wraiths.find(item => item.id === task.target && item.hp > 0)
@@ -1539,11 +1550,11 @@ export function advance(state: Operation, delta: number) {
       }
       unit.task = undefined
     }
-    if (task.kind === 'visit' && task.elapsed >= (unit.role === 'wash' ? 12 : 8)) {
+    if (task.kind === 'visit' && task.elapsed >= (unit.role === 'engineer' ? 12 : 8)) {
       const districtId = districtForSite(target.id)
       const district = state.districts.find(item => item.id === districtId)
       if (district) {
-        if (unit.role === 'liaison') {
+        if (unit.role === 'nurse') {
           district.trust = Math.min(100, district.trust + 8)
           if (state.prevention.pathway === 'container' && target.kind === 'home') {
             district.outreach = state.field.diseaseId === 'chikungunya' ? 160 : 210
@@ -1551,14 +1562,14 @@ export function advance(state: Operation, delta: number) {
           }
         }
         const response = state.prevention
-        if (state.field.diseaseId === 'plague' && unit.role === 'technician') {
+        if (state.field.diseaseId === 'plague' && unit.role === 'crew') {
           if (target.kind === 'survey') {
             if (district.fleaControlled) state.message = 'Flea control is already complete here.'
             else if (!state.surveyed.includes(target.id) || state.stock[2] < 2) state.message = 'Survey the flea site and reserve two Kits.'
             else {
               state.stock[2] -= 2
               district.fleaControlled = true
-              state.message = 'Flea control complete. Send the technician to the dwelling for rodent exclusion.'
+              state.message = 'Flea control complete. Send Field Crew to the dwelling for rodent exclusion.'
             }
             unit.task = undefined
             continue
@@ -1576,7 +1587,7 @@ export function advance(state: Operation, delta: number) {
             state.message = 'Make the ' + buildings[response.facility].name + ' operational first.'
           } else if (state.surveyed.length >= state.districts.length && (!response.evidence || state.confirmed.includes(target.id)) && state.stock[2] >= response.kits) {
             if (response.pathway === 'food') district.lotHeld = true
-            else district.coverage = response.duration + (unit.role === 'wash' && hasUpgrade(state, 'fittings') ? 40 : 0)
+            else district.coverage = response.duration + (unit.role === 'engineer' && hasUpgrade(state, 'fittings') ? 40 : 0)
             state.stock[2] -= response.kits
             fieldEvent(state, response.action + ' completed in the ' + districtName(district.id) + ' district.')
           } else {
@@ -1622,7 +1633,7 @@ export function advance(state: Operation, delta: number) {
       }
     }
     if (item.kind === 'lab' && complete(item) && item.samples.length && state.crew.some(unit =>
-      (unit.role === 'lab' || unit.role === 'animal') && unit.hp && !unit.path.length && within(unit, center(item), 4))) {
+      unit.role === 'engineer' && unit.hp && !unit.path.length && within(unit, center(item), 4))) {
       item.care += delta * (hasUpgrade(state, 'bench') && item.samples.length > 1 ? 2 : 1)
       if (item.care >= 20) {
         const result = item.samples.shift()!
@@ -1648,7 +1659,7 @@ export function advance(state: Operation, delta: number) {
       if (item.research.remaining > 0) continue
       const key = item.research.upgrade
       state.upgrades.push(key)
-      if (key === 'lantern') for (const unit of state.crew) if (unit.role === 'escort' && unit.hp) unit.hp += 15
+      if (key === 'lantern') for (const unit of state.crew) if (unit.role === 'rifleman' && unit.hp) unit.hp += 15
       state.message = upgrades[key].name + ' research completed.'
       item.research = undefined
       continue
@@ -1718,7 +1729,7 @@ function serviceRoutesOpen(state: Operation) {
 
 function checkRelief(state: Operation, previous: number) {
   if (state.time >= 360 && Math.floor((previous - 360) / 240) !== Math.floor((state.time - 360) / 240)) {
-    const cart = walkFor(state, { role: 'runner' })
+    const cart = walkFor(state, { role: 'gatherer' })
     if (cart[tileIndex(deliveryEdge.x, deliveryEdge.y)] && findPath(cart, deliveryEdge, accessCells(state.terrain.sites[0]), state.terrain)) {
       state.stock[0] += 45
       state.stock[1] += 35

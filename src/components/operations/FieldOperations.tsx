@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, recipes, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, canSurvey, canTreat, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, capacity, clearRally, clinicKitPatient, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, produce, productionAvailability, recipes, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -25,7 +25,7 @@ const stances = [
 const portraits = import.meta.glob<string>('./assets/portraits/*.webp', { eager: true, query: '?url', import: 'default' })
 
 function crewPortrait(role: keyof typeof roles) {
-  return portraits[`./assets/portraits/${role}.webp`] ?? battleImage(roles[role].art)
+  return portraits[`./assets/portraits/${role === 'gatherer' ? 'runner' : role}.webp`] ?? battleImage(roles[role].art)
 }
 
 const hudImages = import.meta.glob<string>('./assets/hud/*.webp', { eager: true, query: '?url', import: 'default' })
@@ -321,7 +321,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   function boxedCrew(from: Position, to: Position, militaryOnly = false) {
     const viewport = size()
     return state.crew.filter(unit => {
-      if (!unit.hp || militaryOnly && unit.role !== 'escort' && unit.role !== 'rifleman') return false
+      if (!unit.hp || militaryOnly && unit.role !== 'rifleman') return false
       const point = toScreen(presentedPositions.current.get(unit.id) ?? unit, camera, viewport, state.terrain)
       const y = point.y - crewHeight * camera.zoom / 2
       return point.x >= Math.min(from.x, to.x) && point.x <= Math.max(from.x, to.x)
@@ -437,7 +437,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }
 
   function begin(kind: BuildingKind) {
-    if (buildAvailability(state, kind) || !state.crew.some(unit => selected.includes(unit.id) && canBuild(unit) && !unit.retreat)) return
+    if (buildAvailability(state, kind) || !state.crew.some(unit => selected.includes(unit.id) && canBuild(unit, kind) && !unit.retreat)) return
     setCard(undefined)
     setMode('select')
     const nearBase = baseTerritory(state)?.center ?? origin
@@ -738,11 +738,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const mapWoods = useMemo(() => Array.from(state.terrain.woodland, index =>
     `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z`).join(''), [state.terrain])
   const unitActions = [
-    { label: 'Gather supplies', glyph: 'supplies' as const, enabled: selectedUnits.some(unit => canBuild(unit) || unit.role === 'runner'),
+    { label: 'Gather supplies', glyph: 'supplies' as const, enabled: selectedUnits.some(canGather),
       matches: (site: (typeof sites)[number]) => site.kind === 'cache' || site.kind === 'cargo' },
-    { label: 'Survey site', glyph: 'inspect' as const, enabled: selectedUnits.some(unit => unit.hp && unit.role === 'scout'),
+    { label: 'Survey site', glyph: 'inspect' as const, enabled: selectedUnits.some(canSurvey),
       matches: (site: (typeof sites)[number]) => site.kind === 'survey' },
-    { label: 'Visit district', glyph: 'kits' as const, enabled: selectedUnits.some(unit => unit.hp && ['nurse', 'liaison', state.prevention.lead].includes(unit.role)),
+    { label: 'Visit district', glyph: 'kits' as const, enabled: selectedUnits.some(unit => unit.hp && ['nurse', state.prevention.lead].includes(unit.role)),
       matches: (site: (typeof sites)[number]) => site.kind === 'home' || site.kind === state.prevention.site },
   ].filter(action => action.enabled)
   const mapRoutes = useMemo(() => state.terrain.tiles.map((tile, index) => tile === 'road' || tile === 'bridge' ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
@@ -1021,7 +1021,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               title={`${roles[job.role].name} · ${Math.ceil(job.remaining)}s · click to cancel`}
               onClick={() => { cancelTraining(state, facility, index); refresh(tick => tick + 1) }}>
               <img src={crewPortrait(job.role)} alt="" />
-              <progress aria-label="Training progress" max={roles[job.role].seconds} value={roles[job.role].seconds - job.remaining} />
+              <progress aria-label="Training progress" max={job.duration ?? roles[job.role].seconds} value={(job.duration ?? roles[job.role].seconds) - job.remaining} />
             </button>)}
           </div>
           {selectedUnits.length > 0 && <div className={styles.groups} aria-label="Control groups">
@@ -1054,7 +1054,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           </div>
           {builder && <div ref={buildCatalog} className={styles.buildCatalog} role="group" aria-label="Buildable structures">
             {(Object.keys(buildings) as BuildingKind[]).map(kind => {
-              const locked = buildAvailability(state, kind)
+              const locked = buildAvailability(state, kind) ?? (!selectedUnits.some(unit => canBuild(unit, kind) && !unit.retreat) ? 'Select an eligible builder' : undefined)
               return <button key={kind} type="button" aria-label={buildings[kind].name} aria-disabled={Boolean(locked)}
                 {...catalogControl({ kind: 'building', id: kind }, locked)} aria-pressed={blueprint?.kind === kind} draggable={!locked}
                 onDragStart={event => { if (locked) { event.preventDefault(); return }; event.dataTransfer.setData('text/plain', kind); begin(kind) }}
@@ -1156,7 +1156,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         }}>{site.name}{site.kind === 'cache' ? ' · ' + state.caches[site.id] : 'amount' in site && 'resource' in site && typeof site.resource === 'number' ? ` · ${site.amount} ${['materials', 'supplies', 'kits'][site.resource]}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>)}</div>
         {!!visibleFacilities.length && <><h2>Facilities</h2><div className={styles.actions}>{visibleFacilities.map(item => <button key={item.id} type="button"
           aria-pressed={targetId === item.id} onClick={() => { setIndexOpen(false); if ((!complete(item) || item.integrity < 100) && builder || state.crew.some(unit => selected.includes(unit.id)
-              && (item.kind === 'water' && unit.role === 'wash' || item.kind === 'annex' && unit.role === 'ipc' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
+              && (item.kind === 'water' && unit.role === 'engineer' || item.kind === 'annex' && unit.role === 'nurse' || item.kind === 'depot' && unit.load || item.kind === 'immunization' && unit.role === 'nurse' || item.kind === 'clinic' && !builder && unit.hp < maxHealth(state, unit.role)))) command(item, item); else { setSelected([]); setTargetId(item.id) } }}>
           {buildings[item.kind].name}{item.work < constructionWork(item) ? ' · ' + Math.floor(item.work / constructionWork(item) * 100) + '%' : ''}
           {item.integrity < 100 ? ' · ' + Math.ceil(item.integrity) + '% integrity' : ''}{item.patients ? ' · ' + item.patients + ' awaiting care' : ''}{item.samples.length ? ' · ' + item.samples.length + ' awaiting analysis' : ''}{item.active ? ' · operational' : ''}{item.appointments?.length ? ' · ' + item.appointments.length + ' awaiting appointments' : ''}
         </button>)}</div></>}
@@ -1188,14 +1188,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           <button type="button" onClick={onClose}>Return to map</button>
         </>}
         {briefing && <><h2>District response</h2>
-        <p>{state.wraiths.length > 0 && `${state.wraiths.length} wraiths in the field. Use Escorts and Lantern Towers against ground wraiths, and Technicians against flying swarms. `}Survey every district site with a Scout. {field.diseaseId === 'plague' && 'Send a Vector Technician to each survey site for flea control before visiting its dwelling. '}
-          {state.prevention.evidence && 'Send a Laboratory or Animal Health Officer to collect each sample and return to a staffed Field Lab. '}
+        <p>{state.wraiths.length > 0 && `${state.wraiths.length} wraiths in the field. Use Riflemen against ground wraiths and flying swarms. `}Survey every district site with Field Crew or a Rifleman. {field.diseaseId === 'plague' && 'Send Field Crew to each survey site for flea control before visiting its dwelling. '}
+          {state.prevention.evidence && 'Send an Engineer to collect each sample and return to a staffed Field Lab. '}
           {state.prevention.facility && `Prepare the ${buildings[state.prevention.facility].name}. `}
-          {state.prevention.facility === 'annex' && 'Assign the Infection Prevention Specialist to activate it. '}
-          {state.prevention.pathway === 'container' && 'Have a Community Health Professional brief each household on daytime protection. '}
+          {state.prevention.facility === 'annex' && 'Assign a Field Nurse to activate it. '}
+          {state.prevention.pathway === 'container' && 'Have a Field Nurse brief each household on daytime protection. '}
           {state.prevention.pathway === 'immunization' && 'Station a Nurse at the post. Coverage begins after each appointment and its maturation interval. '}
-          {state.prevention.facility === 'water' && 'Assign the WASH Technician to activate it. '}
-          {state.prevention.pathway === 'food' && 'Train a Logistics Runner at a Depot, then order the Runner to each dwelling to collect and deliver replacement stock. '}
+          {state.prevention.facility === 'water' && 'Assign an Engineer to activate it. '}
+          {state.prevention.pathway === 'food' && 'Train a Resource Gatherer at a Depot, then order the Runner to each dwelling to collect and deliver replacement stock. '}
           Then send a {roles[state.prevention.lead].name} to each {state.prevention.site === 'survey' ? 'survey site' : 'dwelling'} to {state.prevention.action.toLowerCase()}. Send a Nurse for referrals.</p>
         {!!state.prevention.duration && <p>Stability hold {Math.floor(state.hold)}/90s</p>}
         </>}

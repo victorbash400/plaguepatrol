@@ -68,13 +68,13 @@ assert.equal(restoreOperation('patrol-b', field).structures.length, 0)
 console.log('Verified flood rerouting and account-scoped checkpoint restore.')
 
 const investigation = createOperation({ ...field, diseaseId: 'shamonda' })
-assert.equal(investigation.prevention.lead, 'liaison')
+assert.equal(investigation.prevention.lead, 'nurse')
 assert.equal(investigation.prevention.duration, 0)
 const dengue = createOperation({ ...field, diseaseId: 'dengue' })
 assert.equal(dengue.prevention.site, 'survey')
-assert.equal(dengue.prevention.lead, 'technician')
+assert.equal(dengue.prevention.lead, 'crew')
 const contact = createOperation({ ...field, diseaseId: 'bundibugyo' })
-assert.equal(contact.prevention.lead, 'ipc')
+assert.equal(contact.prevention.lead, 'nurse')
 assert.equal(contact.prevention.facility, 'annex')
 
 const operation = createOperation({ ...field, diseaseId: 'bundibugyo', threat: { ...field.threat, art: 'filament' } })
@@ -83,17 +83,16 @@ const run = (seconds: number) => { for (let step = 0; step < seconds * 20; step+
 assert.equal(place(operation, 'command', foundation('command', { x: 65, y: 76 }, false), [builder.id]), '')
 run(35)
 assert.ok(complete(operation.structures[0]))
-train(operation, operation.structures[0], 'escort')
 assert.equal(place(operation, 'clinic', foundation('clinic', { x: 58, y: 76 }, false), [builder.id]), '')
 run(36)
-const escort = operation.crew.find(unit => unit.role === 'escort')!
+const escort = operation.crew.findLast(unit => unit.role === 'rifleman')!
 assert.ok(escort)
 const clinic = operation.structures[1]
 assert.ok(complete(clinic))
 
 operation.wraiths.push({ id: 'test-wraith', x: escort.x, y: escort.y, hp: 6, ward: 0, path: [], district: 'west-home' })
 run(.05)
-assert.equal(operation.wraiths.length, 0, 'an Escort uses its ward against a nearby threat')
+assert.equal(operation.wraiths.length, 0, 'a Rifleman fires against a nearby threat')
 
 const patient = operation.crew[0]
 patient.hp = 0
@@ -110,7 +109,7 @@ assert.equal(operation.districts[0].referrals, 0)
 assert.equal(clinic.patients, 1, 'referral travels to clinic rather than resolving instantly at the dwelling')
 run(20)
 assert.equal(clinic.patients, 0)
-console.log('Verified Escort ward, downed responder recovery, referral transport and staffed clinic service.')
+console.log('Verified Rifleman attack, downed responder recovery, referral transport and staffed clinic service.')
 
 const road = { x: 72, y: 81 }
 assert.equal(place(operation, 'barrier', foundation('barrier', road, false), [builder.id]), '')
@@ -139,10 +138,10 @@ assert.ok(!operation.upgrades.includes('harness'))
 cancelResearch(operation, operation.structures[0])
 assert.deepEqual(operation.stock, researchStock)
 upgrade(operation, operation.structures[0], 'harness')
-train(operation, operation.structures[0], 'scout')
+train(operation, operation.structures[0], 'gatherer')
 run(23)
 assert.ok(operation.upgrades.includes('harness'))
-assert.ok(operation.structures[0].queue[0].remaining > 16, 'training waits for research to finish')
+assert.ok(operation.structures[0].queue[0].remaining > 14, 'training waits for research to finish')
 
 assert.equal(cartWalkMask(operation.terrain, operation.walk)[tileIndex(83, 81)], false)
 assert.equal(cartWalkMask(operation.terrain, operation.walk)[tileIndex(83, 63)], true)
@@ -158,9 +157,7 @@ assert.equal(place(study, 'lab', foundation('lab', { x: 58, y: 75 }, false), [st
 studyTick(32)
 const lab = study.structures[1]
 assert.ok(complete(lab))
-train(study, lab, 'lab')
-studyTick(27)
-const officer = study.crew.find(unit => unit.role === 'lab')!
+const officer = studyBuilder
 assert.ok(officer)
 const studySite = study.terrain.sites.find(site => site.id === 'survey-west')!
 order(study, [studyScout.id], studySite, studySite)
@@ -176,7 +173,7 @@ assert.deepEqual(study.confirmed, [studySite.id])
 order(study, [officer.id], studySite, studySite)
 studyTick(50)
 assert.deepEqual(study.confirmed, [studySite.id], 'repeating a sample does not create independent evidence')
-console.log('Verified laboratory training, specimen transport, checkpoint, analysis and deduplication.')
+console.log('Verified Engineer specimen transport, checkpoint, analysis and deduplication.')
 
 const water = createOperation({ ...field, diseaseId: 'cholera' })
 const waterBuilder = water.crew[2]
@@ -185,18 +182,18 @@ assert.equal(place(water, 'command', foundation('command', { x: 65, y: 76 }, fal
 waterTick(35)
 assert.equal(place(water, 'workshop', foundation('workshop', { x: 58, y: 75 }, false), [waterBuilder.id]), '')
 waterTick(33)
-train(water, water.structures[1], 'wash')
+train(water, water.structures[1], 'engineer')
 assert.equal(place(water, 'water', foundation('water', { x: 67, y: 73 }, false), [waterBuilder.id]), 'Footprint overlaps an obstacle')
 assert.equal(place(water, 'water', foundation('water', { x: 70, y: 75 }, false), [waterBuilder.id]), '')
 waterTick(28)
 const point = water.structures[2]
-const technician = water.crew.find(unit => unit.role === 'wash')!
+const technician = water.crew.find(unit => unit.role === 'engineer')!
 assert.ok(technician)
 assert.equal(point.active, false)
 order(water, [technician.id], point, point)
 waterTick(24)
 assert.equal(point.active, true)
-console.log('Verified a WASH Technician commissions the safe-water point.')
+console.log('Verified an Engineer commissions the safe-water point.')
 
 const freight = createOperation(field)
 const freightBuilder = freight.crew[2]
@@ -205,16 +202,16 @@ assert.equal(place(freight, 'command', foundation('command', { x: 65, y: 76 }, f
 freightTick(35)
 assert.equal(place(freight, 'depot', foundation('depot', { x: 58, y: 75 }, false), [freightBuilder.id]), '')
 freightTick(25)
-train(freight, freight.structures[1], 'runner')
+train(freight, freight.structures[1], 'gatherer')
 freightTick(21)
-const runner = freight.crew.find(unit => unit.role === 'runner')!
+const runner = freight.crew.find(unit => unit.role === 'gatherer')!
 assert.ok(runner)
 const cache = freight.terrain.sites.find(site => site.id === 'materials')!
 const beforeFreight = freight.stock[0]
 order(freight, [runner.id], cache, cache)
 freightTick(18)
 assert.equal(freight.stock[0], beforeFreight + 24)
-console.log('Verified a trained Logistics Runner delivers a full cart load.')
+console.log('Verified a trained Resource Gatherer delivers a full cart load.')
 
 const { layoutForField, trainingFields, scopeLabel } = await import('../src/components/operations/geography')
 const reported: Battlefield = { ...field, precision: 'country', countryId: '180', location: 'Democratic Republic of the Congo' }
@@ -261,9 +258,7 @@ assert.equal(place(plague, 'command', foundation('command', { x: 65, y: 76 }, fa
 plagueTick(35)
 assert.equal(place(plague, 'vector', foundation('vector', { x: 58, y: 75 }, false), [plagueBuilder.id]), '')
 plagueTick(29)
-train(plague, plague.structures[1], 'technician')
-plagueTick(26)
-const vector = plague.crew.find(unit => unit.role === 'technician')!
+const vector = plague.crew[0]
 assert.ok(vector)
 plague.surveyed.push('survey-west', 'survey-east')
 const fleaSite = plague.terrain.sites.find(site => site.id === 'survey-west')!
@@ -354,7 +349,7 @@ assert.equal(place(commands, 'command', commandBox, [queuedBuilder.id]), '')
 commandTick(35)
 const rallyPost = commands.structures[0]
 assert.equal(setRally(commands, rallyPost, stockpile, stockpile), true)
-train(commands, rallyPost, 'scout')
+train(commands, rallyPost, 'gatherer')
 train(commands, rallyPost, 'crew')
 moveTrainingUp(commands, rallyPost, 1)
 assert.equal(rallyPost.queue[0].role, 'crew')
@@ -379,10 +374,8 @@ waitFor(() => complete(play.structures[0]), 45)
 assert.equal(place(play, 'clinic', foundation('clinic', { x: 58, y: 76 }, false), [siteEngineer.id]), '')
 assert.equal(place(play, 'vector', foundation('vector', { x: 70, y: 75 }, false), [builderCrew.id]), '')
 waitFor(() => complete(play.structures[2]), 85)
-train(play, play.structures[2], 'technician')
-waitFor(() => play.crew.some(unit => unit.role === 'technician'), 115)
 assert.equal(play.surveyed.length, 2)
-const vectorLead = play.crew.find(unit => unit.role === 'technician')!
+const vectorLead = builderCrew
 order(play, [vectorLead.id], siteAt('west-home'), siteAt('west-home'))
 order(play, [vectorLead.id], siteAt('east-home'), siteAt('east-home'), true)
 waitFor(() => play.hold >= 30, 205)
@@ -418,16 +411,14 @@ assert.equal(inquiry.surveyed.length, 2)
 assert.equal(inquiry.districts[0].referrals, 1)
 send(inquiryNurse, 'west-home')
 assert.equal(place(inquiry, 'outreach', foundation('outreach', { x: 58, y: 83 }, false), [inquiryEngineer.id]), '')
-train(inquiry, inquiry.structures[2], 'lab')
 send(inquiryHauler, 'supplies')
 inquiryTick(35)
-train(inquiry, inquiry.structures[3], 'liaison')
-const inquiryOfficer = inquiry.crew.find(unit => unit.role === 'lab')!
+const inquiryOfficer = inquiryEngineer
 assert.ok(inquiryOfficer)
 send(inquiryOfficer, 'survey-west')
 send(inquiryOfficer, 'survey-east', true)
 inquiryTick(28)
-const outreach = inquiry.crew.find(unit => unit.role === 'liaison')!
+const outreach = inquiry.crew.find(unit => unit.role === 'nurse')!
 assert.ok(outreach)
 send(outreach, 'west-home')
 send(outreach, 'east-home', true)
@@ -630,7 +621,7 @@ const sentryState = deployOperation(createOperation(trainingFields[2]))
 assert.equal(threatenedShelter(sentryState)?.id, 'west-home')
 const [sentry, ...rest] = sentryState.crew
 Object.assign(sentry, { x: 52.5, y: 75.5 })
-for (const unit of rest) Object.assign(unit, { x: 59, y: 81 })
+for (const unit of rest) Object.assign(unit, { x: 59, y: 81, stance: 'passive' })
 const intruder = { id: 'stance-threat', x: 54, y: 75.5, hp: 20, ward: 0, path: [], district: 'west-home' }
 sentryState.wraiths.push(intruder)
 setStance(sentryState, [sentry.id], 'passive')
@@ -698,8 +689,8 @@ assert.equal(barracks.queue[0]?.role, 'rifleman')
 for (let step = 0; step < 560; step++) advance(recruitment, .05)
 assert.ok(recruitment.crew.some(unit => unit.role === 'rifleman'))
 const groundDefense = deployOperation(createOperation(trainingFields[2]))
-assert.ok(combatProfile(groundDefense, 'rifleman').range > combatProfile(groundDefense, 'escort').range)
-assert.ok(combatProfile(groundDefense, 'escort').cooldown < combatProfile(groundDefense, 'rifleman').cooldown)
+assert.equal(combatProfile(groundDefense, 'rifleman').range, 8)
+assert.equal(combatProfile(deployOperation(createOperation(trainingFields[0])), 'rifleman').damage, 5)
 console.log('Verified distinct construction slots, stride tracking, Barracks construction and Rifleman recruitment.')
 
 const { createOperationClock, simulationStepMs, renderStepMs } = await import('../src/components/operations/operationClock')
@@ -998,7 +989,7 @@ console.log('Verified skyward turret shots and delivered Materials from stone an
 
 const { useClinicKit } = await import('../src/components/operations/operation')
 const clinicNurse = economy.crew.find(unit => unit.role === 'nurse')!
-const clinicPatient = economy.crew.find(unit => unit.role === 'scout')!
+const clinicPatient = economy.crew.find(unit => unit.role === 'rifleman')!
 const [staffPosition, patientPosition] = accessCells(clinicSupply)
 Object.assign(clinicNurse, { x: staffPosition.x + .5, y: staffPosition.y + .5, path: [] })
 Object.assign(clinicPatient, { x: patientPosition.x + .5, y: patientPosition.y + .5, hp: 20, path: [] })
@@ -1007,3 +998,40 @@ assert.ok(useClinicKit(economy, clinicSupply))
 assert.equal(economy.stock[2], stockedKits - 1)
 assert.equal(clinicPatient.hp, 44)
 console.log('Verified a staffed Clinic uses a manufactured Kit on a nearby wounded crew member.')
+
+const { roles: playableRoles, legacyRoles, maxHealth, canBuild } = await import('../src/components/operations/operation')
+const migration = deployOperation(createOperation(trainingFields[0]))
+assert.deepEqual(Object.keys(playableRoles), ['crew', 'gatherer', 'engineer', 'nurse', 'rifleman'])
+const medicalBuilder = migration.crew.find(unit => unit.role === 'nurse')!
+assert.equal(canBuild(medicalBuilder, 'clinic'), true)
+assert.equal(canBuild(medicalBuilder, 'barrier'), false)
+assert.equal(place(migration, 'clinic', foundation('clinic', { x: 57, y: 76 }, false), [medicalBuilder.id]), '')
+for (let step = 0; step < 1100; step++) advance(migration, .05)
+assert.ok(complete(migration.structures.at(-1)!))
+assert.ok(saveOperation('old-roster', migration))
+const migrationKey = [...values.keys()].find(key => key.includes('"old-roster"'))!
+const v1 = JSON.parse(values.get(migrationKey)!)
+v1.version = 1
+v1.state.crew = Object.entries(legacyRoles).map(([oldRole, config], index) => ({
+  ...v1.state.crew[0], id: 'migrated-' + index, role: oldRole, hp: index ? config.hp / 2 : 0,
+  load: { resource: 0, amount: 3 }, orders: [{ point: { x: 59, y: 80 } }],
+}))
+v1.state.structures[0].queue = [{ role: 'escort', remaining: 20 }]
+values.set(migrationKey, JSON.stringify(v1))
+const migrated = restoreOperation('old-roster', migration.field)
+assert.equal(migrated.time, migration.time)
+for (const [index, config] of Object.values(legacyRoles).entries()) {
+  const unit = migrated.crew[index]
+  assert.equal(unit.id, 'migrated-' + index)
+  assert.equal(unit.role, config.role)
+  assert.equal(unit.hp, index ? Math.round(maxHealth(migrated, unit.role) / 2) : 0)
+  assert.deepEqual(unit.load, { resource: 0, amount: 3 })
+  assert.deepEqual(unit.orders, [{ point: { x: 59, y: 80 } }])
+}
+const queuedBalance = [...migrated.stock]
+assert.equal(migrated.structures[0].queue[0].role, 'rifleman')
+cancelTraining(migrated, migrated.structures[0], 0)
+assert.deepEqual(migrated.stock, [queuedBalance[0] + 8, queuedBalance[1] + 18, queuedBalance[2]])
+assert.ok(saveOperation('old-roster', migrated))
+assert.deepEqual(restoreOperation('old-roster', migration.field).crew, migrated.crew)
+console.log('Verified all legacy role mappings, preserved orders and health, original queue refunds, and Nurse Clinic construction.')

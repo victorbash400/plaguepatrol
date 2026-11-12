@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Battlefield } from '../battle/battlefield'
-import { createOperation, difficulties, floodAt, operationWalkMask, type Difficulty, roles, buildings, upgrades, type Operation } from './operation'
+import { createOperation, difficulties, floodAt, operationWalkMask, type Difficulty, roles, legacyRoles, buildings, upgrades, maxHealth, type Operation } from './operation'
 import { layouts, type Layout } from './geography'
 import { floodLowCrossing, mapSize, occupies, tileIndex } from './terrain'
 
@@ -8,13 +8,16 @@ const coordinate = z.number().min(0).max(mapSize - .01)
 const point = z.object({ x: coordinate, y: coordinate })
 const cell = z.object({ x: coordinate.int(), y: coordinate.int() })
 const role = z.enum(Object.keys(roles) as (keyof typeof roles)[])
+const legacyRole = z.enum(Object.keys(legacyRoles) as (keyof typeof legacyRoles)[])
+const savedRole = z.union([role, legacyRole])
+const isLegacyRole = (value: z.infer<typeof savedRole>): value is keyof typeof legacyRoles => Object.hasOwn(legacyRoles, value)
 const upgrade = z.enum(Object.keys(upgrades) as (keyof typeof upgrades)[])
 const quantity = z.number().int().nonnegative()
 const seconds = z.number().nonnegative()
 const id = z.string().min(1)
 const stock = z.tuple([quantity, quantity, quantity])
 const crew = point.extend({
-  id, role, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
+  id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
@@ -25,13 +28,13 @@ const structures = cell.extend({
   width: quantity.min(1).max(4), height: quantity.min(1).max(4), barrierAxis: z.enum(['x', 'y', 'diagonal', 'antidiagonal']).optional(), facing: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(), work: seconds,
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0),
   active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds }).optional(),
-  queue: z.array(z.object({ role, remaining: seconds })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
+  queue: z.array(z.object({ role: savedRole, remaining: seconds, paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
   production: z.array(z.object({ recipe: z.enum(['provisions', 'kits']), remaining: seconds.max(35) })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize)
 
 const checkpoint = z.object({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   difficulty: z.enum(Object.keys(difficulties) as Difficulty[]).default('standard'),
   layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
   state: z.object({
@@ -81,7 +84,27 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     terrain.sites = terrain.sites.filter(site => site.kind !== 'tree' || (
       saved.data.state.timber[site.id] !== 0 && !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
     ))
-    return { ...initial, ...saved.data.state, crew: saved.data.state.crew.map(unit => ({ ...unit, hp: unit.hp ?? roles[unit.role].hp })), terrain, walk: operationWalkMask(terrain, saved.data.state.structures) }
+    const structures = saved.data.state.structures.map(item => ({
+      ...item,
+      queue: item.queue.map(job => {
+        if (!isLegacyRole(job.role)) return { ...job, role: job.role }
+        const previous = legacyRoles[job.role]
+        return { role: previous.role, remaining: job.remaining, duration: previous.seconds,
+          paid: [...previous.cost] as [number, number, number] }
+      }),
+    }))
+    const state: Operation = { ...initial, ...saved.data.state, structures, crew: [], terrain,
+      walk: operationWalkMask(terrain, structures) }
+    state.crew = saved.data.state.crew.map(unit => {
+      if (!isLegacyRole(unit.role) && saved.data.version === 2) return { ...unit, role: unit.role, hp: unit.hp ?? maxHealth(state, unit.role) }
+      const original = isLegacyRole(unit.role) ? legacyRoles[unit.role] : roles[unit.role]
+      const next = isLegacyRole(unit.role) ? legacyRoles[unit.role].role : unit.role
+      const oldMax = original.hp + (unit.role === 'escort' && state.upgrades.includes('lantern') ? 15 : 0)
+      const nextMax = maxHealth(state, next)
+      const oldHp = unit.hp ?? oldMax
+      return { ...unit, role: next, hp: oldHp === 0 ? 0 : Math.max(1, Math.min(nextMax, Math.round(oldHp / oldMax * nextMax))) }
+    })
+    return state
   } catch {
     return createOperation(field)
   }
@@ -90,7 +113,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
 export function saveOperation(account: string, operation: Operation) {
   const { field, difficulty, terrain: _terrain, walk: _walk, prevention: _prevention, territorial: _territorial, ...state } = operation
   try {
-    localStorage.setItem(key(account, field), JSON.stringify({ version: 1, difficulty, layout: operation.terrain.layout, state }))
+    localStorage.setItem(key(account, field), JSON.stringify({ version: 2, difficulty, layout: operation.terrain.layout, state }))
     return true
   } catch {
     return false

@@ -2,14 +2,14 @@ import type { BuildingKind, Role } from './operation'
 
 export const buildingDetails = {
   command: ['Headquarters', 'Anchors the build perimeter, adds capacity, and researches field upgrades.'],
-  barracks: ['Defense · Training', 'A dedicated training yard for Escorts and Patrol Riflemen.'],
+  barracks: ['Defense · Training', 'Trains Patrol Riflemen for ground and air defense.'],
   quarters: ['Support · Housing', 'Raises the crew limit by six.'],
-  depot: ['Logistics · Training', 'Receives carried stock and dispatches Logistics Runners.'],
+  depot: ['Logistics · Training', 'Receives carried stock and dispatches Resource Gatherers.'],
   clinic: ['Medical · Training', 'Receives referrals and provides a recovery point for injured crew.'],
-  outreach: ['Community · Training', 'Trains personnel who brief households and support district outreach.'],
-  workshop: ['Engineering · Training', 'Trains Site Engineers and WASH Technicians and researches field equipment.'],
-  lab: ['Research · Training', 'Processes independent samples and trains field specialists.'],
-  vector: ['Vector response · Training', 'Trains Vector Technicians for habitat work and defense against swarms.'],
+  outreach: ['Community · Training', 'Supports household outreach and district coordination.'],
+  workshop: ['Engineering · Training', 'Trains Engineers and researches field equipment.'],
+  lab: ['Research · Training', 'Processes independent samples delivered by Engineers.'],
+  vector: ['Vector response · Training', 'Supports Field Crew habitat work.'],
   water: ['Infrastructure', 'Provides safe-water service after a WASH Technician activates it.'],
   annex: ['Medical · Protected care', 'Adds a protected referral site when commissioned by an IPC Specialist.'],
   environmental: ['Infrastructure', 'Provides a service point for environmental response missions.'],
@@ -23,17 +23,9 @@ export const buildingDetails = {
 } satisfies Record<BuildingKind, readonly [string, string]>
 
 export const roleDetails = {
-  crew: ['Builder', 'Spade', 'Builds and repairs structures and gathers stock.'],
-  engineer: ['Builder', 'Engineering hammer', 'Builds faster, repairs structures, and gathers stock.'],
-  scout: ['Recon', 'Scout staff', 'Moves quickly and surveys districts.'],
-  nurse: ['Medical', 'Medical satchel', 'Treats wounded crew and transports referrals.'],
-  liaison: ['Community', 'Field kit', 'Briefs households and supports crew morale.'],
-  technician: ['Anti-swarm specialist', 'Mist ward', 'Services habitats and excels against flying swarms.'],
-  runner: ['Logistics', 'Delivery satchel', 'Moves supplies efficiently along roads.'],
-  wash: ['Infrastructure', 'Water service kit', 'Commissions safe-water facilities.'],
-  ipc: ['Protected care', 'Protective field kit', 'Commissions protected referral annexes.'],
-  lab: ['Research', 'Specimen case', 'Collects and delivers samples for analysis.'],
-  animal: ['Research', 'Animal care kit', 'Collects samples for veterinary investigation.'],
-  escort: ['Frontline fighter', 'Ward carbine', 'Durable defender with a faster attack against ground threats.'],
-  rifleman: ['Ranged fighter', 'Long ward rifle', 'Longer reach and a heavier ground hit. Position behind Escorts.'],
+  crew: ['Builder', 'Spade', 'Builds, repairs, gathers stock, surveys sites, and services habitats.'],
+  gatherer: ['Economy', 'Delivery satchel', 'Harvests and delivers bulk stock, with a road bonus.'],
+  engineer: ['Engineering', 'Engineering hammer', 'Builds faster, repairs structures, commissions utilities, and runs evidence work.'],
+  nurse: ['Medical', 'Medical satchel', 'Builds medical facilities, treats crew, transports referrals, and visits households.'],
+  rifleman: ['Infantry', 'Ward rifle', 'Scouts, surveys, and fires on ground enemies and flying swarms.'],
 } satisfies Record<Role, readonly [string, string, string]>
