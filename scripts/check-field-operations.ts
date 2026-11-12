@@ -119,8 +119,30 @@ assert.deepEqual(restoredEscort.task?.patient, nurse.task?.patient)
 for (let step = 0; step < 600 && !clinic.patients; step++) run(.05)
 assert.equal(operation.districts[0].referrals, 0)
 assert.equal(clinic.patients, 1, 'referral travels to clinic rather than resolving instantly at the dwelling')
-run(20)
+const { clinicPatientScenes } = await import('../src/components/operations/operation')
+assert.equal(clinicPatientScenes(operation, clinic)[0]?.stage, 'admit')
+assert.ok(saveOperation('referral-admission', operation))
+const admittedReferral = restoreOperation('referral-admission', operation.field)
+assert.deepEqual(clinicPatientScenes(admittedReferral, admittedReferral.structures[1]), clinicPatientScenes(operation, clinic))
+const clinicSupplies = operation.stock[1]
+operation.stock[1] = 1
+clinic.care = 0
+run(1)
+assert.equal(clinicPatientScenes(operation, clinic)[0]?.stage, 'waiting')
+operation.stock[1] = clinicSupplies
+run(.05)
+assert.equal(clinicPatientScenes(operation, clinic)[0]?.stage, 'resting')
+const suppliesBeforeDischarge = operation.stock[1]
+for (let step = 0; step < 400 && clinic.patients; step++) run(.05)
 assert.equal(clinic.patients, 0)
+assert.equal(operation.stock[1], suppliesBeforeDischarge - 2)
+assert.equal(clinicPatientScenes(operation, clinic)[0]?.stage, 'discharge')
+assert.ok(saveOperation('referral-discharge', operation))
+const dischargedReferral = restoreOperation('referral-discharge', operation.field)
+assert.deepEqual(clinicPatientScenes(dischargedReferral, dischargedReferral.structures[1]), clinicPatientScenes(operation, clinic))
+run(2)
+assert.deepEqual(clinicPatientScenes(operation, clinic), [])
+assert.equal(operation.stock[1], suppliesBeforeDischarge - 2)
 console.log('Verified Rifleman attack, downed responder recovery, referral transport and staffed clinic service.')
 
 const road = { x: 72, y: 81 }

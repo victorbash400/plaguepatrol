@@ -106,7 +106,7 @@ type WorkKind = 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'col
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
-type Building = Footprint & { materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
+type Building = Footprint & { admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type District = { id: string; fleaControlled: boolean; lotHeld?: boolean; replacementDelivered?: boolean; outreach?: number; immunizationDue?: number; habitat: number; pressure: number; coverage: number; trust: number; referrals: number }
 
@@ -1082,6 +1082,35 @@ function dropCargo(state: Operation, unit: Crew) {
 const within = (a: Position, b: Position, range: number) => Math.hypot(a.x - b.x, a.y - b.y) <= range
 const center = (box: Footprint) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 
+export type ClinicPatient = { stage: 'admit' | 'waiting' | 'resting' | 'discharge'; anchor: Position; facing: number; frame: number }
+
+export function clinicPatientScenes(state: Operation, item: Building): ClinicPatient[] {
+  if (!careFacility(item) || (!item.patients && state.time - (item.dischargedAt ?? -Infinity) >= 1.5)) return []
+  const entrance = [...entranceCells(item), ...accessCells(item)].find(cell => state.walk[tileIndex(cell.x, cell.y)])
+  if (!entrance) return []
+  const bedside = item.admission?.to ?? { x: entrance.x + .5, y: entrance.y + .5 }
+  const sinceDischarge = state.time - (item.dischargedAt ?? -Infinity)
+  const room = center(item)
+  const exit = sinceDischarge < 1.5 ? accessCells({ x: Math.floor(bedside.x), y: Math.floor(bedside.y), width: 1, height: 1 })
+    .filter(cell => state.walk[tileIndex(cell.x, cell.y)])
+    .map(cell => ({ x: cell.x + .5, y: cell.y + .5 }))
+    .sort((a, b) => Math.hypot(b.x - room.x, b.y - room.y) - Math.hypot(a.x - room.x, a.y - room.y))
+    .find(point => canTravelStraight(state.walk, bedside, point, state.terrain)) ?? bedside : bedside
+  const walk = (stage: 'admit' | 'discharge', from: Position, to: Position, progress: number): ClinicPatient => ({
+    stage, anchor: { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress },
+    facing: spriteFacing(from, to), frame: Math.min(7, Math.floor(progress * 8)),
+  })
+  const scenes: ClinicPatient[] = []
+  const sinceAdmission = state.time - (item.admission?.at ?? -Infinity)
+  if (item.patients) {
+    if (item.admission && sinceAdmission < .8) scenes.push(walk('admit', item.admission.from, bedside, sinceAdmission / .8))
+    else if (item.care > 0) scenes.push({ stage: 'resting', anchor: bedside, facing: 0, frame: Math.floor(item.care * 2) % 4 })
+    else scenes.push({ stage: 'waiting', anchor: bedside, facing: 0, frame: Math.floor(state.time * 2) % 4 })
+  }
+  if (sinceDischarge < 1.5) scenes.push(walk('discharge', bedside, exit, sinceDischarge / 1.5))
+  return scenes
+}
+
 function careFacility(item: Building) {
   return complete(item) && (item.kind === 'clinic' || item.kind === 'annex' && item.active)
 }
@@ -1704,6 +1733,15 @@ export function advance(state: Operation, delta: number) {
         route(state, unit, accessCells(target), task)
         continue
       }
+      if (!target.patients) {
+        const patient = task.patient ?? unit
+        const from = { x: patient.x, y: patient.y }
+        const to = accessCells(target).map(cell => ({ x: cell.x + .5, y: cell.y + .5 }))
+          .find(point => within(unit, point, 1.5) && !within(unit, point, .6)
+            && canTravelStraight(state.walk, from, point, state.terrain))
+          ?? { x: unit.x, y: unit.y }
+        target.admission = { at: state.time, from: canTravelStraight(state.walk, from, to, state.terrain) ? from : to, to }
+      }
       target.patients++
       unit.task = undefined
     }
@@ -1821,6 +1859,7 @@ export function advance(state: Operation, delta: number) {
       item.care += delta * Math.min(staff, item.patients, hasUpgrade(state, 'workflow') ? 3 : 2)
       if (item.care >= 18) {
         item.patients--
+        item.dischargedAt = state.time
         item.care = 0
         state.stock[1] -= 2
         state.served++

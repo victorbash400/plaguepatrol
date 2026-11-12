@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -646,12 +646,18 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   ctx.fillStyle = lanternLight
   ctx.fillRect(-245, -245, 490, 490)
   ctx.restore()
-  const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined; patient?: { facing: number; stride: number } })[] =
+  const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined; patient?: { facing: number; frame: number; stage?: ClinicPatient['stage'] } })[] =
     sceneActors(state, visible, sitesNear(state.terrain, left - 4, top - 4, right, bottom), positions)
   for (const unit of state.crew) {
     const patient = unit.task?.kind === 'referral' && unit.task.patient
     if (unit.hp && patient && visible(patient)) {
-      actors.push({ id: unit.id + '-patient', anchor: patient, patient, art: '', size: crewHeight, item: undefined, unit: undefined })
+      actors.push({ id: unit.id + '-patient', anchor: patient, patient: { facing: patient.facing, frame: Math.floor(patient.stride / .1125) % 8 }, art: '', size: crewHeight, item: undefined, unit: undefined })
+    }
+  }
+  for (const clinic of state.structures) {
+    for (const patient of clinicPatientScenes(state, clinic)) {
+      if (visible(patient.anchor)) actors.push({ id: clinic.id + '-' + patient.stage, anchor: patient.anchor, patient,
+        art: '', size: crewHeight, item: undefined, unit: undefined })
     }
   }
   for (const prop of sceneryNear(state.terrain, left - 4, top - 4, right, bottom)) {
@@ -717,8 +723,11 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.stroke()
     }
     const flip = facesLeft(actor)
+    const patientAtRest = patient?.stage === 'waiting' || patient?.stage === 'resting'
     const animation = patient
-      ? characterAtlas('patient', 'walk', point, patient.facing, Math.floor(patient.stride / .1125) % 8)
+      ? patientAtRest
+        ? characterAtlas('patient', 'care', point, 0, patient.frame + (patient.stage === 'resting' ? 4 : 0))
+        : characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
       : actor.unit && unitAnimation(actor.unit, point, state, flip)
     const bounds = animation || (actor.art ? spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item)) : undefined)
     if ((actor.item?.kind === 'barrier' || actor.item?.kind === 'gate') && 'integrity' in actor.item) {
