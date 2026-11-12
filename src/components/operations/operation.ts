@@ -961,6 +961,7 @@ function nextTimber(state: Operation, unit: Crew, origin: Position) {
 }
 
 function workCue(state: Operation, unit: Crew, kind: WorkKind, target: Position, phase: number, contact = false) {
+  unit.facing = spriteFacing(unit, target)
   unit.workCue = { kind, target: { x: target.x, y: target.y }, at: state.time, phase: Math.min(1, phase), contact }
 }
 

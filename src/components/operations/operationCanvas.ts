@@ -370,8 +370,8 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function riflemanAtlas(name: string, point: Position, row: number, frame: number) {
-  const image = sprite(`rifleman-atlas-${name}`)
+function characterAtlas(role: 'rifleman' | 'nurse', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest', point: Position, row: number, frame: number) {
+  const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
     image, x: point.x - 64 * atlasScale, y: point.y - 106 * atlasScale,
@@ -384,25 +384,34 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   if (!unit.hp) return
   const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
   const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
+  const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
+  const cue = activeWorkCue(state, unit)
   if (unit.role === 'rifleman') {
-    const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
     const aim = unit.pendingShot && state.wraiths.find(threat => threat.id === unit.pendingShot?.target)
     const target = strike ? unit.strikeTarget : aim
     if (target) {
-      const pose = riflemanAtlas('aim', point, spriteFacing(unit, target), Number(airborneThreat(state)))
-      if (pose) return pose
-    } else {
-      const pose = moving ? riflemanAtlas('walk', point, facing, Math.floor((unit.stride ?? 0) / .15) % 8)
-        : riflemanAtlas('neutral', point, facing, 0)
+      const pose = characterAtlas('rifleman', 'aim', point, spriteFacing(unit, target), Number(airborneThreat(state)))
       if (pose) return pose
     }
+  }
+  if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'harvest')) {
+    const treating = cue.kind === 'heal'
+    const phase = treating ? cue.phase : (cue.phase * 3) % 1
+    const frame = cue.contact ? (treating ? 7 : 6) : Math.min(treating ? 6 : 7, Math.floor(phase * (treating ? 7 : 8)))
+    const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
+    if (pose) return pose
+  }
+  if ((unit.role === 'rifleman' && !strike && !unit.pendingShot) || unit.role === 'nurse') {
+    const row = cue ? spriteFacing(unit, cue.target) : facing
+    const frame = moving ? Math.floor((unit.stride ?? 0) / .15) % 8 : 0
+    const pose = characterAtlas(unit.role, moving ? 'walk' : 'neutral', point, row, frame)
+    if (pose) return pose
   }
   if (strike && unit.role === 'rifleman') {
     const target = unit.strikeTarget
     const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
     if (pose) return pose
   }
-  const cue = activeWorkCue(state, unit)
   if (cue) {
     flip = cue.target.x - cue.target.y < unit.x - unit.y
     if ((cue.kind === 'build' || cue.kind === 'repair') && (cue.contact || (cue.phase * 3) % 1 > .35)) {
@@ -425,6 +434,7 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
   const hand = point.x + direction * 12
   const age = state.time - cue.at
   const phase = cue.contact ? Math.min(1, age / .2) : (cue.phase * 4) % 1
+  if (cue.kind === 'heal' && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
   if (cue.kind === 'heal' || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
     const art = cue.kind === 'heal' ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
     const image = sprite(art)
@@ -756,7 +766,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
 
       }
       const cue = activeWorkCue(state, unit)
-      if (cue) drawWorkCue(ctx, state, point, cue)
+      if (cue && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
+        drawWorkCue(ctx, state, point, cue)
+      }
       const mark = specialtyMarks[unit.role]
       if (mark) {
         ctx.fillStyle = '#ffe1a5'
