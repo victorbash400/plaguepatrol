@@ -852,14 +852,19 @@ export function cancelTraining(state: Operation, item: Building, index: number) 
   item.queue.splice(index, 1)
 }
 
-export function upgrade(state: Operation, item: Building, key: Upgrade) {
+export function researchAvailability(state: Operation, item: Building, key: Upgrade) {
   const research = upgrades[key]
-  if (operationEnded(state) || research.facility !== item.kind || !complete(item) || hasUpgrade(state, key)
-    || state.structures.some(building => building.research?.upgrade === key)) return
-  if (item.queue.length || item.research || !affordable(state, research.cost) || research.technical && state.confirmed.length < 1) {
-    state.message = 'Research needs an idle facility, stock, and a lab finding for technical upgrades.'
-    return
-  }
+  if (operationEnded(state) || research.facility !== item.kind || !complete(item)) return 'Complete the facility first'
+  if (hasUpgrade(state, key) || state.structures.some(building => building.research?.upgrade === key)) return 'Already researched or queued'
+  if (item.queue.length || item.research) return 'Needs an idle facility'
+  if (!affordable(state, research.cost)) return 'Insufficient stock'
+  if (research.technical && !state.confirmed.length) return 'Needs a lab finding'
+}
+
+export function upgrade(state: Operation, item: Building, key: Upgrade) {
+  const unavailable = researchAvailability(state, item, key)
+  if (unavailable) { state.message = unavailable + '.'; return }
+  const research = upgrades[key]
   const materialsPaid = spend(state, research.cost)
   item.research = { upgrade: key, remaining: research.seconds, materialsPaid }
   state.message = research.name + ' research started.'
