@@ -95,7 +95,7 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
+type Task = { patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' }
 type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
@@ -919,6 +919,17 @@ function travel(state: Operation, unit: Crew, delta: number) {
     unit.movedAt = state.time
     unit.facingLeft = unit.x - fromX < unit.y - fromY
     unit.facing = spriteFacing({ x: fromX, y: fromY }, unit)
+    if (unit.task?.kind === 'referral') {
+      const patient = unit.task.patient ?? { x: fromX, y: fromY, facing: unit.facing, stride: 0 }
+      const distance = Math.hypot(unit.x - patient.x, unit.y - patient.y)
+      if (distance > .65) {
+        const step = Math.min(displacement, distance - .65) / distance
+        const nextPatient = { x: patient.x + (unit.x - patient.x) * step, y: patient.y + (unit.y - patient.y) * step }
+        const next = canTravelStraight(walk, patient, nextPatient, state.terrain) ? nextPatient : { x: fromX, y: fromY }
+        unit.task.patient = { ...next, facing: spriteFacing(patient, next),
+          stride: (patient.stride + Math.hypot(next.x - patient.x, next.y - patient.y)) % .9 }
+      } else unit.task.patient = patient
+    }
   }
   if (!unit.path.length && unit.retreat) {
     unit.retreat = undefined

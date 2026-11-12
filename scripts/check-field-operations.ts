@@ -104,7 +104,19 @@ assert.equal(patient.hp, 15, 'an idle Nurse can stabilize a downed responder')
 const west = operation.terrain.sites.find(site => site.id === 'west-home')!
 operation.districts[0].referrals = 1
 order(operation, [nurse.id], west, west)
-run(30)
+for (let step = 0; step < 600 && !(nurse.task?.patient?.stride); step++) run(.05)
+const walkingReferral = nurse.task?.patient
+assert.ok(walkingReferral)
+assert.ok(Math.hypot(walkingReferral.x - nurse.x, walkingReferral.y - nurse.y) >= .6)
+assert.equal(clinic.patients, 0)
+assert.ok(saveOperation('walking-referral', operation))
+const restoredReferral = restoreOperation('walking-referral', operation.field)
+const restoredEscort = restoredReferral.crew.find(unit => unit.id === nurse.id)!
+assert.deepEqual(restoredEscort.task?.patient, walkingReferral)
+run(.25)
+for (let step = 0; step < 5; step++) advance(restoredReferral, .05)
+assert.deepEqual(restoredEscort.task?.patient, nurse.task?.patient)
+for (let step = 0; step < 600 && !clinic.patients; step++) run(.05)
 assert.equal(operation.districts[0].referrals, 0)
 assert.equal(clinic.patients, 1, 'referral travels to clinic rather than resolving instantly at the dwelling')
 run(20)

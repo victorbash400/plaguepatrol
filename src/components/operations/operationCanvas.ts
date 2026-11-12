@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: Role, clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -646,8 +646,14 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   ctx.fillStyle = lanternLight
   ctx.fillRect(-245, -245, 490, 490)
   ctx.restore()
-  const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined })[] =
+  const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined; patient?: { facing: number; stride: number } })[] =
     sceneActors(state, visible, sitesNear(state.terrain, left - 4, top - 4, right, bottom), positions)
+  for (const unit of state.crew) {
+    const patient = unit.task?.kind === 'referral' && unit.task.patient
+    if (unit.hp && patient && visible(patient)) {
+      actors.push({ id: unit.id + '-patient', anchor: patient, patient, art: '', size: crewHeight, item: undefined, unit: undefined })
+    }
+  }
   for (const prop of sceneryNear(state.terrain, left - 4, top - 4, right, bottom)) {
     if (visible(prop.anchor)) actors.push({ ...prop, item: undefined, unit: undefined })
   }
@@ -696,7 +702,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.lineWidth = 2
       ctx.stroke()
     }
-    if (actor.unit) {
+    const patient = 'patient' in actor ? actor.patient : undefined
+    if (actor.unit || patient) {
       ctx.beginPath()
       ctx.ellipse(point.x, point.y + 1, 8, 3, 0, 0, Math.PI * 2)
       ctx.fillStyle = '#0e10116e'
@@ -710,8 +717,10 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.stroke()
     }
     const flip = facesLeft(actor)
-    const animation = actor.unit && unitAnimation(actor.unit, point, state, flip)
-    const bounds = animation || spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item))
+    const animation = patient
+      ? characterAtlas('patient', 'walk', point, patient.facing, Math.floor(patient.stride / .1125) % 8)
+      : actor.unit && unitAnimation(actor.unit, point, state, flip)
+    const bounds = animation || (actor.art ? spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item)) : undefined)
     if ((actor.item?.kind === 'barrier' || actor.item?.kind === 'gate') && 'integrity' in actor.item) {
       drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked, actor.item.kind === 'gate')
     } else if (bounds) {
@@ -810,7 +819,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.textAlign = 'center'
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
-      if (unit.load && !unloading && !carrying && !collecting && !gathering || unit.task?.kind === 'specimen' || unit.task?.kind === 'referral' || unit.task?.kind === 'food-deliver') {
+      const referralIcon = unit.task?.kind === 'referral' && (!unit.task.patient || !sprite('patient-atlas-walk').naturalWidth)
+      if (unit.load && !unloading && !carrying && !collecting && !gathering || unit.task?.kind === 'specimen' || referralIcon || unit.task?.kind === 'food-deliver') {
         const load = unit.load
         const art = unit.task?.kind === 'referral' ? 'treatment'
           : load?.resource === 3 ? 'shore-papyrus' : load?.material === 'stone' ? 'boulder' : 'supplies'
