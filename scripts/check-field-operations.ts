@@ -98,6 +98,8 @@ const patient = operation.crew[0]
 patient.hp = 0
 patient.x = nurse.x + .25
 patient.y = nurse.y
+run(1.45)
+assert.equal(patient.hp, 0, 'stabilization waits for care contact')
 run(.05)
 assert.equal(patient.hp, 15, 'an idle Nurse can stabilize a downed responder')
 
@@ -1067,7 +1069,7 @@ for (const sourceId of ['stone', 'salvage']) {
 }
 console.log('Verified skyward turret shots and delivered Materials from stone and salvage sources.')
 
-const { useClinicKit } = await import('../src/components/operations/operation')
+const { useClinicKit, cancelClinicKit, availableKits } = await import('../src/components/operations/operation')
 const clinicNurse = economy.crew.find(unit => unit.role === 'nurse')!
 const clinicPatient = economy.crew.find(unit => unit.role === 'rifleman')!
 const [staffPosition, patientPosition] = accessCells(clinicSupply)
@@ -1075,9 +1077,26 @@ Object.assign(clinicNurse, { x: staffPosition.x + .5, y: staffPosition.y + .5, p
 Object.assign(clinicPatient, { x: patientPosition.x + .5, y: patientPosition.y + .5, hp: 20, path: [] })
 const stockedKits = economy.stock[2]
 assert.ok(useClinicKit(economy, clinicSupply))
-assert.equal(economy.stock[2], stockedKits - 1)
-assert.equal(clinicPatient.hp, 44)
-console.log('Verified a staffed Clinic uses a manufactured Kit on a nearby wounded crew member.')
+assert.equal(economy.stock[2], stockedKits)
+assert.equal(availableKits(economy), stockedKits - 1)
+assert.equal(clinicPatient.hp, 20)
+cancelClinicKit(economy, clinicSupply)
+assert.equal(availableKits(economy), stockedKits)
+assert.ok(useClinicKit(economy, clinicSupply))
+const contactId = clinicNurse.task?.careEvent
+for (let step = 0; step < 29; step++) advance(economy, .05)
+assert.equal(clinicPatient.hp, 20)
+assert.ok(saveOperation('clinic-kit-contact', economy))
+const resumedKit = restoreOperation('clinic-kit-contact', economy.field)
+assert.equal(resumedKit.crew.find(unit => unit.id === clinicNurse.id)?.task?.careEvent, contactId)
+assert.equal(availableKits(resumedKit), stockedKits - 1)
+for (const attempt of [economy, resumedKit]) {
+  advance(attempt, .05)
+  advance(attempt, .05)
+  assert.equal(attempt.stock[2], stockedKits - 1)
+  assert.equal(attempt.crew.find(unit => unit.id === clinicPatient.id)?.hp, 44)
+}
+console.log('Verified Care Kit reservations, cancellation, and one contact across checkpoints.')
 
 const { roles: playableRoles, legacyRoles, maxHealth, canBuild } = await import('../src/components/operations/operation')
 const migration = deployOperation(createOperation(trainingFields[0]))
@@ -1132,13 +1151,25 @@ assert.equal(timedEnemy.hp, 24)
 assert.equal(timedFight.shots.length, 0)
 assert.equal(riflemanRecovery(timedFight, marksman), undefined)
 attack(timedFight, [marksman.id], timedEnemy)
-for (let i = 0; i < 8; i++) advance(timedFight, .05)
+advance(timedFight, .05)
+const pendingShotId = marksman.pendingShot?.id
+assert.ok(pendingShotId)
+assert.ok(saveOperation('shot-aiming', timedFight))
+const restoredAim = restoreOperation('shot-aiming', timedFight.field)
+assert.equal(restoredAim.crew.find(unit => unit.id === marksman.id)?.pendingShot?.id, pendingShotId)
+for (let i = 0; i < 7; i++) {
+  advance(timedFight, .05)
+  advance(restoredAim, .05)
+}
+assert.deepEqual(restoredAim.shots, timedFight.shots)
 assert.equal(timedFight.shots.length, 1)
+assert.equal(timedFight.shots[0].id, pendingShotId)
 assert.equal(timedEnemy.hp, 24)
 assert.deepEqual(riflemanRecovery(timedFight, marksman), { clip: 'fire', frame: 0, facing: 7 })
 stopOrders(timedFight, [marksman.id])
 assert.ok(saveOperation('shot-in-flight', timedFight))
 const restoredShot = restoreOperation('shot-in-flight', timedFight.field)
+assert.equal(restoredShot.shots[0].id, pendingShotId)
 const restoredMarksman = restoredShot.crew.find(unit => unit.id === marksman.id)!
 for (let i = 0; i < 25; i++) {
   const recovery = riflemanRecovery(timedFight, marksman)

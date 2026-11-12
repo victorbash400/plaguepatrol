@@ -97,13 +97,13 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
+type Task = { careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' }
 type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
-type PendingShot = { target: string; releaseAt: number }
-type Shot = { target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
+type PendingShot = { id?: string; target: string; releaseAt: number }
+type Shot = { id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
 type WorkKind = 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
@@ -279,9 +279,12 @@ export function operationWalkMask(terrain: Operation['terrain'], structures: Bui
   return makeWalkMask(terrain, obstacles)
 }
 export const availableSupplies = (state: Operation) => state.stock[1] - state.crew.filter(unit =>
-  unit.hp > 0 && !unit.retreat && unit.task?.kind === 'heal' && unit.task.careReserved).length
+  unit.hp > 0 && !unit.retreat && unit.task?.kind === 'heal' && unit.task.careReserved && !unit.task.kitClinic).length
 
-export const affordable = (state: Operation, cost: readonly number[]) => cost.every((amount, index) => amount <= (index === 1 && amount ? availableSupplies(state) : state.stock[index]))
+export const availableKits = (state: Operation) => state.stock[2] - state.crew.filter(unit =>
+  unit.hp > 0 && !unit.retreat && unit.task?.kind === 'heal' && unit.task.kitClinic).length
+
+export const affordable = (state: Operation, cost: readonly number[]) => cost.every((amount, index) => amount <= (amount && index === 1 ? availableSupplies(state) : amount && index === 2 ? availableKits(state) : state.stock[index]))
 export const mixedMaterials = (state: Operation) => state.stock[0] - materialKinds.reduce((sum, kind) => sum + state.materialStock[kind], 0)
 
 function spend(state: Operation, cost: readonly number[], material?: Material) {
@@ -526,7 +529,7 @@ function removeStructure(state: Operation, item: Building) {
 export function salvageValue(state: Operation, item: Building) {
   if (operationEnded(state) || item.kind === 'command' || item.active || item.work < constructionWork(item)
     || item.vaccinations?.length || item.queue.length || item.production?.length || item.research || item.patients || item.samples.length || item.appointments?.length
-    || state.crew.some(unit => unit.task?.target === item.id || unit.task?.depot === item.id)) return 0
+    || state.crew.some(unit => unit.task?.target === item.id || unit.task?.depot === item.id || unit.task?.kitClinic === item.id)) return 0
   return Math.floor(constructionCost(item.kind, [item])[0] / 2)
 }
 
@@ -677,6 +680,7 @@ export function stopOrders(state: Operation, ids: string[]) {
     unit.orders = undefined
     unit.pendingShot = undefined
     if (unit.retreat || carryingPatient(unit)) { protectedWork = true; continue }
+    if (unit.task?.automaticCare || unit.task?.kitClinic) unit.ward = Math.max(unit.ward, state.time + 10)
     unit.path = []
     unit.task = undefined
     unit.workCue = undefined
@@ -876,20 +880,35 @@ export function useReliefPack(state: Operation, clinic: Building) {
   return true
 }
 
+const treatmentSeconds = 1.5
+
+export function clinicKitTreatment(state: Operation, clinic: Building) {
+  return state.crew.find(unit => unit.hp > 0 && !unit.retreat && unit.task?.kitClinic === clinic.id)?.task
+}
+
+function clinicKitNurse(state: Operation, clinic: Building) {
+  return state.crew.find(unit => unit.role === 'nurse' && !unit.orders?.length && (!unit.task || unit.task.automaticCare) && atClinic(clinic, unit))
+}
+
 export function clinicKitPatient(state: Operation, clinic: Building) {
-  if (operationEnded(state) || !careFacility(clinic) || !state.stock[2]) return
-  if (!clinicStaffed(state, clinic)) return
-  return state.crew.filter(unit => unit.hp && unit.hp < maxHealth(state, unit.role) && !unit.path.length && nearService(clinic, unit))
+  if (operationEnded(state) || !careFacility(clinic) || availableKits(state) <= 0
+    || clinicKitTreatment(state, clinic) || !clinicKitNurse(state, clinic)) return
+  return state.crew.filter(unit => unit.hp < maxHealth(state, unit.role) && atClinic(clinic, unit))
     .sort((a, b) => a.hp / maxHealth(state, a.role) - b.hp / maxHealth(state, b.role))[0]
 }
 
 export function useClinicKit(state: Operation, clinic: Building) {
   const patient = clinicKitPatient(state, clinic)
   if (!patient) return false
-  state.stock[2]--
-  patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + 24)
-  fieldEvent(state, 'A Clinic used a care kit to treat ' + roles[patient.role].name + '.')
+  const nurse = clinicKitNurse(state, clinic)!
+  nurse.task = { kind: 'heal', target: patient.id, kitClinic: clinic.id, careEvent: 'care-' + state.nextId++, elapsed: 0 }
   return true
+}
+
+export function cancelClinicKit(state: Operation, clinic: Building) {
+  if (operationEnded(state)) return
+  const nurse = state.crew.find(unit => unit.task?.kitClinic === clinic.id)
+  if (nurse) stopOrders(state, [nurse.id])
 }
 
 export function moveTrainingUp(state: Operation, item: Building, index: number) {
@@ -1301,7 +1320,13 @@ export function attack(state: Operation, ids: string[], point: Position & { id?:
 export function canTreat(state: Operation, ids: string[], patient: Crew) {
   return patient.hp < maxHealth(state, patient.role) && state.crew.some(unit =>
     ids.includes(unit.id) && unit.id !== patient.id && unit.role === 'nurse' && unit.hp > 0 && !unit.retreat && !carryingPatient(unit)
-    && (availableSupplies(state) > 0 || unit.task?.kind === 'heal' && unit.task.careReserved && unit.task.target === patient.id))
+    && (availableSupplies(state) > 0 || unit.task?.kind === 'heal' && unit.task.careReserved && !unit.task.kitClinic && unit.task.target === patient.id))
+}
+
+function treatmentEligible(state: Operation, nurse: Crew, patient: Crew, task: Task, clinic?: Building) {
+  if (task.kitClinic) return clinic && careFacility(clinic) && atClinic(clinic, nurse) && atClinic(clinic, patient)
+  if (task.automaticCare) return within(nurse, patient, 2) && (task.careReserved || availableSupplies(state) > 0)
+  return canTreat(state, [nurse.id], patient)
 }
 
 function sendNurse(state: Operation, unit: Crew, patient: Crew) {
@@ -1385,6 +1410,8 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
   resolveShots(state)
   for (const unit of state.crew) {
     const pending = unit.pendingShot
+    const cue = unit.role === 'nurse' ? activeWorkCue(state, unit) : undefined
+    if (cue?.kind === 'heal' || cue?.kind === 'protect') continue
     if (!canAttack(state, unit) || unit.stance === 'passive' && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance' || unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') {
       unit.pendingShot = undefined
       continue
@@ -1399,7 +1426,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
         const flightMs = Math.max(simulationStepMs, Math.ceil(distance / 20 * 1000 / simulationStepMs) * simulationStepMs)
         const impactAt = Math.round((state.time + flightMs / 1000) * 1_000_000) / 1_000_000
-        state.shots.push({ target: target.id, impactAt, launchedAt: state.time, damage,
+        state.shots.push({ id: pending.id ?? 'shot-' + state.nextId++, target: target.id, impactAt, launchedAt: state.time, damage,
           from: { x: unit.x, y: unit.y }, to: { x: target.x, y: target.y } })
         unit.pendingShot = undefined
         unit.guardUntil = state.time + cooldown
@@ -1422,7 +1449,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     if (unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') continue
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
     if (threat && unit.role === 'rifleman') {
-      unit.pendingShot = { target: threat.id, releaseAt: Math.round((state.time + .35) * 1000) / 1000 }
+      unit.pendingShot = { id: 'shot-' + state.nextId++, target: threat.id, releaseAt: Math.round((state.time + .35) * 1000) / 1000 }
     } else if (threat) {
       threat.hp -= damage
       unit.guardUntil = state.time + cooldown
@@ -1595,7 +1622,7 @@ function scheduleImmunization(state: Operation, district: District, dwelling: Si
   const post = state.structures.find(item => item.kind === 'immunization' && complete(item)
     && accessCells(dwelling).some(start => state.walk[tileIndex(start.x, start.y)]
       && findPath(state.walk, start, accessCells(item), state.terrain)))
-  if (!post || state.surveyed.length < state.districts.length || state.stock[2] < response.kits) {
+  if (!post || state.surveyed.length < state.districts.length || availableKits(state) < response.kits) {
     state.message = 'Survey all district sites, reserve Kits, and open a reachable Immunization Post.'
     return
   }
@@ -1663,14 +1690,10 @@ export function advance(state: Operation, delta: number) {
   const working = new Map<string, number>()
   for (const unit of state.crew) {
     if (!unit.hp) continue
-    if (unit.role === 'nurse' && unit.task?.kind !== 'heal' && unit.ward <= state.time && availableSupplies(state) > 0) {
+    if (unit.role === 'nurse' && !unit.task && !unit.path.length && !unit.orders?.length && !unit.retreat
+      && unit.ward <= state.time && availableSupplies(state) > 0) {
       const patient = state.crew.find(other => other.hp < maxHealth(state, other.role) && within(other, unit, 2))
-      if (patient) {
-        state.stock[1]--
-        if (!patient.hp) patient.hitAt = undefined
-        patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + (hasUpgrade(state, 'satchel') ? 20 : 15))
-        unit.ward = state.time + 10
-      }
+      if (patient) unit.task = { kind: 'heal', target: patient.id, automaticCare: true, elapsed: 0 }
     }
     if (state.crew.some(other => other.role === 'nurse' && Math.hypot(other.x - unit.x, other.y - unit.y) < 5)) unit.morale = Math.min(85, unit.morale + delta * .5)
     if (unit.task?.kind === 'attack' && !unit.retreat) {
@@ -1704,33 +1727,44 @@ export function advance(state: Operation, delta: number) {
       continue
     }
     if (unit.task?.kind === 'heal' && !unit.retreat) {
-      const patient = state.crew.find(item => item.id === unit.task?.target)
-      if (!patient || !canTreat(state, [unit.id], patient)) { unit.task = undefined; unit.path = []; continue }
-      if (!within(unit, patient, 1.75)) {
-        if (unit.task.careReserved) {
-          unit.task.careReserved = undefined
-          unit.task.elapsed = 0
+      const task = unit.task
+      const patient = state.crew.find(item => item.id === task.target)
+      const clinic = task.kitClinic && state.structures.find(item => item.id === task.kitClinic)
+      const eligible = patient && patient.hp < maxHealth(state, patient.role)
+        && treatmentEligible(state, unit, patient, task, clinic || undefined)
+      if (!patient || !eligible) {
+        unit.task = undefined
+        unit.path = []
+        continue
+      }
+      if (!task.kitClinic && !task.automaticCare && !within(unit, patient, 1.75)) {
+        if (task.careReserved) {
+          task.careReserved = undefined
+          task.careEvent = undefined
+          task.elapsed = 0
         }
-        unit.task.elapsed += delta
-        if ((!unit.path.length || unit.task.elapsed >= .5) && !sendNurse(state, unit, patient)) { unit.task = undefined; unit.path = []; continue }
+        task.elapsed += delta
+        if ((!unit.path.length || task.elapsed >= .5) && !sendNurse(state, unit, patient)) { unit.task = undefined; unit.path = []; continue }
         if (unit.path.length) travel(state, unit, delta)
         continue
       }
       unit.path = []
-      const task = unit.task
-      if (!task.careReserved) {
+      if (!task.kitClinic && !task.careReserved) {
         task.careReserved = true
         task.elapsed = 0
       }
+      task.careEvent ??= 'care-' + state.nextId++
       task.elapsed += delta
-      const contact = task.elapsed + 1e-9 >= 1.5
-      workCue(state, unit, 'heal', patient, task.elapsed / 1.5, contact)
+      const contact = task.elapsed + 1e-9 >= treatmentSeconds
+      workCue(state, unit, 'heal', patient, task.elapsed / treatmentSeconds, contact)
       if (contact) {
-        state.stock[1]--
+        state.stock[task.kitClinic ? 2 : 1]--
         if (!patient.hp) patient.hitAt = undefined
-        patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + 15)
+        const care = task.kitClinic ? 24 : task.automaticCare && hasUpgrade(state, 'satchel') ? 20 : 15
+        patient.hp = Math.min(maxHealth(state, patient.role), patient.hp + care)
         unit.task = undefined
         unit.ward = state.time + 10
+        if (clinic) fieldEvent(state, facilityName(clinic) + ' treated ' + roles[patient.role].name + ' with a Care Kit.')
       }
       continue
     }
@@ -1795,7 +1829,7 @@ export function advance(state: Operation, delta: number) {
     }
     if (task.kind === 'habitat' && task.elapsed >= 12) {
       const district = state.districts.find(item => item.id === 'west-home')
-      if (district && state.surveyed.includes(target.id) && state.stock[2] >= 2) {
+      if (district && state.surveyed.includes(target.id) && availableKits(state) >= 2) {
         state.stock[2] -= 2
         district.habitat = 150
         state.message = 'The surveyed shallow pool is being managed. Household nets still protect against night exposure.'
@@ -1901,7 +1935,7 @@ export function advance(state: Operation, delta: number) {
         if (state.field.diseaseId === 'plague' && unit.role === 'crew') {
           if (target.kind === 'survey') {
             if (district.fleaControlled) state.message = 'Flea control is already complete here.'
-            else if (!state.surveyed.includes(target.id) || state.stock[2] < 2) state.message = 'Survey the flea site and reserve two Kits.'
+            else if (!state.surveyed.includes(target.id) || availableKits(state) < 2) state.message = 'Survey the flea site and reserve two Kits.'
             else {
               state.stock[2] -= 2
               district.fleaControlled = true
@@ -1921,7 +1955,7 @@ export function advance(state: Operation, delta: number) {
           else if (response.facility && !state.structures.some(item => item.kind === response.facility && complete(item)
             && (item.kind !== 'water' && item.kind !== 'annex' || item.active))) {
             state.message = 'Make the ' + buildings[response.facility].name + ' operational first.'
-          } else if (state.surveyed.length >= state.districts.length && (!response.evidence || state.confirmed.includes(target.id)) && state.stock[2] >= response.kits) {
+          } else if (state.surveyed.length >= state.districts.length && (!response.evidence || state.confirmed.includes(target.id)) && availableKits(state) >= response.kits) {
             if (response.pathway === 'food') district.lotHeld = true
             else district.coverage = response.duration + (unit.role === 'engineer' && hasUpgrade(state, 'fittings') ? 40 : 0)
             state.stock[2] -= response.kits
