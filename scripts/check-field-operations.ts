@@ -707,16 +707,18 @@ const clock = createOperationClock(0)
 const recorded: number[] = []
 const recordTick = (seconds: number) => recorded.push(seconds)
 assert.equal(clock.pump(49, 1, recordTick), 0)
+assert.equal(clock.renderPhase(49, 1), .98)
 assert.equal(clock.pump(51, 1, recordTick), 1)
 assert.equal(clock.pump(120, 1, recordTick), 1)
 assert.equal(clock.pump(800, 0, recordTick), 0)
 clock.reset(800)
+assert.equal(clock.renderPhase(800, 2), .4)
 assert.equal(clock.pump(840, 2, recordTick), 2)
 assert.equal(clock.pump(9840, 1, recordTick), 8)
 assert.ok(recorded.every(step => step === simulationStepMs / 1000))
 assert.equal(renderStepMs, 1000 / 30)
 
-const { batchMovementPaths, siteOccupied } = await import('../src/components/operations/terrain')
+const { batchMovementPaths, makeTerrain, sceneryNear, siteOccupied } = await import('../src/components/operations/terrain')
 const destinations = [{ start: { x: 76.5, y: 77.5 }, goal: { x: 96, y: 81 } }, { start: { x: 75.5, y: 76.5 }, goal: { x: 97, y: 81 } }]
 const batched = batchMovementPaths(lakeWalk.walk, destinations, destinations[0].goal, lakeWalk.terrain)
 for (const [index, path] of batched.entries()) {
@@ -726,6 +728,19 @@ for (const [index, path] of batched.entries()) {
   assert.ok(path.every((point, hop) => canTravelStraight(lakeWalk.walk, hop === 0 ? from : path[hop - 1], point, lakeWalk.terrain)))
 }
 assert.ok(siteOccupied(lakeWalk.terrain, origin.x, origin.y))
+
+for (const layout of ['lakeshore', 'forest', 'foothills', 'courtyard', 'port'] as const) {
+  const terrain = makeTerrain('river', layout)
+  const repeat = makeTerrain('river', layout)
+  const scenery = sceneryNear(terrain, 0, 0, mapSize, mapSize)
+  assert.ok(scenery.length)
+  assert.deepEqual(scenery, sceneryNear(repeat, 0, 0, mapSize, mapSize))
+  for (const site of terrain.sites.filter(site => site.kind === 'tree')) {
+    assert.equal(terrain.tiles[tileIndex(site.x, site.y)], 'earth')
+    assert.ok(!(site.x >= 56 && site.x <= 69 && site.y >= 71 && site.y <= 84))
+  }
+}
+console.log('Verified deterministic layout scenery, clear camps, and fractional fixed-tick timing.')
 
 const works = deployOperation(createOperation(trainingFields[0]))
 const defenseGate = works.terrain.crossings.low

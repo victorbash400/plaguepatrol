@@ -104,6 +104,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const groups = useRef(new Map<string, string[]>())
   const snapshot = useRef({ camera, selected, targetId, blueprint })
   snapshot.current = { camera, selected, targetId, blueprint }
+  const previousPositions = useRef(new Map<string, Position>())
+  const renderPhase = useRef<(timestamp: number) => number>(() => 1)
+  const presentedPositions = useRef(new Map<string, Position>())
   const timing = useRef({ running: false, speed, mode, edgePan, settingsOpen })
   timing.current = { running: !paused && !settingsOpen && !ended, speed, mode, edgePan, settingsOpen }
 
@@ -133,6 +136,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }, [accountId, paused, state])
   useEffect(() => {
     const clock = createOperationClock(performance.now())
+    previousPositions.current.clear()
+    presentedPositions.current.clear()
+    renderPhase.current = timestamp => timing.current.running && !document.hidden
+      ? clock.renderPhase(timestamp, timing.current.speed) : 1
     let nextUi = 0
     let running = false
     let speed = 1
@@ -145,7 +152,12 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         running = active
         speed = controls.speed
       }
-      clock.pump(now, active ? speed : 0, step => advance(state, step))
+      clock.pump(now, active ? speed : 0, step => {
+        const previous = previousPositions.current
+        previous.clear()
+        for (const unit of state.crew) previous.set(unit.id, { x: unit.x, y: unit.y })
+        advance(state, step)
+      })
       if (now >= nextUi && !document.hidden) {
         nextUi = now + 200
         refresh(tick => tick + 1)
@@ -185,6 +197,16 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         snapshot.current = view
         setCamera(nextCamera)
       }
+      const phase = renderPhase.current(now)
+      const positions = presentedPositions.current
+      positions.clear()
+      if (phase < 1) for (const unit of state.crew) {
+        const previous = previousPositions.current.get(unit.id)
+        if (previous && Math.hypot(unit.x - previous.x, unit.y - previous.y) < 1) {
+          positions.set(unit.id, { x: previous.x + (unit.x - previous.x) * phase,
+            y: previous.y + (unit.y - previous.y) * phase })
+        }
+      }
       sampleAim.current()
       const selection = gesture.current
       const preview = view.blueprint
@@ -195,7 +217,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       const boxes = preview && (anchor ? wallFootprints(state, anchor, preview.point) : [foundation(preview.kind, preview.point, preview.rotated)])
       drawOperation(element!, state, view.camera, view.selected, view.targetId,
         boxes && preview ? { boxes, kind: preview.kind, valid: !constructionError(state, boxes, preview.kind) } : undefined,
-        selection?.kind === 'select' && !preview && controls.mode === 'select' ? selection : undefined, hoveredTarget.current)
+        selection?.kind === 'select' && !preview && controls.mode === 'select' ? selection : undefined, hoveredTarget.current, positions)
     }
     frame = requestAnimationFrame(run)
     return () => cancelAnimationFrame(frame)
@@ -255,7 +277,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     return pickActor(state, worldAt(point), false, {
       x: camera.x + (point.x - viewport.width / 2) / camera.zoom,
       y: camera.y + (point.y - viewport.height / 2) / camera.zoom,
-    })
+    }, presentedPositions.current)
   }
 
   function nearbyUnit(point: Position, includeSelected = true) {
@@ -264,7 +286,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     let unit: Operation['crew'][number] | undefined
     for (const candidate of state.crew) {
       if (!includeSelected && selected.includes(candidate.id)) continue
-      const anchor = toScreen(candidate, camera, viewport, state.terrain)
+      const anchor = toScreen(presentedPositions.current.get(candidate.id) ?? candidate, camera, viewport, state.terrain)
       const distance = Math.hypot(point.x - anchor.x, point.y - (anchor.y - (candidate.hp ? 17 : 7) * camera.zoom))
       if (distance >= closest) continue
       closest = distance
@@ -475,7 +497,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         return p.x + halfWidth >= Math.min(point.x, start.from.x) && p.x - halfWidth <= Math.max(point.x, start.from.x) &&
           p.y >= Math.min(point.y, start.from.y) && p.y - height <= Math.max(point.y, start.from.y)
       }
-      const within = state.crew.filter(unit => inBox(unit, 10 * camera.zoom, (unit.hp ? 32 : 15) * camera.zoom)).map(unit => unit.id)
+      const within = state.crew.filter(unit => inBox(presentedPositions.current.get(unit.id) ?? unit, 10 * camera.zoom, (unit.hp ? 32 : 15) * camera.zoom)).map(unit => unit.id)
       const subtractive = event.ctrlKey || event.metaKey
       const additive = !subtractive && (event.shiftKey || multi)
       setSelected(subtractive ? selected.filter(id => !within.includes(id)) : additive ? [...new Set([...selected, ...within])] : within)
@@ -527,7 +549,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 
   function selectRole(event: { clientX: number; clientY: number }) {
     if (blueprint || mode !== 'select') return
-    const unit = pickActor(state, worldAt(relative(event)))?.unit
+    const unit = pickActor(state, worldAt(relative(event)), false, undefined, presentedPositions.current)?.unit
     if (!unit) return
     const viewport = size()
     setSelected(state.crew.filter(other => {

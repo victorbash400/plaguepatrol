@@ -1,7 +1,7 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { baseTerritory, buildings, complete, districtForSite, districtProtected, lanternRange, maxHealth, roles, swarmSchedule, type BuildingKind, type Role, type Operation } from './operation'
-import { mapSize, occupies, project, projectBase, projectDeck, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
+import { mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -272,7 +272,7 @@ function buildingHeight(kind: BuildingKind) {
   return buildingHeights[kind] ?? 84
 }
 
-function sceneActors(state: Operation, visible: (point: Position) => boolean, sites: Site[]) {
+function sceneActors(state: Operation, visible: (point: Position) => boolean, sites: Site[], positions?: ReadonlyMap<string, Position>) {
   const props = [
     ...[...sites, ...state.cargo].filter(site => site.art && visible(site)).map(site => ({
       ...site, heightPx: site.kind === 'tree' ? 126 + (site.x * 13 + site.y * 7) % 31 : site.kind === 'home' ? 80 : site.art === 'harbor-cold-store' ? 96
@@ -283,7 +283,7 @@ function sceneActors(state: Operation, visible: (point: Position) => boolean, si
   ]
   return [
     ...props.map(item => ({ id: item.id, anchor: { x: item.x + item.width / 2, y: item.y + item.height / 2 }, art: item.art, size: item.heightPx, item, unit: undefined })),
-    ...state.crew.filter(visible).map(unit => ({ id: unit.id, anchor: unit, art: unit.hp ? roles[unit.role].art : 'casualty', size: unit.hp ? crewHeight : 19, item: undefined, unit })),
+    ...state.crew.filter(unit => visible(positions?.get(unit.id) ?? unit)).map(unit => ({ id: unit.id, anchor: positions?.get(unit.id) ?? unit, art: unit.hp ? roles[unit.role].art : 'casualty', size: unit.hp ? crewHeight : 19, item: undefined, unit })),
   ].sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
 }
 
@@ -370,9 +370,9 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
 }
 
-export function pickActor(state: Operation, ground: Position, targetOnly = false, point = project(ground, state.terrain)) {
+export function pickActor(state: Operation, ground: Position, targetOnly = false, point = project(ground, state.terrain), positions?: ReadonlyMap<string, Position>) {
   const actors = sceneActors(state, actor => Math.abs(actor.x - ground.x) < 9 && Math.abs(actor.y - ground.y) < 9,
-    sitesNear(state.terrain, ground.x - 9, ground.y - 9, ground.x + 9, ground.y + 9))
+    sitesNear(state.terrain, ground.x - 9, ground.y - 9, ground.x + 9, ground.y + 9), positions)
   for (let index = actors.length - 1; index >= 0; index--) {
     const actor = actors[index]
     if (targetOnly && !actor.item) continue
@@ -481,7 +481,7 @@ function paintTerrain(ctx: CanvasRenderingContext2D, terrain: Terrain, camera: C
 }
 
 export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camera: Camera, selected: string[], selectedTarget: string | undefined,
-  preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position }, hoverTarget?: string) {
+  preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position }, hoverTarget?: string, positions?: ReadonlyMap<string, Position>) {
   const width = canvas.clientWidth
   const height = canvas.clientHeight
   const ratio = Math.min(2, window.devicePixelRatio || 1)
@@ -522,24 +522,11 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   ctx.fillRect(-245, -245, 490, 490)
   ctx.restore()
   const actors: (ReturnType<typeof sceneActors>[number] | { id: string; anchor: Position; size: number; art: string; item: undefined; unit: undefined })[] =
-    sceneActors(state, visible, sitesNear(state.terrain, left - 4, top - 4, right, bottom))
-  if (state.terrain.layout === 'lakeshore') {
-    for (let y = Math.max(1, top); y < Math.min(mapSize - 1, bottom); y++) {
-      for (let x = Math.max(1, left); x < Math.min(mapSize - 1, right); x++) {
-        const tile = state.terrain.tiles[tileIndex(x, y)]
-        const seed = (x * 101 + y * 313 + x * y * 47) % 97
-        const reedBed = tile === 'shore' && Math.sin(y * .48 + x * .18) > -.12
-        const understory = state.terrain.woodland.has(tileIndex(x, y)) && seed < 20
-        if (!reedBed && !understory) continue
-        actors.push({
-          id: `scenery-${x}-${y}`, anchor: { x: x + .25 + seed % 4 / 9, y: y + .35 }, size: 17 + seed % 19,
-          art: reedBed ? (seed % 6 === 0 ? 'boulder' : 'shore-papyrus') : (seed < 3 ? 'boulder' : 'dry-scrub'),
-          item: undefined, unit: undefined,
-        })
-      }
-    }
-    actors.sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
+    sceneActors(state, visible, sitesNear(state.terrain, left - 4, top - 4, right, bottom), positions)
+  for (const prop of sceneryNear(state.terrain, left - 4, top - 4, right, bottom)) {
+    if (visible(prop.anchor)) actors.push({ ...prop, item: undefined, unit: undefined })
   }
+  actors.sort((a, b) => a.anchor.x + a.anchor.y - b.anchor.x - b.anchor.y)
   const selectedTower = state.structures.find(item => item.id === selectedTarget && item.kind === 'lantern')
   if (selectedTower && complete(selectedTower)) {
     wardRange(ctx, { x: selectedTower.x + selectedTower.width / 2, y: selectedTower.y + selectedTower.height / 2 }, state.terrain)

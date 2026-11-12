@@ -2,10 +2,10 @@
 
 - [x] 1. Review source patterns and establish the existing game and repository baseline.
   - _Requirements: 1.1, 2.1, 4.1, 6.4_
-- [ ] 2. Derive terrain clearances before populating groves.
+- [x] 2. Derive terrain clearances before populating groves.
   - _Requirements: 1.1, 1.2_
   - _Dependencies: 1_
-- [ ] 3. Compile and spatially index deterministic scenery for each layout.
+- [x] 3. Compile and spatially index deterministic scenery for each layout.
   - _Requirements: 1.3, 1.4, 5.4_
   - _Dependencies: 2_
 - [ ] 4. Add quarter-turn geometry and optional checkpoint metadata.
@@ -17,13 +17,13 @@
 - [ ] 6. Add gate occupancy, starter placement, breach, and repairs.
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 5.5_
   - _Dependencies: 5_
-- [ ] 7. Preserve fractional clock state across pause, visibility, and speed changes.
+- [x] 7. Preserve fractional clock state across pause, visibility, and speed changes.
   - _Requirements: 4.1, 4.2, 4.3_
   - _Dependencies: 1_
-- [ ] 8. Interpolate unit presentation and picking from committed tick positions.
+- [x] 8. Interpolate unit presentation and picking from committed tick positions.
   - _Requirements: 4.4, 6.2_
   - _Dependencies: 7_
-- [ ] 9. Reuse navigation traversal storage and validate blocked and batched paths.
+- [x] 9. Reuse navigation traversal storage and validate blocked and batched paths.
   - _Requirements: 5.1, 5.2, 5.5_
   - _Dependencies: 1_
 - [ ] 10. Avoid repeating identical placement validation during render.

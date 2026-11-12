@@ -143,8 +143,42 @@ const fieldGroves: Record<Layout, Grove[]> = {
   legacy: [[66, 67, 6, 4], [62, 88, 7, 4], [97, 89, 6, 4]],
 }
 
+function groveClearance(tiles: Ground[], sites: Site[]) {
+  const blocked = new Uint8Array(mapSize ** 2)
+  function reserve(left: number, top: number, right: number, bottom: number) {
+    for (let y = Math.max(0, top); y <= Math.min(mapSize - 1, bottom); y++) {
+      blocked.fill(1, tileIndex(Math.max(0, left), y), tileIndex(Math.min(mapSize - 1, right), y) + 1)
+    }
+  }
+  reserve(56, 71, 69, 84)
+  for (const site of sites) {
+    if (site.kind !== 'tree') reserve(site.x - 2, site.y - 2, site.x + site.width + 1, site.y + site.height + 1)
+  }
+  for (let index = 0; index < tiles.length; index++) {
+    if (tiles[index] === 'earth') continue
+    const x = index % mapSize
+    const y = Math.floor(index / mapSize)
+    blocked[index] = 1
+    if (x > 0) blocked[index - 1] = 1
+    if (x < mapSize - 1) blocked[index + 1] = 1
+    if (y > 0) blocked[index - mapSize] = 1
+    if (y < mapSize - 1) blocked[index + mapSize] = 1
+  }
+  return blocked
+}
+
 function plantGroves(tiles: Ground[], sites: Site[], biome: Biome, layout: Layout) {
   const woodland = new Set<number>()
+  const blocked = groveClearance(tiles, sites)
+  const trunks = new Uint8Array(tiles.length)
+  const reserveTrunk = (x: number, y: number) => {
+    for (let row = y - 1; row <= y + 1; row++) {
+      for (let column = x - 1; column <= x + 1; column++) {
+        if (inside({ x: column, y: row })) trunks[tileIndex(column, row)] = 1
+      }
+    }
+  }
+  for (const site of sites) if (site.kind === 'tree') reserveTrunk(site.x, site.y)
   const art = biome === 'dry' ? 'date-palm' : 'forest-canopy'
   const name = biome === 'dry' ? 'Date palm' : 'Woodland canopy'
   for (const [cx, cy, rx, ry] of [...fieldGroves[layout], ...outerGroves]) {
@@ -153,13 +187,10 @@ function plantGroves(tiles: Ground[], sites: Site[], biome: Biome, layout: Layou
         const index = tileIndex(x, y)
         const seed = (x * 53 + y * 41 + x * y * 37) % 101
         const radius = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
-        if (radius > .79 + seed / 360 || tiles[index] !== 'earth') continue
-        if (x >= 56 && x <= 69 && y >= 71 && y <= 84) continue
-        if ([index - 1, index + 1, index - mapSize, index + mapSize].some(cell => tiles[cell] !== 'earth')) continue
-        if (sites.some(site => site.kind !== 'tree' && x >= site.x - 2 && x < site.x + site.width + 2 && y >= site.y - 2 && y < site.y + site.height + 2)) continue
+        if (radius > .79 + seed / 360 || blocked[index]) continue
         woodland.add(index)
-        // Keep two paces between trunks. Canopies can overlap into a continuous stand.
-        if (seed > (biome === 'dry' ? 25 : 72) || sites.some(site => site.kind === 'tree' && Math.abs(site.x - x) <= 1 && Math.abs(site.y - y) <= 1)) continue
+        if (seed > (biome === 'dry' ? 25 : 72) || trunks[index]) continue
+        reserveTrunk(x, y)
         sites.push({ x, y, id: 'tree-' + index, name, kind: 'tree', art: biome === 'river' && seed % 7 === 0 ? 'willow' : art, width: 1, height: 1 })
       }
     }
@@ -300,16 +331,46 @@ export function siteOccupied(terrain: Terrain, x: number, y: number) {
   return siteGrid(terrain).occupied[tileIndex(x, y)] === 1
 }
 
-export function sitesNear(terrain: Terrain, left: number, top: number, right: number, bottom: number) {
-  const { chunks } = siteGrid(terrain)
-  const result: Site[] = []
+function queryChunks<T>(chunks: Map<number, T[]>, left: number, top: number, right: number, bottom: number) {
+  const result: T[] = []
   for (let y = Math.max(0, Math.floor(top / siteChunkSize)); y <= Math.floor(bottom / siteChunkSize); y++) {
     for (let x = Math.max(0, Math.floor(left / siteChunkSize)); x <= Math.floor(right / siteChunkSize); x++) {
-      const sites = chunks.get(tileIndex(x, y))
-      if (sites) result.push(...sites)
+      const items = chunks.get(tileIndex(x, y))
+      if (items) result.push(...items)
     }
   }
   return result
+}
+
+export function sitesNear(terrain: Terrain, left: number, top: number, right: number, bottom: number) {
+  return queryChunks(siteGrid(terrain).chunks, left, top, right, bottom)
+}
+
+type Scenery = { id: string; anchor: Position; art: string; size: number }
+const sceneryGrids = new WeakMap<Terrain['woodland'], Map<number, Scenery[]>>()
+
+export function sceneryNear(terrain: Terrain, left: number, top: number, right: number, bottom: number) {
+  let chunks = sceneryGrids.get(terrain.woodland)
+  if (!chunks) {
+    chunks = new Map()
+    for (let y = 1; y < mapSize - 1; y++) {
+      for (let x = 1; x < mapSize - 1; x++) {
+        const index = tileIndex(x, y)
+        const seed = (x * 101 + y * 313 + x * y * 47) % 97
+        const reedBed = terrain.tiles[index] === 'shore' && Math.sin(y * .48 + x * .18) > -.12
+        const understory = terrain.woodland.has(index) && seed < (terrain.biome === 'forest' ? 24 : 16)
+        if (!reedBed && !understory) continue
+        const chunk = tileIndex(Math.floor(x / siteChunkSize), Math.floor(y / siteChunkSize))
+        const items = chunks.get(chunk) ?? []
+        if (!items.length) chunks.set(chunk, items)
+        items.push({ id: `scenery-${x}-${y}`, anchor: { x: x + .25 + seed % 4 / 9, y: y + .35 },
+          size: 17 + seed % 19, art: reedBed ? (seed % 6 === 0 ? 'boulder' : 'shore-papyrus')
+            : seed < 3 && terrain.biome === 'dry' ? 'sandstone' : 'dry-scrub' })
+      }
+    }
+    sceneryGrids.set(terrain.woodland, chunks)
+  }
+  return queryChunks(chunks, left, top, right, bottom)
 }
 
 export function makeWalkMask(terrain: Terrain, structures: Footprint[]) {
@@ -338,9 +399,16 @@ export function accessCells(box: Footprint): Position[] {
   return cells.filter(inside)
 }
 
+const traversalStorage = new Map<number, { parent: Int32Array; queue: Int32Array }>()
+
 function walkTree(walk: boolean[], startIndex: number, terrain?: Terrain, stop?: (index: number) => boolean) {
-  const parent = new Int32Array(walk.length).fill(-1)
-  const queue = new Int32Array(walk.length)
+  let storage = traversalStorage.get(walk.length)
+  if (!storage) {
+    storage = { parent: new Int32Array(walk.length), queue: new Int32Array(walk.length) }
+    traversalStorage.set(walk.length, storage)
+  }
+  const { parent, queue } = storage
+  parent.fill(-1)
   queue[0] = startIndex
   parent[startIndex] = startIndex
   let count = 1
@@ -476,11 +544,12 @@ export function batchMovementPaths(walk: boolean[], requests: { start: Position;
     starts.delete(index)
     return starts.size === 0
   }) : undefined
+  const fallback: number[] = []
   for (const index of unresolved) {
     const { start, goal } = requests[index]
     const from = tileIndex(Math.floor(start.x), Math.floor(start.y))
     if (!parent || !shared.has(index) || parent[from] < 0) {
-      paths[index] = movementPath(walk, start, [goal], terrain)
+      fallback.push(index)
       continue
     }
     const route: Position[] = []
@@ -490,6 +559,10 @@ export function batchMovementPaths(walk: boolean[], requests: { start: Position;
     }
     if (goal.x !== anchor.x || goal.y !== anchor.y) route.push({ x: goal.x + .5, y: goal.y + .5 })
     paths[index] = smoothPath(walk, start, route, terrain)
+  }
+  for (const index of fallback) {
+    const { start, goal } = requests[index]
+    paths[index] = movementPath(walk, start, [goal], terrain)
   }
   return paths
 }

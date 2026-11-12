@@ -9,6 +9,9 @@ export function createOperationClock(now: number) {
     reset(timestamp: number) {
       last = timestamp
     },
+    renderPhase(timestamp: number, speed: number) {
+      return Math.min(1, (pending + Math.max(0, timestamp - last) * speed) / simulationStepMs)
+    },
     pump(timestamp: number, speed: number, tick: (seconds: number) => void) {
       const elapsed = Math.max(0, timestamp - last)
       last = timestamp
