@@ -270,7 +270,7 @@
 }
 @container workspace (max-width: 550px) {
   .header .raidClock { order: 1; }
-  .stock { min-width: 0; }
+  .stock { flex: 1 0 min-content; min-width: min-content; }
   .field .deployment { padding: 12px; }
 }
 .buildCatalog {
