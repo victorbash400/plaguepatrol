@@ -47,7 +47,7 @@ const checkpoint = z.object({
   state: z.object({
     stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), protectionDoses: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
     caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64), herbs: quantity.default(36) }), timber: z.record(z.string(), quantity.max(48)).default({}),
-    surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
+    surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, practiceRaidAt: seconds.optional(), hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
     served: quantity.default(0), deliveries: quantity.default(0), relief: z.boolean().default(false),
     emergencyDrop: z.boolean().default(false), shortageSince: seconds.optional(), upgraded: z.boolean(),

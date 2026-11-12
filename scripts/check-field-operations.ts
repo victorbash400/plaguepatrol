@@ -646,6 +646,34 @@ deployed.time = 209.98
 advance(deployed, .05)
 assert.equal(deployed.wraiths.length, 2, 'the old 30-second cadence does not spawn another raid')
 
+const { setPracticeRaidDelay } = await import('../src/components/operations/operation')
+const practice = deployOperation(createOperation(trainingFields[0]))
+const official = deployOperation(createOperation(field))
+assert.equal(setPracticeRaidDelay(official, 5), false)
+assert.equal(swarmSchedule(official)?.next, 180)
+for (const invalid of [0, 4.5, 601, NaN]) assert.equal(setPracticeRaidDelay(practice, invalid), false)
+practice.time = 20.35
+assert.equal(setPracticeRaidDelay(practice, 5), true)
+assert.equal(swarmSchedule(practice)?.next, 25.35)
+assert.ok(saveOperation('practice-raid', practice))
+const restoredPractice = restoreOperation('practice-raid', practice.field)
+for (const run of [practice, restoredPractice]) {
+  for (let step = 0; step < 99; step++) advance(run, .05)
+  assert.equal(run.wraiths.length, 0)
+  advance(run, .05)
+  assert.equal(run.time, 25.35)
+  assert.equal(run.wraiths.length, run.districts.length)
+  assert.ok(Math.abs(swarmSchedule(run)!.next - 100.35) < 1e-9)
+  assert.ok(run.districts.every(district => district.pressure === 18), 'the practice timer changes raids independently of district pressure')
+  run.wraiths = []
+  run.time = 100.3
+  advance(run, .05)
+  assert.equal(run.wraiths.length, run.districts.length, 'the recurring wave stays on the simulation tick')
+  assert.equal(setPracticeRaidDelay(run), true)
+  assert.equal(swarmSchedule(run)?.next, 180)
+}
+console.log('Verified practice-only raid timing, checkpoint replay, recurring waves and difficulty defaults.')
+
 const warded = deployOperation(createOperation(trainingFields[0]))
 const wardGoal = accessCells(warded.structures.find(item => item.kind === 'command')!)[0]
 const wall = warded.structures.find(item => item.kind === 'barrier')!

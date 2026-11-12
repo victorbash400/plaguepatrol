@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -95,6 +95,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const [camera, setCamera] = useState(() => initialCamera(state.terrain))
   const [saveFailed, setSaveFailed] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [raidDelayDraft, setRaidDelayDraft] = useState('')
+  const [raidDelaySaved, setRaidDelaySaved] = useState(false)
   const [indexOpen, setIndexOpen] = useState(false)
   const settings = useRef<HTMLDialogElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
@@ -769,6 +771,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const threatName = flying ? 'Swarm' : 'Wraiths'
   const threatActive = state.wraiths.length > 0
   const untilWave = wave ? Math.max(0, Math.ceil(wave.next - state.time)) : 0
+  const editableRaid = !ended && Boolean(field.trainingMap && wave)
   const showRaid = !ended && wave && (wave.exposed.length > 0 || threatActive)
   const raidTime = `${Math.floor(untilWave / 60)}:${String(untilWave % 60).padStart(2, '0')}`
   function cursorPosition(point: Position) {
@@ -842,7 +845,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       <button type="button" aria-label="Clear selection" title="Clear selection (Esc)" disabled={!selected.length && !targetId && !blueprint}
         onClick={clearSelection}>×</button>
       <button type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" ref={settingsButton}
-        onClick={() => setSettingsOpen(true)}><FieldGlyph name="settings" /></button>
+        onClick={() => {
+          setRaidDelayDraft(String(Math.max(untilWave, practiceRaidDelay.min)))
+          setRaidDelaySaved(false)
+          setSettingsOpen(true)
+        }}><FieldGlyph name="settings" /></button>
     </header>
     <div className={styles.layout}>
       <div className={styles.stage} data-action={hover?.label} data-mode={mode} data-building={!!blueprint} data-edges={hoveredEdges}
@@ -1306,6 +1313,27 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       <label>Simulation speed <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
         <option value={.5}>0.5×</option><option value={.75}>0.75×</option><option value={1}>1×</option><option value={2}>2×</option>
       </select></label>
+      {editableRaid && <form className={styles.raidSettings} onSubmit={event => {
+        event.preventDefault()
+        if (!setPracticeRaidDelay(state, Number(raidDelayDraft))) return
+        setSaveFailed(!saveOperation(accountId, state))
+        setRaidDelaySaved(true)
+      }}>
+        <label>Next practice raid (seconds)
+          <input type="number" required step={1} min={practiceRaidDelay.min} max={practiceRaidDelay.max}
+            value={raidDelayDraft} onChange={event => { setRaidDelayDraft(event.target.value); setRaidDelaySaved(false) }} />
+        </label>
+        <div className={styles.actions}>
+          <button type="submit"><FieldGlyph name="clock" />Apply countdown</button>
+          {state.practiceRaidAt !== undefined && <button type="button" onClick={() => {
+            setPracticeRaidDelay(state)
+            setRaidDelayDraft(String(Math.max(practiceRaidDelay.min, Math.ceil(swarmSchedule(state)!.next - state.time))))
+            setSaveFailed(!saveOperation(accountId, state))
+            setRaidDelaySaved(true)
+          }}>Restore default</button>}
+        </div>
+        {raidDelaySaved && <small role="status">Next raid in {raidTime}</small>}
+      </form>}
       <label><input type="checkbox" checked={edgePan} onChange={event => setEdgePan(event.target.checked)} /> Edge scrolling</label>
       <label><input type="checkbox" checked={mode === 'pan'} onChange={event => setMode(event.target.checked ? 'pan' : 'select')} /> Touch pan mode</label>
       <label><input type="checkbox" checked={groundMoves} onChange={event => setGroundMoves(event.target.checked)} /> Left-click empty ground to move</label>

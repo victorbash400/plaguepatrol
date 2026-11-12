@@ -195,7 +195,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   return {
     field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
-    wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
+    wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
 }
@@ -1471,13 +1471,27 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
   }
 }
 
+export const practiceRaidDelay = { min: 5, max: 600 } as const
+
+function raidWaveIndex(time: number, first: number, interval: number) {
+  return Math.floor(Math.round((time - first) * 1_000_000) / (interval * 1_000_000))
+}
+
 export function swarmSchedule(state: Operation) {
   const { pathway, duration } = state.prevention
   if (!duration || pathway === 'food' || pathway === 'contact' || pathway === 'immunization') return
-  const { escalation: first, waveInterval: interval } = difficulties[state.difficulty]
-  const next = first + Math.max(0, Math.floor((state.time - first) / interval) + 1) * interval
+  const { escalation, waveInterval: interval } = difficulties[state.difficulty]
+  const first = state.field.trainingMap ? state.practiceRaidAt ?? escalation : escalation
+  const next = first + Math.max(0, raidWaveIndex(state.time, first, interval) + 1) * interval
   const exposed = state.districts.filter(district => !district.coverage)
   return { first, next, interval, exposed, source: state.terrain.raidEntry }
+}
+
+export function setPracticeRaidDelay(state: Operation, seconds?: number) {
+  if (!state.field.trainingMap || operationEnded(state) || !swarmSchedule(state)) return false
+  if (seconds !== undefined && (!Number.isInteger(seconds) || seconds < practiceRaidDelay.min || seconds > practiceRaidDelay.max)) return false
+  state.practiceRaidAt = seconds === undefined ? undefined : Math.round((state.time + seconds) * 1_000_000) / 1_000_000
+  return true
 }
 
 export function threatenedShelter(state: Operation) {
@@ -1519,7 +1533,7 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
   if (!state.prevention.duration) return
   const airborne = state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
   const swarm = swarmSchedule(state)
-  if (swarm && state.time >= swarm.first && Math.floor((previous - swarm.first) / swarm.interval) !== Math.floor((state.time - swarm.first) / swarm.interval)) {
+  if (swarm && state.time >= swarm.first && raidWaveIndex(previous, swarm.first, swarm.interval) !== raidWaveIndex(state.time, swarm.first, swarm.interval)) {
     const countBefore = state.wraiths.length
     const entry = swarm.source
     const gates = [{ x: entry.x, y: entry.y }, { x: entry.x + 1, y: entry.y }, { x: entry.x, y: entry.y - 1 }, { x: entry.x, y: entry.y + 1 }]

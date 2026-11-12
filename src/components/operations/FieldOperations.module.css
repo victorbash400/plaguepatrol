@@ -175,6 +175,10 @@
 .settings h2 { margin: 0; color: var(--gold); font: 600 20px Georgia, serif; }
 .settings label { display: flex; gap: 8px; align-items: center; margin-block: 8px; }
 .settings input[type='checkbox'] { min-height: 0; }
+.raidSettings { margin-block: 10px; padding-block: 3px 9px; border-bottom: 1px solid var(--rim); }
+.raidSettings label { justify-content: space-between; }
+.raidSettings input { width: 5ch; min-width: 64px; }
+.raidSettings small { display: block; margin-top: 6px; }
 .settings p { margin-bottom: 0; font-size: 12px; }
 .header .raidClock {
   display: flex;
