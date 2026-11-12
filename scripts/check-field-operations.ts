@@ -90,8 +90,8 @@ assert.ok(escort)
 const clinic = operation.structures[1]
 assert.ok(complete(clinic))
 
-operation.wraiths.push({ id: 'test-wraith', x: escort.x, y: escort.y, hp: 6, ward: 0, path: [], district: 'west-home' })
-run(.05)
+operation.wraiths.push({ id: 'test-wraith', x: escort.x, y: escort.y, hp: 6, ward: 20, path: [], district: 'west-home' })
+run(.5)
 assert.equal(operation.wraiths.length, 0, 'a Rifleman fires against a nearby threat')
 
 const patient = operation.crew[0]
@@ -562,7 +562,8 @@ escort.ward = 0
 operation.wraiths.push(otherWraith, markedWraith)
 attack(operation, [escort.id], markedWraith)
 assert.equal(escort.task?.kind, 'attack')
-advance(operation, .05)
+escort.guardUntil = 0
+run(.5)
 assert.equal(operation.wraiths.some(item => item.id === 'ordered-wraith'), false)
 assert.equal(operation.wraiths.some(item => item.id === 'other-wraith'), true)
 console.log('Verified Attack prioritizes the chosen wraith.')
@@ -1035,3 +1036,32 @@ assert.deepEqual(migrated.stock, [queuedBalance[0] + 8, queuedBalance[1] + 18, q
 assert.ok(saveOperation('old-roster', migrated))
 assert.deepEqual(restoreOperation('old-roster', migration.field).crew, migrated.crew)
 console.log('Verified all legacy role mappings, preserved orders and health, original queue refunds, and Nurse Clinic construction.')
+
+const timedFight = deployOperation(createOperation(trainingFields[2]))
+const marksman = timedFight.crew.find(unit => unit.role === 'rifleman')!
+for (const unit of timedFight.crew) unit.stance = 'passive'
+Object.assign(marksman, { x: 38.5, y: 46.5 })
+const timedEnemy = { id: 'timed-shot-test', x: 44.5, y: 46.5, hp: 24, ward: 20, path: [], district: 'west-home', nextRouteAt: 200 }
+timedFight.wraiths.push(timedEnemy)
+attack(timedFight, [marksman.id], timedEnemy)
+advance(timedFight, .05)
+assert.ok(marksman.pendingShot)
+stopOrders(timedFight, [marksman.id])
+for (let i = 0; i < 10; i++) advance(timedFight, .05)
+assert.equal(timedEnemy.hp, 24)
+assert.equal(timedFight.shots.length, 0)
+attack(timedFight, [marksman.id], timedEnemy)
+for (let i = 0; i < 8; i++) advance(timedFight, .05)
+assert.equal(timedFight.shots.length, 1)
+assert.equal(timedEnemy.hp, 24)
+stopOrders(timedFight, [marksman.id])
+assert.ok(saveOperation('shot-in-flight', timedFight))
+const restoredShot = restoreOperation('shot-in-flight', timedFight.field)
+for (let i = 0; i < 25; i++) {
+  advance(timedFight, .05)
+  advance(restoredShot, .05)
+}
+assert.equal(timedEnemy.hp, 16)
+assert.equal(restoredShot.wraiths[0].hp, 16)
+assert.equal(restoredShot.shots.length, 0)
+console.log('Verified canceled windup and a released projectile impacting exactly once across checkpoint restore.')

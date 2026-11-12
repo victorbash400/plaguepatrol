@@ -675,13 +675,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         flare.addColorStop(1, '#ffc76500')
         ctx.fillStyle = flare
         ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
-        if (ranged && target) {
-          const elapsed = Math.min(1, (state.time - unit.strikeAt) / .18)
-          ctx.globalAlpha = strength
-          ctx.fillStyle = '#ffd594'
-          ctx.fillRect(x + (target.x - x) * elapsed, y + (target.y - 17 - y) * elapsed, 4, 2)
-          ctx.globalAlpha = 1
-        }
+
       } else if (!unit.path.length && (unit.task?.kind === 'build' || unit.task?.kind === 'repair')) {
         const phase = (state.time * 3) % 1
         if (phase > .42) {
@@ -735,6 +729,16 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     ctx.textAlign = 'center'
     ctx.fillStyle = '#f8c3a1'
     ctx.fillText('Enemy entry', gate.x, gate.y - 34)
+  }
+  for (const shot of state.shots) {
+    if (!visible(shot.from) && !visible(shot.to)) continue
+    const from = project(shot.from, state.terrain)
+    const to = project(shot.to, state.terrain)
+    const progress = Math.max(0, Math.min(1, (state.time - shot.launchedAt) / (shot.impactAt - shot.launchedAt)))
+    const x = from.x + (to.x - from.x) * progress
+    const y = from.y - 23 + (to.y + 8 - from.y) * progress
+    ctx.fillStyle = '#ffd594'
+    ctx.fillRect(x - 2, y - 1, 4, 2)
   }
   for (const threat of state.wraiths) {
     const anchor = positions?.get(threat.id) ?? threat

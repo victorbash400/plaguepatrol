@@ -1,3 +1,4 @@
+import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, tileIndex, type Facing, type Footprint, type Site } from './terrain'
@@ -93,7 +94,9 @@ type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 
 type Cargo = { resource: number; amount: number }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
-type Crew = Position & { id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
+type PendingShot = { target: string; releaseAt: number }
+type Shot = { target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
+type Crew = Position & { pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { role: Role; remaining: number; paid?: Stock; duration?: number }
 type Building = Footprint & { id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number }[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
@@ -181,7 +184,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   return {
     field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64 } as Record<string, number>, timber: {} as Record<string, number>,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
-    wraiths: [] as Wraith[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
+    wraiths: [] as Wraith[], shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
 }
@@ -328,6 +331,7 @@ function route(state: Operation, crew: Crew, goals: Position[], task: Task) {
   const path = movementPath(walkFor(state, crew), crew, goals, state.terrain)
   if (!path) return false
   crew.path = path
+  if (task.kind !== 'attack') crew.pendingShot = undefined
   crew.task = task
   return true
 }
@@ -454,6 +458,7 @@ function placeBlueprints(state: Operation, kind: BuildingKind, boxes: Footprint[
       continue
     }
     unit.path = path
+    unit.pendingShot = undefined
     unit.orders = orders.length > 1 ? orders.slice(1) : undefined
     unit.guardPost = undefined
     unit.task = { kind: 'build', target: placed[0].id, elapsed: 0 }
@@ -607,6 +612,7 @@ export function order(state: Operation, ids: string[], point: Position, target?:
     if (carryingPatient(unit) || !assign(state, unit, goal, target)) continue
     if (attackMove && !target && unit.task) unit.task.kind = 'advance'
     unit.guardPost = undefined
+    unit.pendingShot = undefined
     unit.orders = undefined
     assigned = true
   }
@@ -618,6 +624,7 @@ export function order(state: Operation, ids: string[], point: Position, target?:
       unit.path = path
       unit.task = { kind: attackMove ? 'advance' : 'move', elapsed: 0 }
       unit.guardPost = undefined
+      unit.pendingShot = undefined
       unit.orders = undefined
       assigned = true
     }
@@ -630,6 +637,7 @@ export function stopOrders(state: Operation, ids: string[]) {
   let protectedWork = false
   for (const unit of state.crew.filter(item => ids.includes(item.id))) {
     unit.orders = undefined
+    unit.pendingShot = undefined
     if (unit.retreat || carryingPatient(unit)) { protectedWork = true; continue }
     unit.path = []
     unit.task = undefined
@@ -1028,6 +1036,7 @@ function engage(state: Operation, unit: Crew, target: Wraith) {
   const path = within(unit, target, range) ? [] : attackApproach(state, unit, target, range)
   if (!path) return false
   unit.path = path
+  unit.pendingShot = undefined
   unit.task = { kind: 'attack', target: target.id, elapsed: 0 }
   return true
 }
@@ -1110,11 +1119,44 @@ function nearestThreat(state: Operation, point: Position, range: number, id?: st
   return nearest
 }
 
+function resolveShots(state: Operation) {
+  if (!state.shots.length) return
+  state.shots = state.shots.filter(shot => {
+    if (shot.impactAt > state.time) return true
+    const target = state.wraiths.find(item => item.id === shot.target && item.hp > 0)
+    if (target) target.hp -= shot.damage
+    return false
+  })
+}
+
 function wardThreats(state: Operation, delta: number, airborne: boolean) {
+  resolveShots(state)
   for (const unit of state.crew) {
-    if (!state.wraiths.length) break
-    if (!canAttack(state, unit) || unit.stance === 'passive' && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance' || (unit.guardUntil ?? 0) > state.time) continue
+    const pending = unit.pendingShot
+    if (!canAttack(state, unit) || unit.stance === 'passive' && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance' || unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') {
+      unit.pendingShot = undefined
+      continue
+    }
     const { range, damage, cooldown } = defenseProfile(state, unit)
+    if (pending) {
+      const target = nearestThreat(state, unit, range, pending.target)
+      if (!target || unit.task?.kind === 'attack' && unit.task.target !== pending.target) {
+        unit.pendingShot = undefined
+      } else {
+        if (state.time < pending.releaseAt) continue
+        const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
+        const flightMs = Math.max(simulationStepMs, Math.ceil(distance / 20 * 1000 / simulationStepMs) * simulationStepMs)
+        const impactAt = Math.round((state.time + flightMs / 1000) * 1_000_000) / 1_000_000
+        state.shots.push({ target: target.id, impactAt, launchedAt: state.time, damage,
+          from: { x: unit.x, y: unit.y }, to: { x: target.x, y: target.y } })
+        unit.pendingShot = undefined
+        unit.guardUntil = state.time + cooldown
+        unit.strikeAt = state.time
+        unit.strikeTarget = { x: target.x, y: target.y }
+        continue
+      }
+    }
+    if (!state.wraiths.length || (unit.guardUntil ?? 0) > state.time) continue
     if (unit.stance === 'pursue' && (!unit.task && !unit.path.length && !unit.orders?.length
       || unit.task?.kind === 'advance')) {
       const target = nearestThreat(state, unit, range + 4)
@@ -1126,7 +1168,9 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     }
     if (unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') continue
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
-    if (threat) {
+    if (threat && unit.role === 'rifleman') {
+      unit.pendingShot = { target: threat.id, releaseAt: Math.round((state.time + .35) * 1000) / 1000 }
+    } else if (threat) {
       threat.hp -= damage
       unit.guardUntil = state.time + cooldown
       unit.strikeAt = state.time

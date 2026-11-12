@@ -18,6 +18,7 @@ const id = z.string().min(1)
 const stock = z.tuple([quantity, quantity, quantity])
 const crew = point.extend({
   id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
+  pendingShot: z.object({ target: id, releaseAt: seconds }).optional(),
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct']).optional() })).max(12).optional(),
@@ -49,6 +50,7 @@ const checkpoint = z.object({
       id, name: z.literal('Dropped field cargo'), kind: z.literal('cargo'), art: z.literal('supplies'),
       width: z.literal(1), height: z.literal(1), resource: quantity.max(2), amount: quantity.min(1),
     })).max(1000).default([]),
+    shots: z.array(z.object({ target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
     message: z.string().max(500),
   }),
