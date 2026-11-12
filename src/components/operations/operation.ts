@@ -2,7 +2,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
-import { engineerSiege, nurseBuild, nurseProtection, walkCycle } from './spriteAtlas'
+import { engineerSiege, nurseBuild, nurseProtection, riflemanShot, walkCycle } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -105,10 +105,10 @@ type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { id?: string; target: string; releaseAt: number }
-type Shot = { hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
+type Shot = { airborne?: boolean; hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
 type WorkKind = 'siege' | 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
-type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
+type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
 type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
@@ -1292,9 +1292,13 @@ function finishPursuit(state: Operation, unit: Crew) {
   if (post && !unit.orders?.length) route(state, unit, [post], { kind: 'move', elapsed: 0 })
 }
 
+export function isAirborneTarget(state: Operation, targetId?: string) {
+  return targetId !== hostileOutpost.id && (state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse')
+}
+
 export function combatProfile(state: Operation, role: Role, target?: CombatTarget) {
   if (target?.id === hostileOutpost.id && role === 'engineer' && hasUpgrade(state, 'breach')) return { range: 1.8, damage: 18, cooldown: 2.8 }
-  const airborne = target?.id !== hostileOutpost.id && (state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse')
+  const airborne = isAirborneTarget(state, target?.id)
   if (role === 'rifleman') return airborne
     ? { range: 6, damage: 5, cooldown: 2.1 }
     : { range: hasUpgrade(state, 'lantern') ? 9 : 8, damage: 8, cooldown: 2.9 }
@@ -1487,8 +1491,12 @@ export function riflemanRecovery(state: Operation, unit: Crew) {
   const age = Math.round((state.time - unit.strikeAt) * 1000)
   if (age < 0 || state.time >= (unit.guardUntil ?? 0)) return
   const facing = spriteFacing(unit, unit.strikeTarget)
-  if (age < 400) return { clip: 'fire' as const, facing, frame: Math.floor(age / 50) }
-  if (age < 1000) return { clip: 'reload' as const, facing, frame: Math.floor((age - 400) / 100) }
+  const fireDuration = riflemanShot.fireFrames * riflemanShot.fireFrameMs
+  const reloadAge = age - fireDuration
+  if (age < fireDuration) return { clip: 'fire' as const, facing, frame: Math.floor(age / riflemanShot.fireFrameMs) }
+  if (reloadAge < riflemanShot.reloadFrames * riflemanShot.reloadFrameMs) {
+    return { clip: 'reload' as const, facing, frame: Math.floor(reloadAge / riflemanShot.reloadFrameMs) }
+  }
 }
 
 function wardThreats(state: Operation, delta: number, airborne: boolean) {
@@ -1522,11 +1530,13 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         const distance = Math.hypot(target.x - unit.x, target.y - unit.y)
         const flightMs = Math.max(simulationStepMs, Math.ceil(distance / 20 * 1000 / simulationStepMs) * simulationStepMs)
         const impactAt = Math.round((state.time + flightMs / 1000) * 1_000_000) / 1_000_000
-        state.shots.push({ id: pending.id ?? 'shot-' + state.nextId++, target: target.id, impactAt, launchedAt: state.time, damage,
+        const airborne = isAirborneTarget(state, target.id)
+        state.shots.push({ airborne, id: pending.id ?? 'shot-' + state.nextId++, target: target.id, impactAt, launchedAt: state.time, damage,
           from: { x: unit.x, y: unit.y }, to: { x: target.x, y: target.y } })
         unit.pendingShot = undefined
         unit.guardUntil = state.time + cooldown
         unit.strikeAt = state.time
+        unit.strikeAirborne = airborne
         unit.strikeTarget = { x: target.x, y: target.y }
         unit.facing = spriteFacing(unit, target)
         continue
@@ -1546,7 +1556,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
     const breaching = threat?.id === hostileOutpost.id && unit.role === 'engineer' && hasUpgrade(state, 'breach')
     if (threat && (unit.role === 'rifleman' || breaching)) {
-      const windup = breaching ? engineerSiege.windupSeconds : .35
+      const windup = breaching ? engineerSiege.windupSeconds : riflemanShot.aimSeconds
       unit.pendingShot = { id: 'shot-' + state.nextId++, target: threat.id, releaseAt: Math.round((state.time + windup) * 1000) / 1000 }
       if (breaching) workCue(state, unit, engineerSiege.clip, threat, 0)
     } else if (threat) {

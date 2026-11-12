@@ -1164,6 +1164,7 @@ assert.deepEqual(restoreOperation('old-roster', migration.field).crew, migrated.
 console.log('Verified all legacy role mappings, preserved orders and health, original queue refunds, and Nurse Clinic construction.')
 
 const { riflemanRecovery } = await import('../src/components/operations/operation')
+const { riflemanAimFrame, riflemanShot } = await import('../src/components/operations/spriteAtlas')
 const timedFight = deployOperation(createOperation(trainingFields[2]))
 const marksman = timedFight.crew.find(unit => unit.role === 'rifleman')!
 for (const unit of timedFight.crew) unit.stance = 'passive'
@@ -1185,10 +1186,13 @@ assert.ok(pendingShotId)
 assert.ok(saveOperation('shot-aiming', timedFight))
 const restoredAim = restoreOperation('shot-aiming', timedFight.field)
 assert.equal(restoredAim.crew.find(unit => unit.id === marksman.id)?.pendingShot?.id, pendingShotId)
+const groundAimFrames = new Set<number>()
 for (let i = 0; i < 7; i++) {
+  groundAimFrames.add(riflemanAimFrame(timedFight.time, marksman.pendingShot!.releaseAt, false))
   advance(timedFight, .05)
   advance(restoredAim, .05)
 }
+assert.deepEqual([...groundAimFrames], [0, 1, 2, 3])
 assert.deepEqual(restoredAim.shots, timedFight.shots)
 assert.equal(timedFight.shots.length, 1)
 assert.equal(timedFight.shots[0].id, pendingShotId)
@@ -1198,6 +1202,7 @@ stopOrders(timedFight, [marksman.id])
 assert.ok(saveOperation('shot-in-flight', timedFight))
 const restoredShot = restoreOperation('shot-in-flight', timedFight.field)
 assert.equal(restoredShot.shots[0].id, pendingShotId)
+assert.equal(restoredShot.shots[0].airborne, false)
 const restoredMarksman = restoredShot.crew.find(unit => unit.id === marksman.id)!
 for (let i = 0; i < 25; i++) {
   const recovery = riflemanRecovery(timedFight, marksman)
@@ -1211,6 +1216,35 @@ assert.equal(timedEnemy.hp, 16)
 assert.equal(restoredShot.wraiths[0].hp, 16)
 assert.equal(restoredShot.shots.length, 0)
 console.log('Verified canceled windup and a released projectile impacting exactly once across checkpoint restore.')
+
+const airborneFight = deployOperation(createOperation(trainingFields[0]))
+const airRifleman = airborneFight.crew.find(unit => unit.role === 'rifleman')!
+for (const unit of airborneFight.crew) unit.stance = 'passive'
+Object.assign(airRifleman, { x: 59.5, y: 77.5 })
+const flyingTarget = { id: 'air-frame-test', x: 64.5, y: 77.5, hp: 14, ward: 10, path: [], district: 'west-home' }
+airborneFight.wraiths.push(flyingTarget)
+attack(airborneFight, [airRifleman.id], flyingTarget)
+advance(airborneFight, .05)
+const raisedAimFrames = new Set<number>()
+while (airRifleman.pendingShot && airborneFight.time < 1) {
+  raisedAimFrames.add(riflemanAimFrame(airborneFight.time, airRifleman.pendingShot.releaseAt, true))
+  assert.equal(flyingTarget.hp, 14)
+  advance(airborneFight, .05)
+}
+assert.deepEqual([...raisedAimFrames], [4, 5, 6, 7])
+assert.equal(airborneFight.shots[0].airborne, true)
+assert.equal(airRifleman.strikeAirborne, true)
+assert.ok(saveOperation('raised-rifle-shot', airborneFight))
+const restoredAir = restoreOperation('raised-rifle-shot', airborneFight.field)
+const restoredAirRifleman = restoredAir.crew.find(unit => unit.id === airRifleman.id)!
+assert.equal(restoredAirRifleman.strikeAirborne, true)
+assert.equal(restoredAir.shots[0].airborne, true)
+for (let frame = 0; frame < riflemanShot.fireFrames; frame++) {
+  assert.equal(riflemanRecovery(restoredAir, restoredAirRifleman)?.frame, frame)
+  advance(restoredAir, .05)
+}
+assert.equal(restoredAir.wraiths[0].hp, 9)
+console.log('Verified four ground and raised aim frames, eight release-driven fire frames, and shot angle across reload.')
 
 const { hasAche, useReliefPack } = await import('../src/components/operations/operation')
 const reliefField = deployOperation(createOperation(trainingFields[0]))

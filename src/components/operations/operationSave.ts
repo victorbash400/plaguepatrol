@@ -21,7 +21,7 @@ const material = z.enum(['timber', 'stone', 'metal'])
 const materialReceipt = z.object({ timber: quantity.optional(), stone: quantity.optional(), metal: quantity.optional() })
 const crew = point.extend({
   id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
-  facing: quantity.max(7).optional(), stride: seconds.max(walkCycle.distance).optional(), movedAt: seconds.optional(), hitAt: seconds.optional(), strikeAt: seconds.optional(), strikeTarget: point.optional(),
+  facing: quantity.max(7).optional(), stride: seconds.max(walkCycle.distance).optional(), movedAt: seconds.optional(), hitAt: seconds.optional(), strikeAt: seconds.optional(), strikeAirborne: z.boolean().optional(), strikeTarget: point.optional(),
   pendingShot: z.object({ id: id.optional(), target: id, releaseAt: seconds }).optional(),
   stance: z.enum(['hold', 'pursue', 'passive']).optional(), guardPost: cell.optional(),
   task: z.object({ kind: z.enum(['move', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), careReserved: z.boolean().optional(), careEvent: id.optional(), automaticCare: z.literal(true).optional(), kitClinic: id.optional(), patient: point.extend({ facing: quantity.max(7), stride: seconds.max(.9) }).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
@@ -58,7 +58,7 @@ const checkpoint = z.object({
       width: z.literal(1), height: z.literal(1), resource: quantity.max(3), material: material.optional(), amount: quantity.min(1),
     })).max(1000).default([]),
     outpost: cell.extend({ id: z.literal(hostileOutpost.id), hp: seconds.max(hostileOutpost.hp), nextShotAt: seconds }).optional(),
-    shots: z.array(z.object({ hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
+    shots: z.array(z.object({ airborne: z.boolean().optional(), hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
     message: z.string().max(500),
   }),

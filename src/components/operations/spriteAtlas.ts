@@ -59,3 +59,27 @@ export const walkCycle = { frames: 8, distance: 1.2 } as const
 export function walkFrame(stride = 0) {
   return Math.floor(stride * walkCycle.frames / walkCycle.distance) % walkCycle.frames
 }
+
+export const riflemanShot = {
+  actor: 'rifleman',
+  aimClip: 'ready',
+  aimFrames: 4,
+  aimSeconds: .35,
+  fireClips: ['fire', 'fire-air'],
+  fireFrames: 8,
+  fireFrameMs: 50,
+  reloadFrames: 6,
+  reloadFrameMs: 100,
+  loop: false,
+  // Muzzle location in the release pose, in facing order, for each angle.
+  muzzles: [
+    [[69, 52], [37, 58], [23, 46], [26, 41], [63, 33], [96, 42], [103, 46], [94, 62]],
+    [[84, 39], [38, 44], [26, 39], [35, 35], [61, 28], [84, 34], [92, 41], [92, 42]],
+  ],
+} as const
+
+export function riflemanAimFrame(time: number, releaseAt: number, airborne: boolean) {
+  const phase = Math.max(0, 1 - (releaseAt - time) / riflemanShot.aimSeconds)
+  const frame = Math.min(riflemanShot.aimFrames - 1, Math.floor(phase * riflemanShot.aimFrames))
+  return frame + (airborne ? riflemanShot.aimFrames : 0)
+}

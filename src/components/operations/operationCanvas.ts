@@ -1,8 +1,8 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, spriteAtlas, walkFrame } from './spriteAtlas'
+import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -373,23 +373,19 @@ function facesLeft(actor: Pick<ReturnType<typeof sceneActors>[number], 'unit' | 
 const atlasTile = spriteAtlas.tile
 const atlasScale = crewHeight / spriteAtlas.standingHeight
 
-const riflemanMuzzles = [
-  [[65, 49], [46, 44], [41, 42], [46, 42], [63, 38], [82, 41], [89, 43], [79, 48]],
-  [[66, 31], [47, 31], [43, 30], [49, 33], [65, 27], [79, 30], [84, 29], [77, 33]],
-] as const
-
-const airborneThreat = (state: Operation) => state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse'
-
-function airborneShot(state: Operation, target?: Position) {
-  return airborneThreat(state) && (!state.outpost || !target || target.x !== state.outpost.x || target.y !== state.outpost.y)
+function airborneStrike(state: Operation, unit: Operation['crew'][number]) {
+  if (unit.strikeAirborne !== undefined) return unit.strikeAirborne
+  const target = unit.strikeTarget
+  const outpost = state.outpost
+  return isAirborneTarget(state, target && outpost && target.x === outpost.x && target.y === outpost.y ? outpost.id : undefined)
 }
 
-function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: Position) {
-  const [x, y] = riflemanMuzzles[Number(airborneShot(state, to))][spriteFacing(from, to)]
+function riflemanMuzzle(airborne: boolean, from: Position, to: Position, anchor: Position) {
+  const [x, y] = riflemanShot.muzzles[Number(airborne)][spriteFacing(from, to)]
   return { x: anchor.x + (x - spriteAtlas.anchor.x) * atlasScale, y: anchor.y + (y - spriteAtlas.anchor.y) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
@@ -434,24 +430,23 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   if (!unit.hp) return
   const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
   const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
-  if (unit.role === 'rifleman') {
+  if (unit.role === riflemanShot.actor) {
+    sprite('rifleman-atlas-ready')
+    sprite('rifleman-atlas-fire')
+    sprite('rifleman-atlas-fire-air')
     const recovery = riflemanRecovery(state, unit)
     if (recovery) {
-      if (recovery.clip === 'reload') {
-        const pose = characterAtlas('rifleman', 'reload', point, recovery.facing, recovery.frame)
-        if (pose) return pose
-      } else {
-        const pose = characterAtlas('rifleman', 'aim', point, recovery.facing, Number(airborneShot(state, unit.strikeTarget)))
-        if (pose) {
-          const recoil = [1, .96, .91, .92, .94, .96, .98, 1][recovery.frame]
-          return { ...pose, y: point.y + (pose.y - point.y) * recoil, height: pose.height * recoil }
-        }
-      }
+      const clip = recovery.clip === 'reload' ? recovery.clip : riflemanShot.fireClips[Number(airborneStrike(state, unit))]
+      const pose = characterAtlas(riflemanShot.actor, clip, point, recovery.facing, recovery.frame)
+      if (pose) return pose
     }
-    const aim = unit.pendingShot && hostileTarget(state, unit.pendingShot.target)
-    const target = strike ? unit.strikeTarget : aim
-    if (target) {
-      const pose = characterAtlas('rifleman', 'aim', point, spriteFacing(unit, target), Number(airborneShot(state, target)))
+    const pending = unit.pendingShot
+    const target = pending && hostileTarget(state, pending.target)
+    if (pending && target) {
+      const airborne = isAirborneTarget(state, target.id)
+      const facing = spriteFacing(unit, target)
+      const pose = characterAtlas(riflemanShot.actor, riflemanShot.aimClip, point, facing, riflemanAimFrame(state.time, pending.releaseAt, airborne))
+        ?? characterAtlas(riflemanShot.actor, 'aim', point, facing, Number(airborne))
       if (pose) return pose
     }
   }
@@ -911,7 +906,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         const strength = 1 - (state.time - unit.strikeAt) / flashTime
         const target = unit.strikeTarget && project(unit.strikeTarget, state.terrain)
         const ranged = unit.role === 'rifleman'
-        const { x, y } = ranged && unit.strikeTarget ? riflemanMuzzle(state, unit, unit.strikeTarget, point)
+        const { x, y } = ranged && unit.strikeTarget ? riflemanMuzzle(airborneStrike(state, unit), unit, unit.strikeTarget, point)
           : { x: point.x + (target && target.x < point.x ? -12 : 12), y: point.y - 23 }
         const radius = ranged ? 14 : 9
         const flare = ctx.createRadialGradient(x, y, 0, x, y, radius)
@@ -1001,13 +996,14 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   }
   for (const shot of state.shots) {
     if (!visible(shot.from) && !visible(shot.to)) continue
+    const airborne = shot.airborne ?? isAirborneTarget(state, shot.target)
     const origin = project(shot.from, state.terrain)
     const from = shot.hostile ? { x: origin.x - 14, y: origin.y - outpostHeight * .55 }
-      : riflemanMuzzle(state, shot.from, shot.to, origin)
+      : riflemanMuzzle(airborne, shot.from, shot.to, origin)
     const to = project(shot.to, state.terrain)
     const progress = Math.max(0, Math.min(1, (state.time - shot.launchedAt) / (shot.impactAt - shot.launchedAt)))
     const x = from.x + (to.x - from.x) * progress
-    const impactY = to.y - (shot.target === hostileOutpost.id ? 38 : !shot.hostile && airborneShot(state, shot.to) ? 21 : 15)
+    const impactY = to.y - (shot.target === hostileOutpost.id ? 38 : !shot.hostile && airborne ? 21 : 15)
     const y = from.y + (impactY - from.y) * progress
     ctx.fillStyle = shot.hostile ? '#ee8778' : '#ffd594'
     ctx.fillRect(x - 2, y - 1, 4, 2)
