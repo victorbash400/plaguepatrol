@@ -263,7 +263,7 @@ const specialtyMarks: Partial<Record<Role, string>> = {
   runner: '↔', wash: '≈', ipc: '⊕', lab: '◇', animal: '△', technician: '⌘', liaison: '✦', escort: '◈',
 }
 
-const crewHeight = 40
+export const crewHeight = 40
 const buildingHeights: Partial<Record<BuildingKind, number>> = {
   command: 124, quarters: 86, depot: 57, clinic: 91, outreach: 68, workshop: 88,
   lab: 88, vector: 88, water: 60, lantern: 94, barrier: 25, barracks: 100,
@@ -374,12 +374,12 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
 }
 
-export function pickActor(state: Operation, ground: Position, targetOnly = false, point = project(ground, state.terrain), positions?: ReadonlyMap<string, Position>) {
+export function pickActor(state: Operation, ground: Position, targetOnly = false, point = project(ground, state.terrain), positions?: ReadonlyMap<string, Position>, selectableOnly = false) {
   const actors = sceneActors(state, actor => Math.abs(actor.x - ground.x) < 9 && Math.abs(actor.y - ground.y) < 9,
     sitesNear(state.terrain, ground.x - 9, ground.y - 9, ground.x + 9, ground.y + 9), positions)
   for (let index = actors.length - 1; index >= 0; index--) {
     const actor = actors[index]
-    if (targetOnly && !actor.item) continue
+    if (targetOnly && !actor.item || selectableOnly && (actor.item?.kind === 'tree' || actor.item?.kind === 'prop')) continue
     const anchor = project(actor.anchor, state.terrain)
     const flip = facesLeft(actor)
     const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
@@ -485,7 +485,7 @@ function paintTerrain(ctx: CanvasRenderingContext2D, terrain: Terrain, camera: C
 }
 
 export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camera: Camera, selected: string[], selectedTarget: string | undefined,
-  preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position }, hoverTarget?: string, positions?: ReadonlyMap<string, Position>) {
+  preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position; candidates: string[] }, hoverTarget?: string, positions?: ReadonlyMap<string, Position>) {
   const width = canvas.clientWidth
   const height = canvas.clientHeight
   const ratio = Math.min(2, window.devicePixelRatio || 1)
@@ -563,10 +563,10 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.fillStyle = '#0e10116e'
       ctx.fill()
     }
-    if (marked && actor.unit) {
+    if ((marked || drag?.candidates.includes(actor.id) || !drag && actor.id === hoverTarget) && actor.unit) {
       ctx.beginPath()
       ctx.ellipse(point.x, point.y, 10, 5, 0, 0, Math.PI * 2)
-      ctx.strokeStyle = '#ffda93'
+      ctx.strokeStyle = marked ? '#ffda93' : '#bdedaa'
       ctx.lineWidth = 2
       ctx.stroke()
     }

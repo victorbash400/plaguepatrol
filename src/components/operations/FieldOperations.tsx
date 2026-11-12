@@ -4,16 +4,17 @@ import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { advance, attack, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canTreat, cancelFoundation, cancelResearch, cancelTraining, capacity, combatProfile, complete, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, formDefense, foundation, lanternRange, operationEnded, order, place, placeWall, placementError, maxHealth, moveTrainingUp, roles, salvage, salvageValue, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, train, trainingAvailability, treat, upgrade, upgrades, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
-import { clampCamera, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
+import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
 import { saveOperation } from './operationSave'
 import { nextFacing, type Facing, mapSize, occupies, origin, project } from './terrain'
 import styles from './FieldOperations.module.css'
 
-type Gesture = { id: number; from: Position; to: Position; kind: 'pan' | 'right' | 'select'; x: number; y: number }
+type SelectionHit = { unit: string } | { asset: string }
+type Gesture = { hit?: SelectionHit; attackTarget?: string; boxed?: boolean; militaryOnly?: boolean; id: number; from: Position; to: Position; kind: 'pan' | 'right' | 'select'; x: number; y: number }
 const entranceLabels = ['South entrance', 'East entrance', 'North entrance', 'West entrance'] as const
-const dragThreshold = 5
+const dragThreshold = 4
 const rightDragThreshold = 9
 const stances = [
   { value: 'hold', label: 'Hold ground', icon: 'stop', detail: 'Defend in range and stay in position' },
@@ -71,8 +72,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const [targetId, setTargetId] = useState<string>()
   const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; facing: Facing; point: Position; wallAnchor?: Position }>()
   const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair'>('select')
+  const recentClick = useRef<{ hit: SelectionHit; at: number; point: Position; count: number }>()
   const [multi, setMulti] = useState(false)
-  const [groundMoves, setGroundMoves] = useState(true)
+  const [groundMoves, setGroundMoves] = useState(false)
   const [query, setQuery] = useState('')
   const buildCatalog = useRef<HTMLDivElement>(null)
   const [card, setCard] = useState<{ entry: CatalogEntry; left: number; bottom: number; unavailable?: string }>()
@@ -218,7 +220,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       const boxes = preview && (anchor ? wallFootprints(state, anchor, preview.point) : [foundation(preview.kind, preview.point, preview.facing)])
       drawOperation(element!, state, view.camera, view.selected, view.targetId,
         boxes && preview ? { boxes, kind: preview.kind, valid: !previewConstructionError(state, boxes, preview.kind) } : undefined,
-        selection?.kind === 'select' && !preview && controls.mode === 'select' ? selection : undefined, hoveredTarget.current, positions)
+        selection?.kind === 'select' && selection.boxed && !preview && controls.mode === 'select'
+          ? { ...selection, candidates: boxedCrew(selection.from, selection.to, selection.militaryOnly) } : undefined, hoveredTarget.current, positions)
     }
     frame = requestAnimationFrame(run)
     return () => cancelAnimationFrame(frame)
@@ -281,19 +284,54 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     }, presentedPositions.current)
   }
 
-  function nearbyUnit(point: Position, includeSelected = true) {
+  function nearbyUnit(point: Position) {
     const viewport = size()
-    let closest = 18
+    let closest = Infinity
     let unit: Operation['crew'][number] | undefined
     for (const candidate of state.crew) {
-      if (!includeSelected && selected.includes(candidate.id)) continue
       const anchor = toScreen(presentedPositions.current.get(candidate.id) ?? candidate, camera, viewport, state.terrain)
-      const distance = Math.hypot(point.x - anchor.x, point.y - (anchor.y - (candidate.hp ? 17 : 7) * camera.zoom))
+      const height = (candidate.hp ? crewHeight : 19) * camera.zoom
+      const dx = point.x - anchor.x
+      const dy = point.y - (anchor.y - height / 2)
+      if (Math.abs(dx) > Math.max(11, 10 * camera.zoom) || Math.abs(dy) > height / 2 + 4) continue
+      const distance = dx * dx + dy * dy
       if (distance >= closest) continue
       closest = distance
       unit = candidate
     }
     return unit
+  }
+
+  function selectionAt(point: Position): SelectionHit | undefined {
+    const unit = nearbyUnit(point)
+    if (unit) return { unit: unit.id }
+    const viewport = size()
+    const threat = pickThreat(state, point, camera, viewport, presentedPositions.current)
+    if (threat) return { asset: threat.id }
+    const ground = worldAt(point)
+    const actor = pickActor(state, ground, true, {
+      x: camera.x + (point.x - viewport.width / 2) / camera.zoom,
+      y: camera.y + (point.y - viewport.height / 2) / camera.zoom,
+    }, presentedPositions.current, true)
+    if (actor) return { asset: actor.id }
+  }
+
+  function boxedCrew(from: Position, to: Position, militaryOnly = false) {
+    const viewport = size()
+    return state.crew.filter(unit => {
+      if (!unit.hp || militaryOnly && unit.role !== 'escort' && unit.role !== 'rifleman') return false
+      const point = toScreen(presentedPositions.current.get(unit.id) ?? unit, camera, viewport, state.terrain)
+      const y = point.y - crewHeight * camera.zoom / 2
+      return point.x >= Math.min(from.x, to.x) && point.x <= Math.max(from.x, to.x)
+        && y >= Math.min(from.y, to.y) && y <= Math.max(from.y, to.y)
+    }).map(unit => unit.id)
+  }
+
+  function applySelection(ids: string[], event: Pick<PointerEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>) {
+    setSelected(current => event.shiftKey ? [...new Set([...current, ...ids])]
+      : event.ctrlKey || event.metaKey ? current.filter(id => !ids.includes(id))
+        : multi && ids.length ? [...new Set([...current, ...ids])] : ids)
+    if (ids.length || !event.shiftKey && !event.ctrlKey && !event.metaKey) setTargetId(undefined)
   }
 
   function contextualAction(point: Position, attackMove = false) {
@@ -332,11 +370,16 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     if (!deploymentStarted.current && state.time === 0 && !ended) resumeOperation()
   }
 
-  function issueAt(point: Position, queued = false, attackMove = false, single = false) {
+  function issueAt(point: Position, queued = false, attackMove = false, single = false, attackTarget?: string) {
     const action = contextualAction(point, attackMove)
     const world = worldAt(point)
     const choose = (ids: string[]) => single ? ids.slice(0, 1) : ids
-    if (mode === 'repair' && (action?.kind !== 'interact' || action.interaction.kind !== 'repair' && action.interaction.kind !== 'build')) {
+    if (attackTarget) {
+      attack(state, choose(selected), { ...world, id: attackTarget }, queued)
+    } else if (mode === 'attack') {
+      if (action?.kind === 'attack') attack(state, choose(action.ids), action.threat, queued)
+      else order(state, choose(selected), { x: Math.floor(world.x), y: Math.floor(world.y) }, undefined, queued, true)
+    } else if (mode === 'repair' && (action?.kind !== 'interact' || action.interaction.kind !== 'repair' && action.interaction.kind !== 'build')) {
       state.message = 'Choose a damaged structure or foundation.'
     } else if (action?.kind === 'attack') attack(state, choose(action.ids), action.threat, queued)
     else if (action?.kind === 'heal') treat(state, choose(action.ids), action.patient, queued)
@@ -414,6 +457,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 
   function pointerDown(event: PointerEvent<HTMLCanvasElement>) {
     if (event.pointerType === 'mouse' && event.button > 2) return
+    if (event.button === 2 && gesture.current?.boxed) {
+      gesture.current = undefined
+      recentClick.current = undefined
+      return
+    }
     clearAim()
     event.currentTarget.focus()
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -427,7 +475,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       }
     }
     const kind = event.button === 2 ? 'right' : event.button === 1 || mode === 'pan' ? 'pan' : 'select'
-    gesture.current = { id: event.pointerId, from: point, to: point, kind, x: camera.x, y: camera.y }
+    gesture.current = { id: event.pointerId, from: point, to: point, kind, x: camera.x, y: camera.y,
+      hit: kind === 'select' && mode === 'select' && !blueprint ? selectionAt(point) : undefined,
+      attackTarget: kind === 'right' && !blueprint && mode !== 'repair' && selected.some(id => state.crew.some(unit => unit.id === id && canAttack(state, unit)))
+        ? pickThreat(state, point, camera, size(), presentedPositions.current)?.id : undefined }
   }
 
   function touchFrame() {
@@ -454,6 +505,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       return
     }
     start.to = point
+    start.militaryOnly = event.altKey
+    if (start.kind === 'select' && Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) start.boxed = true
     if (start.kind === 'right' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > rightDragThreshold) start.kind = 'pan'
     if (start.kind === 'pan') pendingCamera.current = clampCamera({ ...camera,
       x: start.x - (point.x - start.from.x) / camera.zoom, y: start.y - (point.y - start.from.y) / camera.zoom })
@@ -475,7 +528,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const world = worldAt(point)
     if (start.kind === 'right') {
       if (blueprint) { setBlueprint(undefined); return }
-      issueAt(start.from, event.shiftKey || mode === 'queue', event.ctrlKey || event.metaKey, event.altKey)
+      issueAt(start.from, event.shiftKey || mode === 'queue', event.ctrlKey || event.metaKey, event.altKey, start.attackTarget)
       if (mode === 'attack' || mode === 'repair') setMode('select')
       return
     }
@@ -485,47 +538,54 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       confirm(world, event.shiftKey, dragAnchor)
       return
     }
-    if (mode === 'attack') { attack(state, selected, pickThreat(state, point, camera, size(), presentedPositions.current) ?? world, event.shiftKey); setMode('select'); return }
-    if (mode === 'order' || mode === 'queue' || mode === 'repair') {
+    if (mode === 'attack' || mode === 'order' || mode === 'queue' || mode === 'repair') {
       issueAt(point, mode === 'queue' || event.shiftKey, event.ctrlKey || event.metaKey, event.altKey)
       if (mode !== 'queue') setMode('select')
       return
     }
-    if (start.kind === 'select' && Math.hypot(point.x - start.from.x, point.y - start.from.y) > dragThreshold) {
+    if (start.boxed || Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) {
+      recentClick.current = undefined
+      const ids = boxedCrew(start.from, point, event.altKey)
       const viewport = size()
-      const inBox = (position: Position, halfWidth = 0, height = 0) => {
-        const p = toScreen(position, camera, viewport, state.terrain)
-        return p.x + halfWidth >= Math.min(point.x, start.from.x) && p.x - halfWidth <= Math.max(point.x, start.from.x) &&
-          p.y >= Math.min(point.y, start.from.y) && p.y - height <= Math.max(point.y, start.from.y)
+      const assets = state.structures.filter(item => {
+        const p = toScreen({ x: item.x + item.width / 2, y: item.y + item.height / 2 }, camera, viewport, state.terrain)
+        return p.x >= Math.min(point.x, start.from.x) && p.x <= Math.max(point.x, start.from.x)
+          && p.y >= Math.min(point.y, start.from.y) && p.y <= Math.max(point.y, start.from.y)
+      })
+      applySelection(ids, event)
+      if (!ids.length && !event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+        setTargetId((assets.find(item => item.kind === 'lantern' || item.kind === 'gate' || item.kind === 'barrier') ?? assets[0])?.id)
       }
-      const within = state.crew.filter(unit => inBox(presentedPositions.current.get(unit.id) ?? unit, 10 * camera.zoom, (unit.hp ? 32 : 15) * camera.zoom)).map(unit => unit.id)
-      const subtractive = event.ctrlKey || event.metaKey
-      const additive = !subtractive && (event.shiftKey || multi)
-      setSelected(subtractive ? selected.filter(id => !within.includes(id)) : additive ? [...new Set([...selected, ...within])] : within)
-      const asset = !subtractive && !additive && !within.length && [
-        ...state.structures,
-        ...state.cargo,
-        ...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && site.kind !== 'landmark'),
-      ].find(item => inBox({ x: item.x + item.width / 2, y: item.y + item.height / 2 }))
-      setTargetId(asset ? asset.id : undefined)
       return
     }
-    const actor = actorAt(point)
-    const threat = pickThreat(state, point, camera, size(), presentedPositions.current)
-    const hit = actor?.unit ?? ((!actor?.item || actor.item.kind === 'tree' || actor.item.kind === 'prop') && !threat
-      ? nearbyUnit(point, event.ctrlKey || event.metaKey) : undefined)
-    if (hit) {
-      if (event.ctrlKey || event.metaKey) setSelected(selected.filter(id => id !== hit.id))
-      else if (event.shiftKey || multi) setSelected([...new Set([...selected, hit.id])])
-      else setSelected([hit.id])
-      setTargetId(undefined)
-    } else {
-      const target = threat?.id ?? actor?.id ?? targetAt(world)?.id
-      if (event.ctrlKey || event.metaKey || event.shiftKey) return
-      if (!target && selected.length && groundMoves) { issueAt(point, false, false, event.altKey); return }
-      setSelected([])
-      setTargetId(target)
+    const lastClick = recentClick.current
+    const repeat = lastClick && event.timeStamp - lastClick.at < 500
+      && Math.hypot(point.x - lastClick.point.x, point.y - lastClick.point.y) < 8
+    const hit = repeat ? lastClick.hit : start.hit ?? selectionAt(point)
+    if (hit && 'unit' in hit) {
+      const unit = state.crew.find(item => item.id === hit.unit)
+      if (!unit) return
+      const last = recentClick.current
+      const now = event.timeStamp
+      const repeated = last && 'unit' in last.hit && last.hit.unit === unit.id
+        && now - last.at < 500 && Math.hypot(point.x - last.point.x, point.y - last.point.y) < 8
+      const count = repeated ? last.count + 1 : 1
+      recentClick.current = { hit, at: now, point, count }
+      const viewport = size()
+      const ids = count === 1 || !unit.hp ? [unit.id] : state.crew.filter(other => {
+        if (!other.hp || other.role !== unit.role) return false
+        if (event.altKey) return true
+        const p = toScreen(presentedPositions.current.get(other.id) ?? other, camera, viewport, state.terrain)
+        return p.x >= 0 && p.x <= viewport.width && p.y >= 0 && p.y <= viewport.height
+      }).map(other => other.id)
+      applySelection(ids, event)
+      return
     }
+    recentClick.current = undefined
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return
+    if (!hit && selected.length && groundMoves) { issueAt(point, false, false, event.altKey); return }
+    applySelection([], event)
+    setTargetId(hit && 'asset' in hit ? hit.asset : undefined)
   }
 
   function focusPoint(point: Position) {
@@ -546,19 +606,6 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       if (units.length) focusPoint({ x: units.reduce((sum, unit) => sum + unit.x, 0) / units.length,
         y: units.reduce((sum, unit) => sum + unit.y, 0) / units.length })
     }
-  }
-
-  function selectRole(event: { clientX: number; clientY: number }) {
-    if (blueprint || mode !== 'select') return
-    const unit = pickActor(state, worldAt(relative(event)), false, undefined, presentedPositions.current)?.unit
-    if (!unit) return
-    const viewport = size()
-    setSelected(state.crew.filter(other => {
-      if (other.role !== unit.role || !other.hp) return false
-      const point = toScreen(other, camera, viewport, state.terrain)
-      return point.x >= 0 && point.x <= viewport.width && point.y >= 0 && point.y <= viewport.height
-    }).map(other => other.id))
-    setTargetId(undefined)
   }
 
   function moveMinimap(event: PointerEvent<SVGSVGElement>) {
@@ -603,8 +650,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair')) {
       const viewport = size()
       const point = { x: viewport.width / 2, y: viewport.height / 2 }
-      if (mode === 'attack') attack(state, selected, pickThreat(state, point, camera, viewport, presentedPositions.current) ?? worldAt(point))
-      else issueAt(point, mode === 'queue')
+      issueAt(point, mode === 'queue' || event.shiftKey)
       if (mode !== 'queue') setMode('select')
     } else if (/^[1-9]$/.test(key)) {
       if (event.ctrlKey || event.metaKey) groups.current.set(key, selected)
@@ -618,6 +664,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }
 
   function clearSelection() {
+    recentClick.current = undefined
+    gesture.current = undefined
     clearAim()
     setSelected([])
     setTargetId(undefined)
@@ -633,6 +681,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     else if (briefing) setBriefing(false)
     else if (blueprint) setBlueprint(undefined)
     else if (mode !== 'select') setMode('select')
+    else if (gesture.current?.boxed) { gesture.current = undefined; recentClick.current = undefined }
     else clearSelection()
     event.preventDefault()
   }
@@ -716,7 +765,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const visible = mode === 'attack' && action?.kind !== 'attack'
       || mode === 'repair' && (action?.kind !== 'interact' || !['repair', 'build'].includes(action.interaction.kind))
       ? undefined : action
-    hoveredTarget.current = visible?.id ?? state.crew.find(unit => selected.includes(unit.id) && unit.task?.kind === 'attack')?.task?.target
+    const underPointer = pointer && !visible && !gesture.current && mode === 'select' && !blueprint ? selectionAt(pointer.point) : undefined
+    hoveredTarget.current = visible?.id ?? (underPointer && ('unit' in underPointer ? underPointer.unit : underPointer.asset))
+      ?? state.crew.find(unit => selected.includes(unit.id) && unit.task?.kind === 'attack')?.task?.target
     const key = visible ? visible.label + ':' + (visible.id ?? '') : ''
     if (key !== hoverKey.current) {
       hoverKey.current = key
@@ -794,9 +845,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         onPointerLeave={() => { edgeDirection.current = undefined; setHoveredEdges(''); clearAim() }}>
         <canvas ref={canvas} tabIndex={0} aria-label="Field terrain. Use the crew and site lists to issue orders with the keyboard."
           onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerLeave={() => clearAim()} onPointerUp={event => release(event)}
-          onDoubleClick={selectRole}
           onPointerCancel={event => release(event, true)} onLostPointerCapture={event => release(event, true)}
-          onContextMenu={event => event.preventDefault()}
+          onContextMenu={event => {
+            event.preventDefault()
+            if (gesture.current?.boxed) { gesture.current = undefined; recentClick.current = undefined }
+          }}
           onDragOver={event => { if (blueprint) { event.preventDefault(); updateBlueprintPoint(worldAt(relative(event))) } }}
           onDrop={event => { event.preventDefault(); confirm(worldAt(relative(event)), event.shiftKey) }}
           onKeyDown={keyDown} />
@@ -1121,7 +1174,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       <label><input type="checkbox" checked={mode === 'pan'} onChange={event => setMode(event.target.checked ? 'pan' : 'select')} /> Touch pan mode</label>
       <label><input type="checkbox" checked={groundMoves} onChange={event => setGroundMoves(event.target.checked)} /> Left-click empty ground to move</label>
       <label><input type="checkbox" checked={multi} onChange={event => setMulti(event.target.checked)} /> Additive selection</label>
-      <p>Left-drag selects. Ctrl-click removes units. Escape clears selection or cancels placement. Right-click uses the action shown at the cursor. Shift queues. Ctrl+right-click attack-moves. Right-drag pans. J repairs and H stops.</p>
+      <p>Left-drag selects. Shift adds and Ctrl removes units. Click empty ground to clear, or press Escape to cancel placement or clear selection. Right-click uses the action shown at the cursor. Shift queues. Ctrl+right-click attack-moves. Right-drag pans. J repairs and H stops.</p>
     </dialog>
   </section>
 }
