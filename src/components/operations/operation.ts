@@ -2,6 +2,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
+import { engineerSiege } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -1293,7 +1294,7 @@ function finishPursuit(state: Operation, unit: Crew) {
 }
 
 export function combatProfile(state: Operation, role: Role, target?: CombatTarget) {
-  if (target?.id === hostileOutpost.id && role === 'engineer' && hasUpgrade(state, 'breach')) return { range: 3.2, damage: 18, cooldown: 2.8 }
+  if (target?.id === hostileOutpost.id && role === 'engineer' && hasUpgrade(state, 'breach')) return { range: 1.8, damage: 18, cooldown: 2.8 }
   const airborne = target?.id !== hostileOutpost.id && (state.field.threat.art === 'mosquito' || state.field.threat.art === 'tsetse')
   if (role === 'rifleman') return airborne
     ? { range: 6, damage: 5, cooldown: 2.1 }
@@ -1510,7 +1511,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
       } else {
         if (unit.role === 'engineer' && target.id === hostileOutpost.id) {
           const contact = state.time >= pending.releaseAt
-          workCue(state, unit, 'siege', target, Math.max(0, 1 - (pending.releaseAt - state.time) / .8), contact)
+          workCue(state, unit, 'siege', target, Math.max(0, 1 - (pending.releaseAt - state.time) / engineerSiege.windupSeconds), contact)
           if (contact) {
             damageHostile(state, target, damage)
             unit.pendingShot = undefined
@@ -1546,8 +1547,9 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
     const breaching = threat?.id === hostileOutpost.id && unit.role === 'engineer' && hasUpgrade(state, 'breach')
     if (threat && (unit.role === 'rifleman' || breaching)) {
-      const windup = breaching ? .8 : .35
+      const windup = breaching ? engineerSiege.windupSeconds : .35
       unit.pendingShot = { id: 'shot-' + state.nextId++, target: threat.id, releaseAt: Math.round((state.time + windup) * 1000) / 1000 }
+      if (breaching) workCue(state, unit, engineerSiege.clip, threat, 0)
     } else if (threat) {
       damageHostile(state, threat, damage)
       unit.guardUntil = state.time + cooldown
