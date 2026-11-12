@@ -1264,6 +1264,15 @@ function resolveShots(state: Operation) {
   })
 }
 
+export function riflemanRecovery(state: Operation, unit: Crew) {
+  if (unit.role !== 'rifleman' || !unit.hp || unit.path.length || unit.pendingShot || unit.strikeAt === undefined || !unit.strikeTarget) return
+  const age = Math.round((state.time - unit.strikeAt) * 1000)
+  if (age < 0 || state.time >= (unit.guardUntil ?? 0)) return
+  const facing = spriteFacing(unit, unit.strikeTarget)
+  if (age < 400) return { clip: 'fire' as const, facing, frame: Math.floor(age / 50) }
+  if (age < 1000) return { clip: 'reload' as const, facing, frame: Math.floor((age - 400) / 100) }
+}
+
 function wardThreats(state: Operation, delta: number, airborne: boolean) {
   resolveShots(state)
   for (const unit of state.crew) {
@@ -1288,6 +1297,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         unit.guardUntil = state.time + cooldown
         unit.strikeAt = state.time
         unit.strikeTarget = { x: target.x, y: target.y }
+        unit.facing = spriteFacing(unit, target)
         continue
       }
     }

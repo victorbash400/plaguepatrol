@@ -1116,6 +1116,7 @@ assert.ok(saveOperation('old-roster', migrated))
 assert.deepEqual(restoreOperation('old-roster', migration.field).crew, migrated.crew)
 console.log('Verified all legacy role mappings, preserved orders and health, original queue refunds, and Nurse Clinic construction.')
 
+const { riflemanRecovery } = await import('../src/components/operations/operation')
 const timedFight = deployOperation(createOperation(trainingFields[2]))
 const marksman = timedFight.crew.find(unit => unit.role === 'rifleman')!
 for (const unit of timedFight.crew) unit.stance = 'passive'
@@ -1129,14 +1130,21 @@ stopOrders(timedFight, [marksman.id])
 for (let i = 0; i < 10; i++) advance(timedFight, .05)
 assert.equal(timedEnemy.hp, 24)
 assert.equal(timedFight.shots.length, 0)
+assert.equal(riflemanRecovery(timedFight, marksman), undefined)
 attack(timedFight, [marksman.id], timedEnemy)
 for (let i = 0; i < 8; i++) advance(timedFight, .05)
 assert.equal(timedFight.shots.length, 1)
 assert.equal(timedEnemy.hp, 24)
+assert.deepEqual(riflemanRecovery(timedFight, marksman), { clip: 'fire', frame: 0, facing: 7 })
 stopOrders(timedFight, [marksman.id])
 assert.ok(saveOperation('shot-in-flight', timedFight))
 const restoredShot = restoreOperation('shot-in-flight', timedFight.field)
+const restoredMarksman = restoredShot.crew.find(unit => unit.id === marksman.id)!
 for (let i = 0; i < 25; i++) {
+  const recovery = riflemanRecovery(timedFight, marksman)
+  assert.deepEqual(riflemanRecovery(restoredShot, restoredMarksman), recovery)
+  if (i < 8) assert.equal(recovery?.frame, i)
+  if (i >= 8 && i < 20) assert.deepEqual(recovery, { clip: 'reload', frame: Math.floor((i - 8) / 2), facing: 7 })
   advance(timedFight, .05)
   advance(restoredShot, .05)
 }

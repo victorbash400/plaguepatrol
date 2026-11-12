@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, maxHealth, roles, swarmSchedule, turretProfile, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 
 export type Camera = Position & { zoom: number }
@@ -370,7 +370,7 @@ function riflemanMuzzle(state: Operation, from: Position, to: Position, anchor: 
   return { x: anchor.x + (x - 64) * atlasScale, y: anchor.y + (y - 106) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload', point: Position, row: number, frame: number) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== 1024 || image.naturalHeight !== 1024) return
   return {
@@ -387,6 +387,19 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
   const cue = activeWorkCue(state, unit)
   if (unit.role === 'rifleman') {
+    const recovery = riflemanRecovery(state, unit)
+    if (recovery) {
+      if (recovery.clip === 'reload') {
+        const pose = characterAtlas('rifleman', 'reload', point, recovery.facing, recovery.frame)
+        if (pose) return pose
+      } else {
+        const pose = characterAtlas('rifleman', 'aim', point, recovery.facing, Number(airborneThreat(state)))
+        if (pose) {
+          const recoil = [1, .96, .91, .92, .94, .96, .98, 1][recovery.frame]
+          return { ...pose, y: point.y + (pose.y - point.y) * recoil, height: pose.height * recoil }
+        }
+      }
+    }
     const aim = unit.pendingShot && state.wraiths.find(threat => threat.id === unit.pendingShot?.target)
     const target = strike ? unit.strikeTarget : aim
     if (target) {
@@ -798,8 +811,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     }
     const unit = actor.unit
     if (unit?.hp) {
-      if (unit.strikeAt !== undefined && state.time - unit.strikeAt < .24) {
-        const strength = 1 - (state.time - unit.strikeAt) / .24
+      const flashTime = unit.role === 'rifleman' ? .1 : .24
+      if (unit.strikeAt !== undefined && state.time - unit.strikeAt < flashTime) {
+        const strength = 1 - (state.time - unit.strikeAt) / flashTime
         const target = unit.strikeTarget && project(unit.strikeTarget, state.terrain)
         const ranged = unit.role === 'rifleman'
         const { x, y } = ranged && unit.strikeTarget ? riflemanMuzzle(state, unit, unit.strikeTarget, point)
