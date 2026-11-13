@@ -168,7 +168,8 @@ water.waitFor(() => {
 console.log('Completed cholera from clean deployment with commissioned safe water and district service.')
 
 const { trainingFields } = await import('../src/components/operations/geography')
-const { deployOperation, formDefense, clinicPatientScenes, healAndProtect, protectedClinic, shelterPatient } = await import('../src/components/operations/operation')
+const { deployOperation, formDefense, clinicPatientScenes, clinicStaffed, healAndProtect, produce, protectedClinic, shelterPatient, stopOrders } = await import('../src/components/operations/operation')
+const { accessCells } = await import('../src/components/operations/terrain')
 const { saveOperation, restoreOperation } = await import('../src/components/operations/operationSave')
 const missionCheckpoints = new Map<string, string>()
 Object.defineProperty(globalThis, 'localStorage', { value: {
@@ -179,19 +180,37 @@ const careExercise = deployOperation(createOperation(trainingFields.find(field =
 const careNurse = careExercise.crew.find(unit => unit.role === 'nurse')!
 const careRifleman = careExercise.crew.find(unit => unit.role === 'rifleman')!
 const patientHome = careExercise.terrain.sites.find(site => site.id === healAndProtect.patientDistrict)!
+const herbPatch = careExercise.terrain.sites.find(site => site.id === 'herbs')!
 assert.ok(shelterPatient(careExercise))
 assert.equal(place(careExercise, 'clinic', foundation('clinic', { x: 58, y: 76 }, 0), [careNurse.id]), '')
 const careStages = new Set<string>()
 const careSupplies = careExercise.stock[1]
-let dispatched = false
+let nextCareOrder: 'forage' | 'staff' | 'produce' | 'escort' | 'done' = 'forage'
 let sawRaid = false
 let careReplay: typeof careExercise | undefined
-for (let step = 0; step < 4200 && !careExercise.outcome; step++) {
+for (let step = 0; step < 5200 && !careExercise.outcome; step++) {
   const clinic = protectedClinic(careExercise)
-  if (clinic && !dispatched) {
-    order(careExercise, [careNurse.id], patientHome, patientHome)
+  if (clinic && nextCareOrder === 'forage') {
+    order(careExercise, [careNurse.id], herbPatch, herbPatch)
     formDefense(careExercise, [careRifleman.id])
-    dispatched = true
+    nextCareOrder = 'staff'
+  }
+  if (clinic && nextCareOrder === 'staff' && careExercise.herbs >= 6) {
+    stopOrders(careExercise, [careNurse.id])
+    for (const access of accessCells(clinic)) {
+      if (clinicStaffed(careExercise, clinic)) break
+      order(careExercise, [careNurse.id], access)
+      if (careNurse.path.length) break
+    }
+    nextCareOrder = 'produce'
+  }
+  if (clinic && nextCareOrder === 'produce' && clinicStaffed(careExercise, clinic)) {
+    produce(careExercise, clinic, 'relief')
+    nextCareOrder = 'escort'
+  }
+  if (nextCareOrder === 'escort' && careExercise.reliefPacks === 3) {
+    order(careExercise, [careNurse.id], patientHome, patientHome)
+    nextCareOrder = 'done'
   }
   advance(careExercise, .05)
   if (careReplay) {
@@ -214,7 +233,9 @@ assert.ok(careReplay?.outcome)
 assert.deepEqual(careReplay.timeline, careExercise.timeline)
 assert.equal(careExercise.served, 1)
 assert.equal(careExercise.hold, healAndProtect.defenseSeconds)
-assert.equal(careExercise.stock[1], careSupplies - 2)
+assert.equal(careExercise.stock[1], careSupplies - 6)
+assert.equal(careExercise.herbs, 3)
+assert.equal(careExercise.reliefPacks, 3)
 assert.equal(shelterPatient(careExercise), undefined)
 for (const stage of ['escort', 'admit', 'resting', 'discharge']) assert.ok(careStages.has(stage), stage)
-console.log('Completed Heal & Protect from deployment through escort, admission, defense and discharge.')
+console.log('Completed Heal & Protect from deployment through herb delivery, staffed Relief Pack production, escort, admission, defense and discharge.')
