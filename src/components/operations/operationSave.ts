@@ -6,7 +6,7 @@ import { nurseProtection, walkCycle } from './spriteAtlas'
 import { layouts, type Layout } from './geography'
 import { floodLowCrossing, mapSize, occupies, tileIndex } from './terrain'
 
-const coordinate = z.number().min(0).max(mapSize - .01)
+const coordinate = z.number().min(0).lt(mapSize)
 const point = z.object({ x: coordinate, y: coordinate })
 const cell = z.object({ x: coordinate.int(), y: coordinate.int() })
 const role = z.enum(Object.keys(roles) as (keyof typeof roles)[])
@@ -52,7 +52,7 @@ const checkpoint = z.object({
   difficulty: z.enum(Object.keys(difficulties) as Difficulty[]).default('standard'),
   layout: z.enum(Object.keys(layouts) as Layout[]).default('legacy'),
   state: z.object({
-    stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), protectionDoses: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
+    stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), protectionDoses: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(mapSize ** 2),
     caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64), herbs: quantity.default(36) }), timber: z.record(z.string(), quantity.max(48)).default({}),
     clearedResourceSites: z.array(id).max(mapSize ** 2).optional(),
     exploration: z.string().length(explorationSaveLength).regex(/^[A-Za-z0-9+/]+$/).optional().catch(undefined),
@@ -60,16 +60,16 @@ const checkpoint = z.object({
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
     served: quantity.default(0), deliveries: quantity.default(0), relief: z.boolean().default(false),
     emergencyDrop: z.boolean().default(false), shortageSince: seconds.optional(), upgraded: z.boolean(),
-    districts: z.array(z.object({ id, fleaControlled: z.boolean().default(false), lotHeld: z.boolean().optional(), replacementDelivered: z.boolean().optional(), outreach: seconds.max(210).optional(), immunizationDue: seconds.optional(), habitat: seconds.max(150).default(0), pressure: seconds.max(100), coverage: seconds.max(240), trust: seconds.max(100), referrals: quantity.max(6) })).min(2).max(3),
+    districts: z.array(z.object({ id, fleaControlled: z.boolean().default(false), lotHeld: z.boolean().optional(), replacementDelivered: z.boolean().optional(), outreach: seconds.max(210).optional(), immunizationDue: seconds.optional(), habitat: seconds.max(150).default(0), pressure: seconds.max(100), coverage: seconds.max(240), trust: seconds.max(100), referrals: quantity })).min(2).max(3),
     cargo: z.array(cell.extend({
       id, name: z.literal('Dropped field cargo'), kind: z.literal('cargo'), art: z.literal('supplies'),
       width: z.literal(1), height: z.literal(1), resource: quantity.max(3), material: material.optional(), amount: quantity.min(1),
-    })).max(1000).default([]),
+    })).default([]),
     outpost: cell.extend({ id: z.literal(hostileOutpost.id), hp: seconds.max(hostileOutpost.hp), nextShotAt: seconds }).optional(),
     shotImpacts: z.array(point.extend({
       at: seconds, target: z.enum(['crew', 'ground', 'air', 'outpost']), hostile: z.boolean(),
     })).default([]).catch([]),
-    shots: z.array(z.object({ airborne: z.boolean().optional(), hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
+    shots: z.array(z.object({ airborne: z.boolean().optional(), hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
     message: z.string().max(500),
   }),

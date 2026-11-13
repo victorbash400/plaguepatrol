@@ -1653,7 +1653,7 @@ function hurtCrew(state: Operation, unit: Crew, damage: number) {
   unit.morale = Math.max(0, unit.morale - 2)
   if (unit.hp) return
   const interrupted = unit.task?.kind === 'referral' && state.districts.find(district => district.id === unit.task?.district)
-  if (interrupted) interrupted.referrals = Math.min(6, interrupted.referrals + 1)
+  if (interrupted) interrupted.referrals++
   dropCargo(state, unit)
   unit.task = undefined
   unit.path = []
@@ -2174,7 +2174,7 @@ export function advance(state: Operation, delta: number) {
         state.surveyed.push(target.id)
         if (!state.prevention.duration && state.surveyed.length === 1) {
           const district = state.districts.find(item => item.id === districtForSite(target.id))
-          if (district) district.referrals++
+          if (district) district.referrals = Math.max(1, district.referrals)
         }
         fieldEvent(state, ('name' in target ? target.name : 'Field site') + ' surveyed.')
       }
@@ -2430,7 +2430,7 @@ export function advance(state: Operation, delta: number) {
         : state.prevention.pathway === 'food' && district.lotHeld ? -1 : state.prevention.pathway === 'container' && district.coverage > 0 ? -1 : exposed ? 3 : 0
       district.pressure = Math.min(100, Math.max(0, district.pressure + change - (district.habitat > 0 ? 1 : 0)))
     }
-    if (district.pressure > 40 && Math.floor(previous / 20) !== Math.floor(state.time / 20)) district.referrals = Math.min(6, district.referrals + 1)
+    if (district.referrals < 6 && district.pressure > 40 && Math.floor(previous / 20) !== Math.floor(state.time / 20)) district.referrals++
   }
   checkRelief(state, previous)
   const ready = state.surveyed.length >= state.districts.length && state.structures.some(careFacility)

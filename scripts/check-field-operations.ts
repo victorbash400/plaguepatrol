@@ -67,6 +67,36 @@ assert.equal(restoreOperation('patrol-a', field).walk[tileIndex(83, 81)], false)
 assert.equal(restoreOperation('patrol-b', field).structures.length, 0)
 console.log('Verified flood rerouting and account-scoped checkpoint restore.')
 
+const longMission = createOperation(field)
+const edge = 143.995
+Object.assign(longMission.crew[0], { x: edge, y: 70.5, hp: 19 })
+longMission.time = 500
+longMission.districts[0].referrals = 6
+const courier = longMission.crew[4]
+courier.hp = 1
+courier.task = { kind: 'referral', target: 'disabled-clinic', district: longMission.districts[0].id, elapsed: 0 }
+longMission.shots.push({
+  id: 'checkpoint-counterfire', hostile: true, from: { x: courier.x - 2, y: courier.y }, to: courier,
+  target: courier.id, launchedAt: 499.8, impactAt: 500.05, damage: 1,
+})
+advance(longMission, .05)
+assert.equal(longMission.districts[0].referrals, 7)
+assert.equal(courier.hp, 0)
+longMission.structures.push(...Array.from({ length: 301 }, (_, index) => ({
+  id: 'wall-' + index, kind: 'barrier' as const,
+  x: 15 + index % 40, y: 30 + Math.floor(index / 40), width: 1, height: 1,
+  work: 10, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: false,
+})))
+assert.ok(saveOperation('long-mission', longMission))
+const resumedLongMission = restoreOperation('long-mission', field)
+assert.equal(resumedLongMission.time, longMission.time)
+assert.equal(resumedLongMission.crew[0].x, edge)
+assert.equal(resumedLongMission.crew[4].hp, 0)
+assert.equal(resumedLongMission.structures.length, 301)
+assert.equal(resumedLongMission.districts[0].referrals, 7)
+assert.equal(resumedLongMission.shots.length, 0)
+console.log('Verified map-edge coordinates, large defenses and interrupted referrals survive checkpoint restore.')
+
 const investigation = createOperation({ ...field, diseaseId: 'shamonda' })
 assert.equal(investigation.prevention.lead, 'nurse')
 assert.equal(investigation.prevention.duration, 0)
