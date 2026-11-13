@@ -3,7 +3,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
-import { engineerSiege, nurseBuild, nurseProtection, patientAdmission, riflemanShot, walkCycle } from './spriteAtlas'
+import { engineerSiege, nurseBuild, nurseProtection, patientAdmission, patientCare, reactionCycle, riflemanShot, walkCycle, workCycles } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -1021,7 +1021,7 @@ export function useReliefPack(state: Operation, clinic: Building) {
   return true
 }
 
-const treatmentSeconds = 1.5
+const treatmentSeconds = workCycles.treat.seconds
 
 export function clinicKitTreatment(state: Operation, clinic: Building) {
   return state.crew.find(unit => unit.hp > 0 && !unit.retreat && unit.task?.kitClinic === clinic.id)?.task
@@ -1284,8 +1284,8 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
     return
   }
   if (!serviceTurn(state, unit, depotSlots(depot), other => other.depot === depot.id)) return
-  workCue(state, unit, 'unload', center(depot), task.elapsed / 2, task.elapsed >= 2)
-  if (task.elapsed < 2) return
+  workCue(state, unit, 'unload', center(depot), task.elapsed / workCycles.unload.seconds, task.elapsed >= workCycles.unload.seconds)
+  if (task.elapsed < workCycles.unload.seconds) return
   const load = unit.load!
   if (load.resource === 3) state.herbs += load.amount
   else state.stock[load.resource] += load.amount
@@ -1356,17 +1356,17 @@ export function shelterPatient(state: Operation): ClinicPatient | undefined {
   if (!isCareExercise(state) || !state.districts.some(district => district.id === healAndProtect.patientDistrict && district.referrals > 0)) return
   const home = entity(state, healAndProtect.patientDistrict)
   const step = home && accessCells(home).find(point => inside(point) && state.walk[tileIndex(point.x, point.y)])
-  if (step) return { stage: 'waiting', anchor: { x: step.x + .5, y: step.y + .5 }, facing: 0, frame: Math.floor(state.time * 2) % 4 }
+  if (step) return { stage: 'waiting', anchor: { x: step.x + .5, y: step.y + .5 }, facing: 0, frame: Math.floor(state.time * 1000 / patientCare.frameMs) % patientCare.frames }
 }
 
 export function clinicPatientScenes(state: Operation, item: Building): ClinicPatient[] {
-  if (!careFacility(item) || (!item.patients && state.time - (item.dischargedAt ?? -Infinity) >= 1.5)) return []
+  if (!careFacility(item) || (!item.patients && state.time - (item.dischargedAt ?? -Infinity) >= patientCare.dischargeSeconds)) return []
   const entrance = [...entranceCells(item), ...accessCells(item)].find(cell => state.walk[tileIndex(cell.x, cell.y)])
   if (!entrance) return []
   const bedside = item.admission?.to ?? { x: entrance.x + .5, y: entrance.y + .5 }
   const sinceDischarge = state.time - (item.dischargedAt ?? -Infinity)
   const room = center(item)
-  const exit = sinceDischarge < 1.5 ? accessCells({ x: Math.floor(bedside.x), y: Math.floor(bedside.y), width: 1, height: 1 })
+  const exit = sinceDischarge < patientCare.dischargeSeconds ? accessCells({ x: Math.floor(bedside.x), y: Math.floor(bedside.y), width: 1, height: 1 })
     .filter(cell => state.walk[tileIndex(cell.x, cell.y)])
     .map(cell => ({ x: cell.x + .5, y: cell.y + .5 }))
     .sort((a, b) => Math.hypot(b.x - room.x, b.y - room.y) - Math.hypot(a.x - room.x, a.y - room.y))
@@ -1389,10 +1389,10 @@ export function clinicPatientScenes(state: Operation, item: Building): ClinicPat
         frame: Math.floor(admissionAgeMs * patientAdmission.frames / patientAdmission.durationMs),
       })
     }
-    else if (item.care > 0) scenes.push({ stage: 'resting', anchor: bedside, facing: 0, frame: Math.floor(item.care * 2) % 4 })
-    else scenes.push({ stage: 'waiting', anchor: bedside, facing: 0, frame: Math.floor(state.time * 2) % 4 })
+    else if (item.care > 0) scenes.push({ stage: 'resting', anchor: bedside, facing: 0, frame: Math.floor(item.care * 1000 / patientCare.frameMs) % patientCare.frames })
+    else scenes.push({ stage: 'waiting', anchor: bedside, facing: 0, frame: Math.floor(state.time * 1000 / patientCare.frameMs) % patientCare.frames })
   }
-  if (sinceDischarge < 1.5) scenes.push(discharge(bedside, exit, sinceDischarge / 1.5))
+  if (sinceDischarge < patientCare.dischargeSeconds) scenes.push(discharge(bedside, exit, sinceDischarge / patientCare.dischargeSeconds))
   return scenes
 }
 
@@ -1614,9 +1614,10 @@ function fireOutpost(state: Operation) {
 }
 
 export function crewReaction(state: Operation, unit: Crew) {
+  const { hit, downed } = reactionCycle
   const elapsed = unit.hitAt === undefined ? Infinity : Math.round((state.time - unit.hitAt) * 1000)
-  if (!unit.hp) return { clip: 'downed' as const, frame: Math.min(3, Math.floor(Math.max(0, elapsed) / 100)) }
-  if (elapsed >= 0 && elapsed < 200) return { clip: 'hit' as const, frame: Math.floor(elapsed / 50) }
+  if (!unit.hp) return { clip: 'downed' as const, frame: Math.min(downed.frames - 1, Math.floor(Math.max(0, elapsed) / downed.frameMs)) }
+  if (elapsed >= 0 && elapsed < hit.frames * hit.frameMs) return { clip: 'hit' as const, frame: Math.floor(elapsed / hit.frameMs) }
 }
 
 export function riflemanRecovery(state: Operation, unit: Crew) {
@@ -2064,7 +2065,7 @@ export function advance(state: Operation, delta: number) {
       if (!canBuild(unit, target.kind) || !nearService(target, unit)) { unit.task = undefined; continue }
       const count = working.get(target.id) ?? 0
       const medical = unit.role === nurseBuild.actor
-      const cycle = medical ? nurseBuild.cycleSeconds : .6
+      const cycle = medical ? nurseBuild.cycleSeconds : workCycles.build.seconds
       const contactOffset = medical ? cycle * nurseBuild.contactFrame / nurseBuild.frames : 0
       const beat = (elapsed: number) => Math.floor((elapsed - contactOffset + 1e-9) / cycle)
       const phase = task.elapsed % cycle / cycle
@@ -2098,8 +2099,8 @@ export function advance(state: Operation, delta: number) {
     }
     if (task.kind === 'activate' && 'active' in target) {
       if (target.active || !complete(target) || !nearService(target, unit)) { unit.task = undefined; continue }
-      const contact = task.elapsed + 1e-9 >= 12
-      workCue(state, unit, 'activate', center(target), task.elapsed / 12, contact)
+      const contact = task.elapsed + 1e-9 >= workCycles.activate.seconds
+      workCue(state, unit, 'activate', center(target), task.elapsed / workCycles.activate.seconds, contact)
       if (!contact) continue
       target.active = true
       state.message = buildings[target.kind].name + ' is ready to serve the district.'
@@ -2126,8 +2127,8 @@ export function advance(state: Operation, delta: number) {
     }
     if (task.kind === 'repair' && 'integrity' in target) {
       if (!nearService(target, unit) || !state.stock[0] || target.integrity >= 100) { unit.task = undefined; continue }
-      if (task.elapsed < 2) {
-        workCue(state, unit, 'repair', center(target), task.elapsed / 2)
+      if (task.elapsed < workCycles.repair.seconds) {
+        workCue(state, unit, 'repair', center(target), task.elapsed / workCycles.repair.seconds)
         continue
       }
       if (!target.integrity && target.kind === 'barrier' && state.crew.some(crew => occupies(target, crew))) continue
@@ -2323,7 +2324,7 @@ export function advance(state: Operation, delta: number) {
     state.hold = underCare ? Math.min(healAndProtect.defenseSeconds, Math.round((state.hold + delta) * 1_000_000) / 1_000_000) : 0
     const raidResolved = !state.wraiths.length && (state.outpost?.hp === 0 || state.time >= (swarmSchedule(state)?.first ?? Infinity))
     state.outcome = state.hold >= healAndProtect.defenseSeconds && state.served > 0 && raidResolved
-      && state.structures.every(item => item.dischargedAt === undefined || state.time - item.dischargedAt >= 1.5)
+      && state.structures.every(item => item.dischargedAt === undefined || state.time - item.dischargedAt >= patientCare.dischargeSeconds)
     if (state.outcome) fieldEvent(state, 'The patient was discharged and the Clinic held.')
     checkRelief(state, previous)
     return

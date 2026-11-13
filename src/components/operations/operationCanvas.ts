@@ -3,7 +3,7 @@ import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientBedAnchor, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
+import { atlasAttachment, atlasCell, type AtlasActor, type AtlasClip, crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientCare, reactionCycle, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame, workCycles } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -381,24 +381,33 @@ function airborneStrike(state: Operation, unit: Operation['crew'][number]) {
   return isAirborneTarget(state, target && outpost && target.x === outpost.x && target.y === outpost.y ? outpost.id : undefined)
 }
 
-function riflemanMuzzle(airborne: boolean, from: Position, to: Position, anchor: Position) {
-  const [x, y] = riflemanShot.muzzles[Number(airborne)][spriteFacing(from, to)]
-  return { x: anchor.x + (x - spriteAtlas.anchor.x) * atlasScale, y: anchor.y + (y - spriteAtlas.anchor.y) * atlasScale }
+function projectedAttachment(anchor: Position, attachment: Position) {
+  return {
+    x: anchor.x + (attachment.x - spriteAtlas.anchor.x) * atlasScale,
+    y: anchor.y + (attachment.y - spriteAtlas.anchor.y) * atlasScale,
+  }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'idle' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air' | 'admit', point: Position, row: number, frame: number, anchor: Position = spriteAtlas.anchor) {
+function riflemanMuzzle(airborne: boolean, from: Position, to: Position, anchor: Position) {
+  const muzzle = atlasAttachment('rifleman', riflemanShot.fireClips[Number(airborne)], 'muzzle', spriteFacing(from, to))
+  return muzzle ? projectedAttachment(anchor, muzzle) : anchor
+}
+
+function characterAtlas(role: AtlasActor, clip: AtlasClip, point: Position, row: number, frame: number) {
+  const cell = atlasCell(role, clip, row, frame)
+  if (!cell) return
+  const { anchor, ...source } = cell
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
     image, x: point.x - anchor.x * atlasScale, y: point.y - anchor.y * atlasScale,
-    width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false,
-    source: { x: frame * atlasTile, y: row * atlasTile, width: atlasTile, height: atlasTile },
+    width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false, source,
   }
 }
 
 function patientAnimation(patient: Pick<ClinicPatient, 'facing' | 'frame'> & { stage?: ClinicPatient['stage'] }, point: Position) {
   if (patient.stage === 'waiting' || patient.stage === 'resting') {
-    return characterAtlas('patient', 'care', point, 0, patient.frame + (patient.stage === 'resting' ? 4 : 0), patientBedAnchor)
+    return characterAtlas('patient', 'care', point, 0, patient.frame + (patient.stage === 'resting' ? patientCare.recoveryColumn : 0))
   }
   if (patient.stage === 'admit') {
     return characterAtlas(patientAdmission.actor, patientAdmission.clip, point, patient.facing, patient.frame)
@@ -434,7 +443,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     sprite(`${unit.role}-atlas-reaction`)
     const reaction = crewReaction(state, unit)
     if (reaction) {
-      const frame = reaction.frame + (reaction.clip === 'downed' ? 4 : 0)
+      const frame = reaction.frame + reactionCycle[reaction.clip].firstColumn
       const pose = characterAtlas(unit.role, 'reaction', point, facing, frame)
       if (pose) return pose
     }
@@ -464,26 +473,27 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
   if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'harvest')) {
     const treating = cue.kind !== 'harvest'
-    const phase = treating ? cue.phase : (cue.phase * 3) % 1
+    const phase = treating ? cue.phase : (cue.phase * workCycles.gather.repeats) % 1
     const frame = cue.contact ? (treating ? 7 : 6) : Math.min(treating ? 6 : 7, Math.floor(phase * (treating ? 7 : 8)))
     const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
     if (pose) return pose
   }
   if (unit.role === 'engineer' && (cue?.kind === 'build' || cue?.kind === 'repair' || cue?.kind === 'activate')) {
     const activating = cue.kind === 'activate'
-    const phase = activating ? (cue.phase * 3) % 1 : cue.phase
-    const frames = activating ? 6 : 8
+    const phase = activating ? (cue.phase * workCycles.activate.repeats) % 1 : cue.phase
+    const frames = activating ? workCycles.activate.frames : workCycles.build.frames
     const frame = cue.contact ? frames - 1 : Math.min(frames - 2, Math.floor(phase * (frames - 1)))
     const pose = characterAtlas('engineer', activating ? 'activate' : 'build', point, facing, frame)
     if (pose) return pose
   }
   if (unit.role === 'gatherer') {
     if (cue?.kind === 'unload') {
-      const frame = cue.contact ? 3 : Math.min(2, Math.floor(cue.phase * 3))
+      const last = workCycles.unload.frames - 1
+      const frame = cue.contact ? last : Math.min(last - 1, Math.floor(cue.phase * last))
       const pose = characterAtlas('gatherer', 'unload', point, facing, frame)
       if (pose) return pose
     } else if (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest') {
-      const phase = (cue.phase * 3) % 1
+      const phase = (cue.phase * workCycles.gather.repeats) % 1
       const frame = cue.contact ? 7 : Math.min(6, Math.floor(phase * 7))
       const pose = characterAtlas('gatherer', cue.kind, point, facing, frame)
       if (pose) return pose
@@ -518,7 +528,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
   if (cue) {
     flip = cue.target.x - cue.target.y < unit.x - unit.y
-    if ((cue.kind === 'build' || cue.kind === 'repair') && (cue.contact || (cue.phase * 3) % 1 > .35)) {
+    if ((cue.kind === 'build' || cue.kind === 'repair') && (cue.contact || (cue.phase * workCycles.gather.repeats) % 1 > .35)) {
       const pose = spriteBounds(`work-${unit.role}`, point, crewHeight + 7, flip)
       if (pose) return pose
     }
@@ -532,16 +542,18 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
 }
 
-function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>, facing: number) {
+function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>, unit: Operation['crew'][number], animated: boolean) {
   const target = project(cue.target, state.terrain)
   const direction = target.x < point.x ? -1 : 1
-  const hand = point.x + direction * 12
+  const facing = unit.facing ?? 0
+  const clip = cue.kind === 'repair' ? 'build' : cue.kind === 'heal' ? 'treat' : cue.kind
+  const contact = animated && cue.contact && (clip === 'build' || clip === 'siege' || clip === 'treat')
+    ? atlasAttachment(unit.role, clip, clip === 'treat' ? 'patientContact' : 'toolContact', facing) : undefined
+  const hand = contact ? projectedAttachment(point, contact) : { x: point.x + direction * 12, y: point.y - 10 }
   const age = state.time - cue.at
   const phase = cue.contact ? Math.min(1, age / .2) : (cue.phase * 4) % 1
   if (cue.kind === engineerSiege.clip && cue.contact) {
-    const contact = engineerSiege.contactPoints[facing]
-    const x = point.x + (contact.x - spriteAtlas.anchor.x) * atlasScale
-    const y = point.y + (contact.y - spriteAtlas.anchor.y) * atlasScale
+    const { x, y } = hand
     ctx.strokeStyle = `rgba(255, 192, 121, ${1 - phase})`
     ctx.lineWidth = 1.2
     ctx.beginPath()
@@ -571,8 +583,9 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
     const art = treating ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
     const image = sprite(art)
     if (image.complete && image.naturalWidth) {
-      const x = treating && cue.contact ? target.x : hand
-      const y = treating && cue.contact ? target.y - 20 : point.y - 18 - 4 * Math.sin(phase * Math.PI)
+      const effect = contact ? hand : { x: target.x, y: target.y - 20 }
+      const x = treating && cue.contact ? effect.x : hand.x
+      const y = treating && cue.contact ? effect.y : point.y - 18 - 4 * Math.sin(phase * Math.PI)
       ctx.drawImage(image, x - 7, y - 7, 14, 14)
     }
     return
@@ -580,7 +593,7 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
   if (cue.kind === 'chop' || cue.kind === 'mine') {
     const swing = (phase - .5) * 2
     ctx.save()
-    ctx.translate(hand, point.y - 19)
+    ctx.translate(hand.x, point.y - 19)
     ctx.scale(direction, 1)
     ctx.rotate(swing)
     ctx.fillStyle = '#98704a'
@@ -593,7 +606,7 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
   if (cue.contact) {
     ctx.fillStyle = `rgba(235, 192, 132, ${(1 - phase) * .8})`
     for (let index = 0; index < 3; index++) {
-      ctx.fillRect(hand + direction * index * 4, point.y - 10 - phase * 9 - index * 2, 2, 2)
+      ctx.fillRect(hand.x + direction * index * 4, hand.y - phase * 9 - index * 2, 2, 2)
     }
   }
 }
@@ -970,7 +983,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       const gathering = unit.role === 'gatherer' && (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest')
         && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)
       if (cue && !unloading && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
-        drawWorkCue(ctx, state, point, cue, unit.facing ?? 0)
+        const contactClip = cue.kind === 'heal' ? 'treat' : cue.kind === 'repair' ? 'build' : cue.kind
+        const animated = cue.contact && animation?.source && ['build', 'treat', 'siege'].includes(contactClip) && animation.image === sprite(`${unit.role}-atlas-${contactClip}`)
+        drawWorkCue(ctx, state, point, cue, unit, !!animated)
       }
       const protectedCrew = isProtected(state, unit)
       if (protectedCrew || vaccineTargets?.has(unit.id)) {
