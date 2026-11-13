@@ -1090,6 +1090,40 @@ assert.equal(economy.walk[tileIndex(tree.x, tree.y)], true)
 assert.ok(saveOperation('timber-test', economy))
 assert.ok(!restoreOperation('timber-test', economy.field).terrain.sites.some(site => site.id === tree.id))
 
+const treeOrders = deployOperation(createOperation(trainingFields[2]))
+const rallyTree = treeOrders.terrain.sites.find(site => site.id === tree.id)!
+const treePost = treeOrders.structures.find(item => item.kind === 'command')!
+const treeWorker = treeOrders.crew[0]
+assert.ok(setRally(treeOrders, treePost, rallyTree, rallyTree))
+order(treeOrders, [treeWorker.id], { x: 60, y: 82 })
+order(treeOrders, [treeWorker.id], rallyTree, rallyTree, true)
+assert.equal(treeWorker.orders?.[0].target, rallyTree.id)
+assert.ok(saveOperation('tree-targets', treeOrders))
+const treeSaveKey = 'plaguepatrol:operation:' + JSON.stringify(['tree-targets', treeOrders.field.id])
+const oldTreeSave = JSON.parse(localStorage.getItem(treeSaveKey)!)
+delete oldTreeSave.state.clearedResourceSites
+localStorage.setItem(treeSaveKey, JSON.stringify(oldTreeSave))
+const restoredTrees = restoreOperation('tree-targets', treeOrders.field)
+assert.equal(restoredTrees.terrain.sites.some(site => site.id === rallyTree.id), true)
+assert.equal(restoredTrees.walk[tileIndex(rallyTree.x, rallyTree.y)], false)
+assert.equal(restoredTrees.structures[0].rallyTarget, rallyTree.id)
+assert.deepEqual(restoredTrees.crew[0].orders, [{ point: { x: rallyTree.x, y: rallyTree.y }, target: rallyTree.id }])
+const woodBefore = restoredTrees.stock[0]
+for (let tick = 0; tick < 750 && restoredTrees.stock[0] === woodBefore; tick++) advance(restoredTrees, .05)
+assert.equal(restoredTrees.stock[0], woodBefore + 12)
+const routeTree = treeOrders.terrain.sites.find(site => site.kind === 'tree' && site.id !== rallyTree.id)!
+oldTreeSave.state.crew[1].path = [{ x: routeTree.x + .5, y: routeTree.y + .5 }]
+localStorage.setItem(treeSaveKey, JSON.stringify(oldTreeSave))
+const migratedRoute = restoreOperation('tree-targets', treeOrders.field)
+assert.ok(migratedRoute.clearedResourceSites.includes(routeTree.id))
+assert.equal(migratedRoute.terrain.sites.some(site => site.id === routeTree.id), false)
+migratedRoute.crew[1].path = []
+assert.ok(saveOperation('tree-targets', migratedRoute))
+const clearedRoute = restoreOperation('tree-targets', treeOrders.field)
+assert.equal(clearedRoute.terrain.sites.some(site => site.id === routeTree.id), false)
+assert.equal(clearedRoute.terrain.sites.some(site => site.id === rallyTree.id), true)
+console.log('Verified queued harvest and rally targets survive restore and legacy route clearing stays permanent.')
+
 const buildFixture = (kind: 'clinic' | 'garden' | 'sentry' | 'skyward', x: number, y: number) => {
   const building = { ...foundation(kind, { x, y }, 0), id: 'test-' + kind, kind,
     work: buildings[kind].seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: true }

@@ -54,6 +54,7 @@ const checkpoint = z.object({
   state: z.object({
     stock, materialStock: z.object({ timber: quantity, stone: quantity, metal: quantity }).default({ timber: 0, stone: 0, metal: 0 }), herbs: quantity.default(0), reliefPacks: quantity.default(0), protectionDoses: quantity.default(0), crew: z.array(crew).max(42), structures: z.array(structures).max(300),
     caches: z.object({ materials: quantity, supplies: quantity, kits: quantity, stone: quantity.default(96), salvage: quantity.default(64), herbs: quantity.default(36) }), timber: z.record(z.string(), quantity.max(48)).default({}),
+    clearedResourceSites: z.array(id).max(mapSize ** 2).optional(),
     exploration: z.string().length(explorationSaveLength).regex(/^[A-Za-z0-9+/]+$/).optional().catch(undefined),
     surveyed: z.array(id).max(3), confirmed: z.array(id).max(3).default([]), upgrades: z.array(upgrade).default([]), nextId: quantity.min(5), time: seconds, practiceRaidAt: seconds.optional(), hold: seconds, outcome: z.boolean(), ending: z.enum(['evacuated', 'crew-down']).optional(),
     timeline: z.array(z.object({ at: quantity, text: z.string().max(500) })).max(40).default([]),
@@ -88,22 +89,43 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     if (initial.districts.length !== saved.data.state.districts.length || initial.districts.some(district =>
       !saved.data.state.districts.some(savedDistrict => savedDistrict.id === district.id))) return initial
     const terrain = saved.data.state.time >= floodAt ? floodLowCrossing(initial.terrain) : initial.terrain
-    const reserved = new Set<number>()
-    const reserve = (point: { x: number; y: number }) => reserved.add(tileIndex(Math.floor(point.x), Math.floor(point.y)))
-    for (const unit of saved.data.state.crew) {
-      reserve(unit)
-      if (unit.resume) reserve(unit.resume)
-      const destination = unit.path.at(-1)
-      if (destination) reserve(destination)
-      for (const order of unit.orders ?? []) reserve(order.point)
+    const { clearedResourceSites: savedClearing, exploration, ...progress } = saved.data.state
+    const clearedResourceSites = new Set(savedClearing)
+    if (!savedClearing) {
+      // Older maps may have gained trees or herbs where a saved unit or building already stood.
+      const occupied = new Set<number>()
+      const targeted = new Set<string>()
+      const reserve = (point: { x: number; y: number }) => occupied.add(tileIndex(Math.floor(point.x), Math.floor(point.y)))
+      for (const unit of progress.crew) {
+        reserve(unit)
+        if (unit.resume) reserve(unit.resume)
+        for (const point of unit.path) reserve(point)
+        if (unit.task?.target) targeted.add(unit.task.target)
+        for (const order of unit.orders ?? []) {
+          if (order.target) targeted.add(order.target)
+          else reserve(order.point)
+        }
+      }
+      for (const item of progress.structures) {
+        if (item.rallyTarget) targeted.add(item.rallyTarget)
+        else if (item.rally) reserve(item.rally)
+        for (const order of item.rallyOrders ?? []) {
+          if (order.target) targeted.add(order.target)
+          else reserve(order.point)
+        }
+      }
+      for (const site of terrain.sites) {
+        if (site.kind !== 'tree' && site.id !== 'herbs') continue
+        if (progress.structures.some(item => occupies(item, site))
+          || site.kind === 'tree' && !targeted.has(site.id) && occupied.has(tileIndex(site.x, site.y))) {
+          clearedResourceSites.add(site.id)
+        }
+      }
     }
-    for (const item of saved.data.state.structures) {
-      if (item.rally) reserve(item.rally)
-      for (const order of item.rallyOrders ?? []) reserve(order.point)
-    }
-    terrain.sites = terrain.sites.filter(site => site.kind !== 'tree' || (
-      saved.data.state.timber[site.id] !== 0 && !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
-    ))
+    terrain.sites = terrain.sites.filter(site => {
+      if (site.kind === 'tree') return !clearedResourceSites.has(site.id) && progress.timber[site.id] !== 0
+      return site.id !== 'herbs' || !clearedResourceSites.has(site.id)
+    })
     const structures = saved.data.state.structures.map(({ production, ...item }) => ({
       ...item,
       ...(production && {
@@ -117,9 +139,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
           paid: job.paid ?? [...previous.cost] as [number, number, number] }
       }),
     }))
-    terrain.sites = terrain.sites.filter(site => site.id !== 'herbs' || !structures.some(item => occupies(item, site)))
-    const { exploration, ...progress } = saved.data.state
-    const state: Operation = { ...initial, ...progress, explored: exploration ? restoreExploration(exploration) : initial.explored, structures, crew: [], terrain,
+    const state: Operation = { ...initial, ...progress, clearedResourceSites: [...clearedResourceSites], explored: exploration ? restoreExploration(exploration) : initial.explored, structures, crew: [], terrain,
       walk: fieldWalkMask({ terrain, structures, outpost: saved.data.state.outpost }) }
     state.crew = saved.data.state.crew.map(unit => {
       if (!isLegacyRole(unit.role) && saved.data.version === 2) return { ...unit, role: unit.role, hp: unit.hp ?? maxHealth(state, unit.role) }
