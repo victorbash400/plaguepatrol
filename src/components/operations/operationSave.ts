@@ -40,7 +40,7 @@ const structures = cell.extend({
   width: quantity.min(1).max(4), height: quantity.min(1).max(4), barrierAxis: z.enum(['x', 'y', 'diagonal', 'antidiagonal']).optional(), facing: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]).optional(), work: seconds,
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0), admission: z.object({ at: seconds, from: point, to: point }).optional(), dischargedAt: seconds.optional(),
   vaccinations: z.array(z.object({ id, patient: id, remaining: seconds.max(nurseProtection.seconds) })).max(42).optional(),
-  hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
+  hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ id: id.optional(), upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
   queue: z.array(z.object({ id: id.optional(), role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
   production: z.array(z.object({ id: id.optional(), recipe: z.enum(['provisions', 'kits', 'relief', 'protection']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
@@ -126,8 +126,9 @@ export function restoreOperation(account: string, field: Battlefield): Operation
       if (site.kind === 'tree') return !clearedResourceSites.has(site.id) && progress.timber[site.id] !== 0
       return site.id !== 'herbs' || !clearedResourceSites.has(site.id)
     })
-    const structures = saved.data.state.structures.map(({ production, ...item }) => ({
+    const structures = saved.data.state.structures.map(({ production, research, ...item }) => ({
       ...item,
+      ...(research && { research: { ...research, id: research.id ?? `legacy-research-${item.id}-${research.upgrade}` } }),
       ...(production && {
         production: production.map((job, index) => ({ ...job, id: job.id ?? `legacy-production-${item.id}-${index}` })),
       }),

@@ -754,6 +754,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const outpostSelected = selectedThreat && selectedThreat.id === hostileOutpost.id
   const outpost = state.outpost?.hp ? state.outpost : undefined
   const facility = target && 'queue' in target ? target : undefined
+  const activeResearch = facility?.research
   const kitTreatment = facility && clinicKitTreatment(state, facility)
   const vaccination = facility?.hospital ? vaccinationPreview(state, facility) : undefined
   const salvageMaterials = facility ? salvageValue(state, facility) : 0
@@ -1263,13 +1264,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               <small>{cost.join(' · ')} · {research.seconds}s</small>
               {key === 'axle' && <small>Gatherer carts cross marsh · {Math.round((gathererLoadMultiplier.reinforced / gathererLoadMultiplier.standard - 1) * 100)}% larger loads</small>}
               {key === 'sight' && <small>Patrol Rifleman · 9 ground range · 7 air range</small>}
+              {key === 'satchel' && <small>Automatic Nurse treatment restores 20 stamina</small>}
               {key === 'breach' && <small>Engineer · 18 damage against hostile structures</small>}
               {key === 'hospital' && <small>Requires a Nurse on duty · {Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
               {unavailable && <small>{unavailable}</small>}
             </button>
           })}
-          {facility.research && <button type="button" onClick={() => { cancelResearch(state, facility); refresh(tick => tick + 1) }}>
-            Cancel {facility.research.upgrade === 'hospital' ? 'Hospital conversion' : upgrades[facility.research.upgrade].name} · {Math.ceil(facility.research.remaining)}s
+          {activeResearch && <button key={activeResearch.id} type="button" onClick={() => { cancelResearch(state, facility, activeResearch.id); refresh(tick => tick + 1) }}>
+            Cancel {activeResearch.upgrade === 'hospital' ? 'Hospital conversion' : upgrades[activeResearch.upgrade].name} · {Math.ceil(activeResearch.remaining)}s
             {researchWaitingForStaff(state, facility) && ' · Needs Nurse'}
           </button>}
           {facility.queue.map((job, index) => <div key={job.id} className={styles.actions}>

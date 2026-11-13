@@ -118,7 +118,7 @@ type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; co
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { id: string; materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
-type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: ProductionJob[]; shotAt?: number; shotTarget?: Position }
+type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { id: string; upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: ProductionJob[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type Outpost = Position & { id: 'hostile-outpost'; hp: number; nextShotAt: number }
 type CombatTarget = Wraith | Outpost
@@ -1136,19 +1136,20 @@ export function researchAvailability(state: Operation, item: Building, key: Upgr
 }
 
 export function upgrade(state: Operation, item: Building, key: Upgrade) {
+  if (!state.structures.includes(item)) return
   const unavailable = researchAvailability(state, item, key)
   if (unavailable) { state.message = unavailable + '.'; return }
   const research = upgrades[key]
   const materialsPaid = spend(state, research.cost)
-  item.research = { upgrade: key, remaining: research.seconds, materialsPaid }
+  item.research = { id: 'research-' + state.nextId++, upgrade: key, remaining: research.seconds, materialsPaid }
   state.message = key === 'hospital' ? 'Hospital conversion queued.' : research.name + ' research started.'
 }
 
 const hasUpgrade = (state: Operation, key: Upgrade) => state.upgrades.includes(key) || key === 'harness' && state.upgraded
 export const maxHealth = (state: Operation, role: Role) => roles[role].hp + (role === 'rifleman' && hasUpgrade(state, 'lantern') ? 15 : 0)
 
-export function cancelResearch(state: Operation, item: Building) {
-  if (operationEnded(state) || !item.research) return
+export function cancelResearch(state: Operation, item: Building, jobId: string) {
+  if (operationEnded(state) || !state.structures.includes(item) || item.research?.id !== jobId) return
   const { upgrade, remaining } = item.research
   const research = upgrades[upgrade]
   refundStock(state, research.cost, remaining === research.seconds ? 1 : .75 * remaining / research.seconds, item.research.materialsPaid)
@@ -2375,15 +2376,17 @@ export function advance(state: Operation, delta: number) {
     }
     if (item.research) {
       if (!complete(item) || researchWaitingForStaff(state, item)) continue
-      item.research.remaining -= delta
-      if (item.research.remaining > 1e-6) continue
-      const key = item.research.upgrade
+      const job = item.research
+      job.remaining = Math.max(0, Math.round((job.remaining - delta) * 1_000_000) / 1_000_000)
+      if (job.remaining) continue
+      const key = job.upgrade
+      item.research = undefined
+      if (key === 'hospital' ? item.hospital : hasUpgrade(state, key)) continue
       if (key === 'hospital') item.hospital = true
       else state.upgrades.push(key)
       if (key === 'optics') for (const unit of state.crew) if (unit.role === 'rifleman') revealCrewPosition(state, unit)
       if (key === 'lantern') for (const unit of state.crew) if (unit.role === 'rifleman' && unit.hp) unit.hp += 15
       state.message = key === 'hospital' ? 'Hospital conversion completed.' : upgrades[key].name + ' research completed.'
-      item.research = undefined
       continue
     }
     const job = item.queue[0]

@@ -253,7 +253,7 @@ const researchStock = [...operation.stock]
 upgrade(operation, operation.structures[0], 'harness')
 assert.equal(operation.structures[0].research?.remaining, 22)
 assert.ok(!operation.upgrades.includes('harness'))
-cancelResearch(operation, operation.structures[0])
+cancelResearch(operation, operation.structures[0], operation.structures[0].research!.id)
 assert.deepEqual(operation.stock, researchStock)
 upgrade(operation, operation.structures[0], 'harness')
 train(operation, operation.structures[0], 'gatherer')
@@ -1647,7 +1647,7 @@ assert.equal(researchAvailability(hospitalState, otherClinic, 'hospital'), undef
 assert.equal(researchWaitingForStaff(hospitalState, conversionClinic), true)
 advance(hospitalState, .05)
 assert.equal(conversionClinic.research?.remaining, 32)
-cancelResearch(hospitalState, conversionClinic)
+cancelResearch(hospitalState, conversionClinic, conversionClinic.research!.id)
 assert.deepEqual(hospitalState.stock, conversionStock)
 assert.deepEqual(hospitalState.materialStock, conversionMaterials)
 upgrade(hospitalState, conversionClinic, 'hospital')
@@ -2170,16 +2170,29 @@ upgrade(sightField, sightField.structures[0], 'sight')
 assert.deepEqual(sightField.stock, stockBeforeSights)
 upgrade(sightField, sightBarracks, 'sight')
 assert.deepEqual(sightField.stock, stockBeforeSights.map((amount, index) => amount - upgradeCost[index]))
-cancelResearch(sightField, sightBarracks)
+const cancelledSightJob = sightBarracks.research!.id
+cancelResearch(sightField, sightBarracks, cancelledSightJob)
 assert.deepEqual(sightField.stock, stockBeforeSights)
 upgrade(sightField, sightBarracks, 'sight')
+const currentSightJob = sightBarracks.research!.id
+assert.notEqual(currentSightJob, cancelledSightJob)
+cancelResearch(sightField, sightBarracks, cancelledSightJob)
+assert.equal(sightBarracks.research?.id, currentSightJob)
+assert.deepEqual(sightField.stock, stockBeforeSights.map((amount, index) => amount - upgradeCost[index]))
 const airProfileBefore = combatProfile(sightField, 'rifleman')
 const groundProfileBefore = combatProfile(sightField, 'rifleman', sightField.outpost)
 for (let step = 0; step < 479; step++) advance(sightField, .05)
 assert.deepEqual(combatProfile(sightField, 'rifleman'), airProfileBefore)
 assert.ok(saveOperation('barracks-sights', sightField))
 const sightReplay = restoreOperation('barracks-sights', sightField.field)
-for (const operation of [sightField, sightReplay]) {
+assert.equal(sightReplay.structures.find(item => item.id === sightBarracks.id)?.research?.id, currentSightJob)
+const sightSaveKey = 'plaguepatrol:operation:' + JSON.stringify(['barracks-sights', sightField.field.id])
+const legacySightSave = JSON.parse(localStorage.getItem(sightSaveKey)!)
+delete legacySightSave.state.structures.find((item: { id: string }) => item.id === sightBarracks.id).research.id
+localStorage.setItem(sightSaveKey, JSON.stringify(legacySightSave))
+const legacySightReplay = restoreOperation('barracks-sights', sightField.field)
+assert.equal(legacySightReplay.structures.find(item => item.id === sightBarracks.id)?.research?.id, 'legacy-research-sight-barracks-sight')
+for (const operation of [sightField, sightReplay, legacySightReplay]) {
   advance(operation, .05)
   assert.deepEqual(combatProfile(operation, 'rifleman'), { ...airProfileBefore, range: 7 })
   assert.deepEqual(combatProfile(operation, 'rifleman', operation.outpost), { ...groundProfileBefore, range: 9 })
@@ -2197,3 +2210,23 @@ advance(sightReplay, .05)
 assert.equal(calibratedRifleman.path.length, 0, 'calibrated Rifleman can fire past the original air range without moving')
 assert.equal(calibratedRifleman.pendingShot?.target, beyondOriginalRange.id)
 console.log('Verified Barracks sights reserve and refund costs, apply on the completion tick across reload, and retain legacy ground range.')
+
+const lanternField = deployOperation(createOperation(trainingFields[0]))
+const lanternCommand = lanternField.structures.find(item => item.kind === 'command')!
+const lanternRifleman = lanternField.crew.find(unit => unit.role === 'rifleman')!
+const riflemanHp = lanternRifleman.hp
+lanternField.confirmed.push('survey-west')
+upgrade(lanternField, lanternCommand, 'lantern')
+assert.ok(lanternCommand.research)
+lanternCommand.research.remaining = .05
+const completedLanternJob = { ...lanternCommand.research }
+advance(lanternField, .05)
+assert.equal(lanternRifleman.hp, riflemanHp + 15)
+lanternCommand.research = completedLanternJob
+assert.ok(saveOperation('repeated-lantern', lanternField))
+const repeatedLantern = restoreOperation('repeated-lantern', lanternField.field)
+advance(repeatedLantern, .05)
+assert.deepEqual(repeatedLantern.upgrades, ['lantern'])
+assert.equal(repeatedLantern.crew.find(unit => unit.id === lanternRifleman.id)?.hp, riflemanHp + 15)
+assert.equal(repeatedLantern.structures.find(item => item.id === lanternCommand.id)?.research, undefined)
+console.log('Verified stale research cancellation, legacy job identity, and single application of the Lantern health bonus.')
