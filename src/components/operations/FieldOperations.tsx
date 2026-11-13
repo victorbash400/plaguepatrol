@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, healAndProtect, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectedClinic, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -59,6 +59,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   onComplete: (id: string) => void
 }) {
   const { field, outcome } = state
+  const careExercise = field.exercise === 'heal-and-protect'
   const ended = operationEnded(state)
   const cleanDeployment = state.time < 15 && !ended && state.structures.every(item => ['command', 'barrier', 'gate'].includes(item.kind) && complete(item)) && !state.crew.some(unit => unit.task || unit.orders?.length)
   const [nextDifficulty, setNextDifficulty] = useState(state.difficulty)
@@ -357,7 +358,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     if (interaction && target) {
       const labels: Partial<Record<typeof interaction.kind, [string, string]>> = {
         repair: ['Repair', 'repair'], build: ['Build', 'build'], haul: ['Gather', 'supplies'], deliver: ['Deliver', 'supplies'],
-        survey: ['Survey', 'inspect'], sample: ['Collect sample', 'kits'], visit: ['Visit', 'home'],
+        survey: ['Survey', 'inspect'], sample: ['Collect sample', 'kits'], visit: careExercise && target.id === healAndProtect.patientDistrict ? ['Escort patient', 'kits'] : ['Visit', 'home'],
         habitat: ['Service habitat', 'inspect'], recover: ['Recover', 'kits'], activate: ['Activate', 'settings'], 'food-pickup': ['Deliver food', 'supplies'],
       }
       const [label, icon] = labels[interaction.kind] ?? ['Interact', 'order']
@@ -751,8 +752,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       matches: (site: (typeof sites)[number]) => site.kind === 'cache' || site.kind === 'cargo' },
     { label: 'Survey site', glyph: 'inspect' as const, enabled: selectedUnits.some(canSurvey),
       matches: (site: (typeof sites)[number]) => site.kind === 'survey' },
-    { label: 'Visit district', glyph: 'kits' as const, enabled: selectedUnits.some(unit => unit.hp && ['nurse', state.prevention.lead].includes(unit.role)),
-      matches: (site: (typeof sites)[number]) => site.kind === 'home' || site.kind === state.prevention.site },
+    { label: careExercise ? 'Escort patient' : 'Visit district', glyph: 'kits' as const,
+      enabled: selectedUnits.some(unit => unit.hp && (unit.role === 'nurse' || !careExercise && unit.role === state.prevention.lead)),
+      matches: (site: (typeof sites)[number]) => careExercise ? site.id === healAndProtect.patientDistrict : site.kind === 'home' || site.kind === state.prevention.site },
   ].filter(action => action.enabled)
   const mapRoutes = useMemo(() => state.terrain.tiles.map((tile, index) => tile === 'road' || tile === 'bridge' ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
   const mapWater = useMemo(() => state.terrain.tiles.map((tile, index) =>
@@ -768,6 +770,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const commandPost = state.structures.find(item => item.kind === 'command' && complete(item))
   const clinic = state.structures.find(item => (item.kind === 'clinic' || item.kind === 'annex' && item.active) && complete(item))
   const wave = swarmSchedule(state)
+  const defenseClinic = protectedClinic(state)
+  const patientHome = careExercise ? sites.find(site => site.id === healAndProtect.patientDistrict) : undefined
+  const patientAtClinic = careExercise && (state.served > 0 || state.structures.some(item => item.patients > 0))
+  const holdingSeconds = careExercise ? healAndProtect.defenseSeconds : 90
   const shelter = threatenedShelter(state)
   const flying = field.threat.art === 'mosquito' || field.threat.art === 'tsetse'
   const threatName = flying ? 'Swarm' : 'Wraiths'
@@ -808,7 +814,12 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const buildProblem = blueprint && buildBoxes && previewConstructionError(state, buildBoxes, blueprint.kind)
   const wallMaterials = blueprint?.wallAnchor ? constructionCost('barrier', buildBoxes ?? [])[0] : 0
   const focusObjective = (point: Position) => { focusPoint(point); canvas.current?.focus() }
-  const objectives = [
+  const objectives = careExercise ? [
+    { icon: 'build', label: 'Open a Clinic', detail: clinic ? 'Ready for admission' : 'Build near the Command Post', done: !!clinic, point: clinic ?? origin },
+    { icon: 'crew', label: 'Escort the patient', detail: patientAtClinic ? 'Admitted' : 'Send a Nurse to the west dwelling', done: patientAtClinic, point: patientAtClinic ? clinic : patientHome },
+    { icon: 'kits', label: 'Complete care', detail: state.served ? 'Patient discharged' : 'Keep a Nurse near the Clinic', done: state.served > 0, point: clinic },
+    { icon: 'attack', label: 'Defend the Clinic', detail: `${Math.floor(state.hold)}/${holdingSeconds}s`, done: state.hold >= holdingSeconds, point: defenseClinic },
+  ] : [
     { icon: 'build', label: 'Command Post', detail: commandPost ? 'Base perimeter secured' : 'Restore the Command Post', done: !!commandPost, point: commandPost ?? origin },
     { icon: 'inspect', label: 'Survey the districts', detail: `${surveyed}/${surveyCount} sites mapped`, done: surveyed >= surveyCount, point: sites.find(site => site.kind === 'survey' && !state.surveyed.includes(site.id)) },
     ...(state.prevention.evidence ? [{ icon: 'kits', label: 'Collect evidence', detail: `${state.confirmed.length}/${surveyCount} samples analyzed`, done: state.confirmed.length >= surveyCount, point: sites.find(site => site.kind === 'survey' && !state.confirmed.includes(site.id)) }] : []),
@@ -898,13 +909,13 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <FieldGlyph name={objective.icon} />
             <span><strong>{objective.label}</strong><small>{objective.detail}</small></span>
           </button>)}
-          {state.hold > 0 && <p className={styles.hold}>Hold stability <progress max={90} value={state.hold} /> {Math.floor(state.hold)}/90s</p>}
+          {!careExercise && state.hold > 0 && <p className={styles.hold}>Hold stability <progress max={90} value={state.hold} /> {Math.floor(state.hold)}/90s</p>}
         </section>
         {showRaid && threatActive && <button type="button" className={styles.warning}
           data-active={threatActive} onClick={() => focusObjective(wave.source)}>
           <FieldGlyph name="attack" />
           <span><strong>{threatName + ' inbound'}</strong>
-            <small>Defend {shelter ? 'the west district shelter' : commandPost ? 'the Command Post' : 'the staging area'}{threatActive ? ' · ' + state.wraiths.length + ' active' : ''}</small>
+            <small>Defend {defenseClinic ? 'the Clinic' : shelter ? 'the west district shelter' : commandPost ? 'the Command Post' : 'the staging area'}{threatActive ? ' · ' + state.wraiths.length + ' active' : ''}</small>
             <small>East approach · View enemy entry</small></span>
         </button>}
         {!ended && paused && !settingsOpen && <section className={styles.deployment} aria-labelledby="field-pause-title">
@@ -1063,7 +1074,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               onClick={() => { setBlueprint(undefined); setMode(mode === 'attack' ? 'select' : 'attack'); canvas.current?.focus() }}><FieldGlyph name="attack" />Attack</button>
             {territory && attacker && <button type="button" title="Form a defensive line at the east approach" onClick={() => {
               setMode('select'); setBlueprint(undefined); formDefense(state, selected); if (state.message === 'Defensive line ordered.') startOnOrder(); refresh(tick => tick + 1)
-            }}><FieldGlyph name="select" />Defend base</button>}
+            }}><FieldGlyph name="select" />{defenseClinic ? 'Defend Clinic' : 'Defend base'}</button>}
             {builder && <button type="button" aria-pressed={mode === 'repair'} title="Repair a damaged structure (J)"
               onClick={() => { setBlueprint(undefined); setMode(mode === 'repair' ? 'select' : 'repair'); canvas.current?.focus() }}>
               <FieldGlyph name="repair" />Repair
@@ -1272,7 +1283,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           </li>)}</ol>
           <button type="button" onClick={onClose}>Return to map</button>
         </>}
-        {briefing && <><h2>District response</h2>
+        {briefing && !careExercise && <><h2>District response</h2>
         <p>{state.wraiths.length > 0 && `${state.wraiths.length} wraiths in the field. Use Riflemen against ground wraiths and flying swarms. `}Survey every district site with Field Crew or a Rifleman. {field.diseaseId === 'plague' && 'Send Field Crew to each survey site for flea control before visiting its dwelling. '}
           {state.prevention.evidence && 'Send an Engineer to collect each sample and return to a staffed Field Lab. '}
           {state.prevention.facility && `Prepare the ${buildings[state.prevention.facility].name}. `}

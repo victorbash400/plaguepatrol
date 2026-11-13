@@ -41,4 +41,7 @@ export const trainingFields: Battlefield[] = [
     diseaseId: 'cholera', trainingMap: 'courtyard', threat: { art: 'bacterium', name: 'Bacterial wraith', biome: 'town', health: 3, speed: 25, damage: 1, swarm: 6 } },
   { id: 'training:plague-town', title: 'Plague training', location: 'Illustrative market town', zoom: 5.7,
     diseaseId: 'plague', trainingMap: 'courtyard', threat: { art: 'flea', name: 'Flea wraith', biome: 'town', health: 3, speed: 30, damage: 1, swarm: 6 } },
+  { id: 'training:heal-and-protect', title: 'Heal & Protect', location: 'West district aid exercise', zoom: 5.7,
+    trainingMap: 'courtyard', exercise: 'heal-and-protect',
+    threat: { art: 'bacterium', name: 'Bacterial wraith', biome: 'town', health: 3, speed: 25, damage: 1, swarm: 6 } },
 ]

@@ -77,6 +77,7 @@ export type Battlefield = {
   sourceUrl?: string
   publishedAt?: string
   trainingMap?: 'lakeshore' | 'courtyard'
+  exercise?: 'heal-and-protect'
   zoom: number
   threat: Threat
 }

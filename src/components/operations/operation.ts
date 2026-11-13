@@ -179,9 +179,27 @@ const playbooks: Record<string, Playbook> = {
   shamonda: { ...investigation, source: 'https://www.who.int/emergencies/disease-outbreak-news/item/2026-DON623' },
 }
 
+export const healAndProtect = {
+  patientDistrict: 'west-home',
+  defenseSeconds: 30,
+  firstRaidAt: { story: 75, standard: 60, veteran: 45 },
+} as const
+
+function isCareExercise(state: Pick<Operation, 'field'>) {
+  return state.field.exercise === 'heal-and-protect'
+}
+
+export function protectedClinic(state: Operation) {
+  if (!isCareExercise(state)) return
+  const receiving = state.structures.find(item => item.patients > 0 || item.dischargedAt !== undefined)
+  return receiving ? (careFacility(receiving) ? receiving : undefined) : state.structures.find(careFacility)
+}
+
 export function createOperation(field: Battlefield, layout: Layout = field.precision || field.trainingMap ? layoutForField(field) : 'legacy', difficulty: Difficulty = 'standard') {
   const terrain = makeTerrain(field.threat.biome, layout, difficulties[difficulty].extraDistrict)
-  const prevention = playbooks[field.diseaseId ?? ''] ?? investigation
+  const prevention = field.exercise === 'heal-and-protect'
+    ? { ...aedes, evidence: false, source: '', lesson: 'Build a Clinic, send a Field Nurse to the west dwelling, then defend the Clinic through discharge.' }
+    : playbooks[field.diseaseId ?? ''] ?? investigation
   if (prevention.pathway === 'container') {
     for (const site of terrain.sites.filter(item => item.kind === 'survey')) {
       site.name = districtName(districtForSite(site.id)) + ' container cluster'
@@ -199,7 +217,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   }))
   return {
     field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
-    walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: 0 })) as District[],
+    walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: field.exercise === 'heal-and-protect' && id === healAndProtect.patientDistrict ? 1 : 0 })) as District[],
     wraiths: [] as Wraith[], outpost: undefined as Outpost | undefined, shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
@@ -563,6 +581,7 @@ function removeStructure(state: Operation, item: Building) {
 
 export function salvageValue(state: Operation, item: Building) {
   if (operationEnded(state) || item.kind === 'command' || item.active || item.work < constructionWork(item)
+    || (isCareExercise(state) && item.dischargedAt !== undefined)
     || item.vaccinations?.length || item.queue.length || item.production?.length || item.research || item.patients || item.samples.length || item.appointments?.length
     || state.crew.some(unit => unit.task?.target === item.id || unit.task?.depot === item.id || unit.task?.kitClinic === item.id)) return 0
   return Math.floor(constructionCost(item.kind, [item])[0] / 2)
@@ -588,8 +607,9 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
     else if ('habitat' in target && target.habitat && unit.role === 'crew' && state.field.diseaseId === 'malaria') kind = 'habitat'
     else if (target.kind === 'survey' && unit.role === 'engineer' && state.prevention.evidence
       && (unit.role !== state.prevention.lead || !state.confirmed.includes(target.id))) kind = 'sample'
-    else if (target.kind === 'home' && (unit.role === 'nurse' || unit.role === 'crew' && unit.role === state.prevention.lead)) kind = 'visit'
-    else if (target.kind === state.prevention.site && unit.role === state.prevention.lead) kind = 'visit'
+    else if (isCareExercise(state) && target.id === healAndProtect.patientDistrict && unit.role === 'nurse') kind = 'visit'
+    else if (!isCareExercise(state) && target.kind === 'home' && (unit.role === 'nurse' || unit.role === 'crew' && unit.role === state.prevention.lead)) kind = 'visit'
+    else if (!isCareExercise(state) && target.kind === state.prevention.site && unit.role === state.prevention.lead) kind = 'visit'
     else if ('work' in target) {
       if (target.work < constructionWork(target) && canBuild(unit, target.kind)) kind = 'build'
       else if (target.integrity < 100 && canBuild(unit, target.kind)) kind = 'repair'
@@ -731,8 +751,10 @@ export function formDefense(state: Operation, ids: string[]) {
     .sort((a, b) => defenseProfile(state, b).damage - defenseProfile(state, a).damage)
   const shelter = threatenedShelter(state)
   const anchor = shelter ? center(shelter) : territory.center
-  const front = Math.floor(anchor.x) + (shelter ? 3 : 5)
-  const middle = Math.floor(anchor.y) + (shelter ? 0 : 2)
+  const clinic = protectedClinic(state)
+  const front = clinic ? Math.max(clinic.x + clinic.width + 2, Math.floor(territory.center.x) + 9)
+    : Math.floor(anchor.x) + (shelter ? 3 : 5)
+  const middle = clinic ? state.terrain.raidEntry.y + 2 : Math.floor(anchor.y) + (shelter ? 0 : 2)
   const slots = Array.from({ length: 18 }, (_, index) => ({
     x: front - Math.floor(index / 6) * 2,
     y: middle + (index % 6) - 2,
@@ -1243,6 +1265,13 @@ function patientAdmissionAge(state: Operation, item: Building) {
   return item.admission ? Math.round((state.time - item.admission.at) * 1000) : Infinity
 }
 
+export function shelterPatient(state: Operation): ClinicPatient | undefined {
+  if (!isCareExercise(state) || !state.districts.some(district => district.id === healAndProtect.patientDistrict && district.referrals > 0)) return
+  const home = entity(state, healAndProtect.patientDistrict)
+  const step = home && accessCells(home).find(point => inside(point) && state.walk[tileIndex(point.x, point.y)])
+  if (step) return { stage: 'waiting', anchor: { x: step.x + .5, y: step.y + .5 }, facing: 0, frame: Math.floor(state.time * 2) % 4 }
+}
+
 export function clinicPatientScenes(state: Operation, item: Building): ClinicPatient[] {
   if (!careFacility(item) || (!item.patients && state.time - (item.dischargedAt ?? -Infinity) >= 1.5)) return []
   const entrance = [...entranceCells(item), ...accessCells(item)].find(cell => state.walk[tileIndex(cell.x, cell.y)])
@@ -1604,7 +1633,8 @@ export function swarmSchedule(state: Operation) {
   const { pathway, duration } = state.prevention
   if (!duration || pathway === 'food' || pathway === 'contact' || pathway === 'immunization') return
   const { escalation, waveInterval: interval } = difficulties[state.difficulty]
-  const first = state.field.trainingMap ? state.practiceRaidAt ?? escalation : escalation
+  const defaultFirst = isCareExercise(state) ? healAndProtect.firstRaidAt[state.difficulty] : escalation
+  const first = state.field.trainingMap ? state.practiceRaidAt ?? defaultFirst : defaultFirst
   const next = first + Math.max(0, raidWaveIndex(state.time, first, interval) + 1) * interval
   const exposed = state.outpost?.hp === 0 ? [] : state.districts.filter(district => !district.coverage)
   return { first, next, interval, exposed, source: state.terrain.raidEntry }
@@ -1675,10 +1705,11 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
   const shelter = threatenedShelter(state)
   const shelterDistrict = shelter && state.districts.find(item => item.id === shelter.id)
   const post = state.structures.find(item => item.kind === 'command' && complete(item))
-  const destination = accessCells(shelter ?? post ?? state.terrain.sites[0])
+  const defenseTarget = protectedClinic(state) ?? post
+  const destination = accessCells(shelter ?? defenseTarget ?? state.terrain.sites[0])
   const barriers = state.structures.filter(item => (item.kind === 'barrier' || item.kind === 'gate') && complete(item))
     .map(item => ({ item, approach: airborne ? [] : accessCells(item) }))
-  const postApproach = post ? accessCells(post) : []
+  const defenseApproach = defenseTarget ? accessCells(defenseTarget) : []
   const airGoal = { x: destination[0].x + .5, y: destination[0].y + .5 }
   for (const threat of state.wraiths) {
     if (threat.hp <= 0) continue
@@ -1687,8 +1718,8 @@ function advanceThreats(state: Operation, previous: number, delta: number) {
     const barrier = barriers.find(({ item, approach }) => item.integrity > 0 && (airborne
       ? interceptsSwarm(item, threat, airGoal)
       : approach.some(cell => within({ x: cell.x + .5, y: cell.y + .5 }, threat, .7))))
-    const obstruction = barrier?.item ?? (post && post.integrity > 0 && postApproach.some(cell =>
-      within({ x: cell.x + .5, y: cell.y + .5 }, threat, .65)) ? post : undefined)
+    const obstruction = barrier?.item ?? (defenseTarget && defenseApproach.some(cell =>
+      within({ x: cell.x + .5, y: cell.y + .5 }, threat, .65)) ? defenseTarget : undefined)
     const threatensResidents = shelterDistrict && destination.some(cell => within({ x: cell.x + .5, y: cell.y + .5 }, threat, .65))
     if (obstruction || nearby || threatensResidents) {
       if (threat.ward > 0) continue
@@ -1783,7 +1814,7 @@ export function advance(state: Operation, delta: number) {
   state.time = Math.round((state.time + delta) * 1_000_000) / 1_000_000
   const difficulty = difficulties[state.difficulty]
   const warningAt = difficulty.escalation - difficulty.warning
-  if (state.prevention.duration && previous < warningAt && state.time >= warningAt) {
+  if (!isCareExercise(state) && state.prevention.duration && previous < warningAt && state.time >= warningAt) {
     fieldEvent(state, 'Exposure pressure rises in ' + difficulty.warning + ' seconds. Check protection and referral routes in every district.')
   }
   if (state.terrain.floodable) {
@@ -2081,7 +2112,7 @@ export function advance(state: Operation, delta: number) {
             continue
           }
         }
-        if (target.kind === response.site && unit.role === response.lead && response.duration > 0) {
+        if (!isCareExercise(state) && target.kind === response.site && unit.role === response.lead && response.duration > 0) {
           if (response.pathway === 'immunization' && target.kind === 'home') scheduleImmunization(state, district, target)
           else if (response.facility && !state.structures.some(item => item.kind === response.facility && complete(item)
             && (item.kind !== 'water' && item.kind !== 'annex' || item.active))) {
@@ -2184,6 +2215,18 @@ export function advance(state: Operation, delta: number) {
       if (!assign(state, unit, item.rally, target)) state.message = roles[unit.role].name + ' arrived, but its rally is blocked.'
       if (item.rallyOrders?.length) unit.orders = item.rallyOrders.slice()
     }
+  }
+
+  if (isCareExercise(state)) {
+    const clinic = protectedClinic(state)
+    const underCare = clinic && (clinic.patients > 0 || state.served > 0)
+    state.hold = underCare ? Math.min(healAndProtect.defenseSeconds, Math.round((state.hold + delta) * 1_000_000) / 1_000_000) : 0
+    const raidResolved = !state.wraiths.length && (state.outpost?.hp === 0 || state.time >= (swarmSchedule(state)?.first ?? Infinity))
+    state.outcome = state.hold >= healAndProtect.defenseSeconds && state.served > 0 && raidResolved
+      && state.structures.every(item => item.dischargedAt === undefined || state.time - item.dischargedAt >= 1.5)
+    if (state.outcome) fieldEvent(state, 'The patient was discharged and the Clinic held.')
+    checkRelief(state, previous)
+    return
   }
 
   for (const district of state.districts) {

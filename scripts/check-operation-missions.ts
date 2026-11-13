@@ -166,3 +166,55 @@ water.waitFor(() => {
   return water.state.outcome
 }, 175)
 console.log('Completed cholera from clean deployment with commissioned safe water and district service.')
+
+const { trainingFields } = await import('../src/components/operations/geography')
+const { deployOperation, formDefense, clinicPatientScenes, healAndProtect, protectedClinic, shelterPatient } = await import('../src/components/operations/operation')
+const { saveOperation, restoreOperation } = await import('../src/components/operations/operationSave')
+const missionCheckpoints = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', { value: {
+  getItem: (key: string) => missionCheckpoints.get(key) ?? null,
+  setItem: (key: string, value: string) => missionCheckpoints.set(key, value),
+} })
+const careExercise = deployOperation(createOperation(trainingFields.find(field => field.exercise === 'heal-and-protect')!))
+const careNurse = careExercise.crew.find(unit => unit.role === 'nurse')!
+const careRifleman = careExercise.crew.find(unit => unit.role === 'rifleman')!
+const patientHome = careExercise.terrain.sites.find(site => site.id === healAndProtect.patientDistrict)!
+assert.ok(shelterPatient(careExercise))
+assert.equal(place(careExercise, 'clinic', foundation('clinic', { x: 58, y: 76 }, 0), [careNurse.id]), '')
+const careStages = new Set<string>()
+const careSupplies = careExercise.stock[1]
+let dispatched = false
+let sawRaid = false
+let careReplay: typeof careExercise | undefined
+for (let step = 0; step < 4200 && !careExercise.outcome; step++) {
+  const clinic = protectedClinic(careExercise)
+  if (clinic && !dispatched) {
+    order(careExercise, [careNurse.id], patientHome, patientHome)
+    formDefense(careExercise, [careRifleman.id])
+    dispatched = true
+  }
+  advance(careExercise, .05)
+  if (careReplay) {
+    advance(careReplay, .05)
+    assert.equal(careReplay.hold, careExercise.hold)
+    assert.equal(careReplay.served, careExercise.served)
+    assert.equal(careReplay.outcome, careExercise.outcome)
+  } else if (careNurse.task?.patient) {
+    assert.ok(saveOperation('heal-and-protect', careExercise))
+    careReplay = deployOperation(restoreOperation('heal-and-protect', careExercise.field))
+    assert.deepEqual(careReplay.crew.find(unit => unit.id === careNurse.id)?.task?.patient, careNurse.task.patient)
+  }
+  if (careNurse.task?.patient) careStages.add('escort')
+  if (careExercise.wraiths.length) sawRaid = true
+  if (clinic) for (const patient of clinicPatientScenes(careExercise, clinic)) careStages.add(patient.stage)
+}
+assert.equal(careExercise.outcome, true, careExercise.message)
+assert.ok(sawRaid)
+assert.ok(careReplay?.outcome)
+assert.deepEqual(careReplay.timeline, careExercise.timeline)
+assert.equal(careExercise.served, 1)
+assert.equal(careExercise.hold, healAndProtect.defenseSeconds)
+assert.equal(careExercise.stock[1], careSupplies - 2)
+assert.equal(shelterPatient(careExercise), undefined)
+for (const stage of ['escort', 'admit', 'resting', 'discharge']) assert.ok(careStages.has(stage), stage)
+console.log('Completed Heal & Protect from deployment through escort, admission, defense and discharge.')

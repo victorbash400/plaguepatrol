@@ -1,6 +1,6 @@
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientBedAnchor, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
 
@@ -756,6 +756,11 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       sprite('patient-atlas-admit')
       actors.push({ id: unit.id + '-patient', anchor: patient, patient: { facing: patient.facing, frame: Math.floor(patient.stride / .1125) % 8 }, art: '', size: crewHeight, item: undefined, unit: undefined })
     }
+  }
+  const waitingPatient = shelterPatient(state)
+  if (waitingPatient && visible(waitingPatient.anchor)) {
+    actors.push({ id: 'shelter-patient', anchor: waitingPatient.anchor, patient: waitingPatient,
+      art: '', size: crewHeight, item: undefined, unit: undefined })
   }
   for (const clinic of state.structures) {
     for (const patient of clinicPatientScenes(state, clinic)) {
