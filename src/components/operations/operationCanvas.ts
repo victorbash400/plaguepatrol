@@ -2,7 +2,7 @@ import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
+import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientBedAnchor, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -385,14 +385,25 @@ function riflemanMuzzle(airborne: boolean, from: Position, to: Position, anchor:
   return { x: anchor.x + (x - spriteAtlas.anchor.x) * atlasScale, y: anchor.y + (y - spriteAtlas.anchor.y) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air', point: Position, row: number, frame: number) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air' | 'admit', point: Position, row: number, frame: number, anchor: Position = spriteAtlas.anchor) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
-    image, x: point.x - spriteAtlas.anchor.x * atlasScale, y: point.y - spriteAtlas.anchor.y * atlasScale,
+    image, x: point.x - anchor.x * atlasScale, y: point.y - anchor.y * atlasScale,
     width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false,
     source: { x: frame * atlasTile, y: row * atlasTile, width: atlasTile, height: atlasTile },
   }
+}
+
+function patientAnimation(patient: Pick<ClinicPatient, 'facing' | 'frame'> & { stage?: ClinicPatient['stage'] }, point: Position) {
+  if (patient.stage === 'waiting' || patient.stage === 'resting') {
+    return characterAtlas('patient', 'care', point, 0, patient.frame + (patient.stage === 'resting' ? 4 : 0), patientBedAnchor)
+  }
+  if (patient.stage === 'admit') {
+    return characterAtlas(patientAdmission.actor, patientAdmission.clip, point, patient.facing, patient.frame)
+      ?? characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
+  }
+  return characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
 }
 
 function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
@@ -742,6 +753,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   for (const unit of state.crew) {
     const patient = unit.task?.kind === 'referral' && unit.task.patient
     if (unit.hp && patient && visible(patient)) {
+      sprite('patient-atlas-admit')
       actors.push({ id: unit.id + '-patient', anchor: patient, patient: { facing: patient.facing, frame: Math.floor(patient.stride / .1125) % 8 }, art: '', size: crewHeight, item: undefined, unit: undefined })
     }
   }
@@ -814,12 +826,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.stroke()
     }
     const flip = facesLeft(actor)
-    const patientAtRest = patient?.stage === 'waiting' || patient?.stage === 'resting'
-    const animation = patient
-      ? patientAtRest
-        ? characterAtlas('patient', 'care', point, 0, patient.frame + (patient.stage === 'resting' ? 4 : 0))
-        : characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
-      : actor.unit && unitAnimation(actor.unit, point, state, flip)
+    const animation = patient ? patientAnimation(patient, point) : actor.unit && unitAnimation(actor.unit, point, state, flip)
     const bounds = animation || (actor.art ? spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item)) : undefined)
     if ((actor.item?.kind === 'barrier' || actor.item?.kind === 'gate') && 'integrity' in actor.item) {
       drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked, actor.item.kind === 'gate')

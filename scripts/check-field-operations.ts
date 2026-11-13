@@ -126,6 +126,21 @@ assert.equal(clinicPatientScenes(operation, clinic)[0]?.stage, 'admit')
 assert.ok(saveOperation('referral-admission', operation))
 const admittedReferral = restoreOperation('referral-admission', operation.field)
 assert.deepEqual(clinicPatientScenes(admittedReferral, admittedReferral.structures[1]), clinicPatientScenes(operation, clinic))
+const admissionFrames = new Set<number>()
+for (let step = 0; step < 18; step++) {
+  const scene = clinicPatientScenes(operation, clinic)[0]
+  assert.equal(scene.stage, 'admit')
+  assert.equal(clinic.care, 0, 'bedside care begins after admission')
+  assert.deepEqual(clinicPatientScenes(admittedReferral, admittedReferral.structures[1])[0], scene)
+  if (step >= 9) assert.deepEqual(scene.anchor, clinic.admission?.to, 'the patient plants at the bedside before sitting')
+  admissionFrames.add(scene.frame)
+  run(.05)
+  advance(admittedReferral, .05)
+}
+assert.deepEqual([...admissionFrames], [0, 1, 2, 3, 4, 5])
+assert.equal(clinic.patients, 1)
+assert.equal(admittedReferral.structures[1].patients, 1)
+assert.deepEqual(clinicPatientScenes(admittedReferral, admittedReferral.structures[1]), clinicPatientScenes(operation, clinic))
 const clinicSupplies = operation.stock[1]
 operation.stock[1] = 1
 clinic.care = 0

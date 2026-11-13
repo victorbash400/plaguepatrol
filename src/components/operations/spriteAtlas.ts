@@ -83,3 +83,14 @@ export function riflemanAimFrame(time: number, releaseAt: number, airborne: bool
   const frame = Math.min(riflemanShot.aimFrames - 1, Math.floor(phase * riflemanShot.aimFrames))
   return frame + (airborne ? riflemanShot.aimFrames : 0)
 }
+
+export const patientAdmission = {
+  actor: 'patient',
+  clip: 'admit',
+  frames: 6,
+  loop: false,
+  durationMs: 900,
+  approachMs: 450,
+} as const
+
+export const patientBedAnchor = { x: 64, y: 106 } as const

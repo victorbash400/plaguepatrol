@@ -2,7 +2,7 @@ import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
 import { accessCells, batchMovementPaths, canReachEvery, canTravelStraight, cartWalkMask, elevationAt, entranceCells, findPath, floodLowCrossing, inside, makeTerrain, makeWalkMask, mapSize, movementPath, occupies, origin, siteOccupied, sitesNear, spriteFacing, tileIndex, type Facing, type Footprint, type Site } from './terrain'
-import { engineerSiege, nurseBuild, nurseProtection, riflemanShot, walkCycle } from './spriteAtlas'
+import { engineerSiege, nurseBuild, nurseProtection, patientAdmission, riflemanShot, walkCycle } from './spriteAtlas'
 
 export const difficulties = {
   story: { label: 'Story', stockScale: 1.25, escalation: 240, warning: 60, waveInterval: 100, extraDistrict: false },
@@ -1239,6 +1239,10 @@ const center = (box: Footprint) => ({ x: box.x + box.width / 2, y: box.y + box.h
 
 export type ClinicPatient = { stage: 'admit' | 'waiting' | 'resting' | 'discharge'; anchor: Position; facing: number; frame: number }
 
+function patientAdmissionAge(state: Operation, item: Building) {
+  return item.admission ? Math.round((state.time - item.admission.at) * 1000) : Infinity
+}
+
 export function clinicPatientScenes(state: Operation, item: Building): ClinicPatient[] {
   if (!careFacility(item) || (!item.patients && state.time - (item.dischargedAt ?? -Infinity) >= 1.5)) return []
   const entrance = [...entranceCells(item), ...accessCells(item)].find(cell => state.walk[tileIndex(cell.x, cell.y)])
@@ -1251,18 +1255,28 @@ export function clinicPatientScenes(state: Operation, item: Building): ClinicPat
     .map(cell => ({ x: cell.x + .5, y: cell.y + .5 }))
     .sort((a, b) => Math.hypot(b.x - room.x, b.y - room.y) - Math.hypot(a.x - room.x, a.y - room.y))
     .find(point => canTravelStraight(state.walk, bedside, point, state.terrain)) ?? bedside : bedside
-  const walk = (stage: 'admit' | 'discharge', from: Position, to: Position, progress: number): ClinicPatient => ({
-    stage, anchor: { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress },
+  const discharge = (from: Position, to: Position, progress: number): ClinicPatient => ({
+    stage: 'discharge', anchor: { x: from.x + (to.x - from.x) * progress, y: from.y + (to.y - from.y) * progress },
     facing: spriteFacing(from, to), frame: Math.min(7, Math.floor(progress * 8)),
   })
   const scenes: ClinicPatient[] = []
-  const sinceAdmission = state.time - (item.admission?.at ?? -Infinity)
+  const admission = item.admission
+  const admissionAgeMs = patientAdmissionAge(state, item)
   if (item.patients) {
-    if (item.admission && sinceAdmission < .8) scenes.push(walk('admit', item.admission.from, bedside, sinceAdmission / .8))
+    if (admission && admissionAgeMs >= 0 && admissionAgeMs < patientAdmission.durationMs) {
+      const progress = Math.min(1, admissionAgeMs / patientAdmission.approachMs)
+      const from = admission.from
+      scenes.push({
+        stage: 'admit',
+        anchor: { x: from.x + (bedside.x - from.x) * progress, y: from.y + (bedside.y - from.y) * progress },
+        facing: spriteFacing(from, bedside),
+        frame: Math.floor(admissionAgeMs * patientAdmission.frames / patientAdmission.durationMs),
+      })
+    }
     else if (item.care > 0) scenes.push({ stage: 'resting', anchor: bedside, facing: 0, frame: Math.floor(item.care * 2) % 4 })
     else scenes.push({ stage: 'waiting', anchor: bedside, facing: 0, frame: Math.floor(state.time * 2) % 4 })
   }
-  if (sinceDischarge < 1.5) scenes.push(walk('discharge', bedside, exit, sinceDischarge / 1.5))
+  if (sinceDischarge < 1.5) scenes.push(discharge(bedside, exit, sinceDischarge / 1.5))
   return scenes
 }
 
@@ -2132,7 +2146,7 @@ export function advance(state: Operation, delta: number) {
         fieldEvent(state, 'Field Lab processed an independent sample.')
       }
     }
-    if (careFacility(item) && item.patients && availableSupplies(state) >= 2) {
+    if (careFacility(item) && item.patients && patientAdmissionAge(state, item) >= patientAdmission.durationMs && availableSupplies(state) >= 2) {
       const staff = state.crew.filter(unit => unit.role === 'nurse' && unit.hp && !unit.path.length && within(unit, center(item), 4)).length
       item.care += delta * Math.min(staff, item.patients, hasUpgrade(state, 'workflow') ? 3 : 2) * (item.hospital ? hospitalCareMultiplier : 1)
       if (item.care >= 18) {
