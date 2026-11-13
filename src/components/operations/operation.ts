@@ -1297,8 +1297,18 @@ export function activeWorkCue(state: Operation, unit: Crew) {
 function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site) {
   const depot = task.depot && entity(state, task.depot)
   if (!depot || !depotReady(depot) || !nearService(depot, unit)) {
-    sendToDepot(state, unit, task)
+    if (!task.waiting || task.elapsed >= 1) {
+      if (sendToDepot(state, unit, task)) return
+      task.waiting = true
+      task.elapsed = 0
+      task.arrived = undefined
+      state.message = 'No reachable dropsite. The worker is holding its cargo.'
+    }
     return
+  }
+  if (task.waiting && task.arrived === undefined) {
+    task.elapsed = 0
+    task.waiting = undefined
   }
   if (!serviceTurn(state, unit, depotSlots(depot), other => other.depot === depot.id)) return
   const load = unit.load!
@@ -1319,6 +1329,8 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
   }
 }
 
+export const gathererLoadMultiplier = { standard: 2, reinforced: 2.5 } as const
+
 function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   const crate = site.kind === 'cargo' ? state.cargo.find(item => item.id === site.id) : undefined
   const resource = site.kind === 'tree' || site.deposit ? 0 : crate?.resource ?? cargoNames.findIndex(name => name === site.id)
@@ -1335,7 +1347,9 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
     return
   }
   const load = [12, 10, 6, 6][resource]
-  const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], unit.role === 'gatherer' ? Math.floor(load * (hasUpgrade(state, 'axle') ? 2.5 : 2)) : load + (hasUpgrade(state, 'harness') ? 4 : 0))
+  const multiplier = gathererLoadMultiplier[hasUpgrade(state, 'axle') ? 'reinforced' : 'standard']
+  const loadCapacity = unit.role === 'gatherer' ? Math.floor(load * multiplier) : load + (hasUpgrade(state, 'harness') ? 4 : 0)
+  const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], loadCapacity)
   if (!amount) { unit.task = undefined; return }
   if (!sendToDepot(state, unit, task)) return
   if (crate) {

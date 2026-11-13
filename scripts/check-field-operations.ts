@@ -312,6 +312,46 @@ const beforeFreight = freight.stock[0]
 order(freight, [runner.id], cache, cache)
 freightTick(18)
 assert.equal(freight.stock[0], beforeFreight + 24)
+stopOrders(freight, [runner.id])
+freight.confirmed.push('survey-west')
+const freightDepot = freight.structures[1]
+upgrade(freight, freightDepot, 'axle')
+assert.equal(freightDepot.research?.upgrade, 'axle')
+freightTick(30)
+assert.ok(freight.upgrades.includes('axle'))
+const beforeReinforced = freight.stock[0]
+order(freight, [runner.id], cache, cache)
+for (let step = 0; step < 450 && !runner.load; step++) advance(freight, .05)
+assert.equal(runner.load?.amount, 30)
+assert.equal(freight.stock[0], beforeReinforced)
+assert.ok(saveOperation('axle-loaded', freight))
+const reinforcedFreight = restoreOperation('axle-loaded', freight.field)
+const loadedCart = reinforcedFreight.crew.find(unit => unit.id === runner.id)!
+const openWalk = reinforcedFreight.walk
+reinforcedFreight.walk = openWalk.map(() => false)
+loadedCart.path = []
+advance(reinforcedFreight, .05)
+assert.equal(loadedCart.task?.waiting, true)
+assert.equal(loadedCart.load?.amount, 30)
+assert.equal(reinforcedFreight.stock[0], beforeReinforced)
+for (let step = 0; step < 10; step++) advance(reinforcedFreight, .05)
+assert.ok(loadedCart.task!.elapsed > .45, 'blocked cart does not rerun its search every tick')
+assert.ok(saveOperation('axle-waiting', reinforcedFreight))
+const reopenedFreight = restoreOperation('axle-waiting', freight.field)
+const resumedCart = reopenedFreight.crew.find(unit => unit.id === runner.id)!
+assert.equal(resumedCart.task?.waiting, true)
+assert.deepEqual(resumedCart.load, loadedCart.load)
+for (let step = 0; step < 500 && resumedCart.load; step++) advance(reopenedFreight, .05)
+assert.equal(resumedCart.load, undefined)
+assert.equal(reopenedFreight.stock[0], beforeReinforced + 30)
+advance(reopenedFreight, .05)
+assert.equal(reopenedFreight.stock[0], beforeReinforced + 30)
+const cartMarsh = reopenedFreight.terrain.tiles.findIndex((tile, index) =>
+  tile === 'marsh' && reopenedFreight.walk[index] && reopenedFreight.terrain.grades[index] <= 3.4)
+assert.ok(cartMarsh >= 0)
+assert.equal(cartWalkMask(reopenedFreight.terrain, reopenedFreight.walk)[cartMarsh], false)
+assert.equal(cartWalkMask(reopenedFreight.terrain, reopenedFreight.walk, true)[cartMarsh], true)
+console.log('Verified Reinforced Axle, load growth, and a blocked delivery replaying once after the route reopens.')
 console.log('Verified a trained Resource Gatherer delivers a full cart load.')
 
 const { layoutForField, trainingFields, scopeLabel } = await import('../src/components/operations/geography')
