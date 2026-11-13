@@ -1,3 +1,4 @@
+import { chartedRuns, isCharted } from './reconnaissance'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
@@ -282,7 +283,7 @@ function buildingHeight(kind: BuildingKind) {
 
 function sceneActors(state: Operation, visible: (point: Position) => boolean, sites: Site[], positions?: ReadonlyMap<string, Position>) {
   const props = [
-    ...[...sites, ...state.cargo].filter(site => site.art && visible(site)).map(site => ({
+    ...[...sites, ...state.cargo].filter(site => site.art && visible(site) && (site.kind !== 'cache' || isCharted(state.explored, site))).map(site => ({
       ...site, heightPx: site.kind === 'tree' ? 126 + (site.x * 13 + site.y * 7) % 31 : site.kind === 'home' ? 80 : site.art === 'harbor-cold-store' ? 96
         : site.deposit === 'stone' ? 56 : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
       active: site.kind !== 'cache' || state.caches[site.id] > 0,
@@ -603,6 +604,7 @@ export function pickActor(state: Operation, ground: Position, targetOnly = false
   for (let index = actors.length - 1; index >= 0; index--) {
     const actor = actors[index]
     if (targetOnly && !actor.item || selectableOnly && actor.item?.kind === 'prop') continue
+    if (actor.item?.kind === 'tree' && !isCharted(state.explored, actor.item)) continue
     const anchor = project(actor.anchor, state.terrain)
     const flip = facesLeft(actor)
     const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
@@ -707,6 +709,34 @@ function paintTerrain(ctx: CanvasRenderingContext2D, terrain: Terrain, camera: C
 
 }
 
+const explorationPaths = new WeakMap<ReadonlySet<number>, { size: number; terrain: Terrain; path: Path2D }>()
+
+function drawExploration(ctx: CanvasRenderingContext2D, state: Operation) {
+  let layer = explorationPaths.get(state.explored)
+  if (!layer || layer.size !== state.explored.size || layer.terrain !== state.terrain) {
+    const path = new Path2D()
+    path.rect(-mapSize * 26, -200, mapSize * 52, mapSize * 26 + 400)
+    // Follow elevated tile vertices so shared edges meet on ridges and slopes.
+    for (const { x, y, width, height } of chartedRuns(state.explored)) {
+      const start = projectBase({ x, y }, state.terrain)
+      path.moveTo(start.x, start.y)
+      const edge = (x: number, y: number) => {
+        const point = projectBase({ x, y }, state.terrain)
+        path.lineTo(point.x, point.y)
+      }
+      for (let offset = 1; offset <= width; offset++) edge(x + offset, y)
+      for (let offset = 1; offset <= height; offset++) edge(x + width, y + offset)
+      for (let offset = width - 1; offset >= 0; offset--) edge(x + offset, y + height)
+      for (let offset = height - 1; offset > 0; offset--) edge(x, y + offset)
+      path.closePath()
+    }
+    layer = { path, size: state.explored.size, terrain: state.terrain }
+    explorationPaths.set(state.explored, layer)
+  }
+  ctx.fillStyle = '#10182794'
+  ctx.fill(layer.path, 'evenodd')
+}
+
 export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camera: Camera, selected: string[], selectedTarget: string | undefined,
   preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position; candidates: string[] }, hoverTarget?: string, positions?: ReadonlyMap<string, Position>) {
   const width = canvas.clientWidth
@@ -728,6 +758,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   ctx.translate(width / 2, height / 2)
   ctx.scale(camera.zoom, camera.zoom)
   ctx.translate(-camera.x, -camera.y)
+  drawExploration(ctx, state)
   const visible = (point: Position) => point.x >= left - 4 && point.x <= right && point.y >= top - 4 && point.y <= bottom
   const territory = baseTerritory(state)
   if (territory) {
@@ -842,7 +873,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         selected.includes(unit.id) && unit.x + unit.y < actor.anchor.x + actor.anchor.y
         && opaqueAt(bounds, project(unit, state.terrain)))
       ctx.save()
-      ctx.globalAlpha = concealing ? .38 : actor.item && !actor.item.active && progress === undefined ? .35 : 1
+      ctx.globalAlpha = concealing ? .38 : actor.item && !actor.item.active && progress === undefined ? .35
+        : actor.item?.kind === 'tree' && !isCharted(state.explored, actor.item) ? .54 : 1
       if (marked && actor.item || actor.id === hoverTarget) {
         ctx.shadowColor = actor.id === hoverTarget ? '#bce3a4' : '#ffe08c'
         ctx.shadowBlur = 10

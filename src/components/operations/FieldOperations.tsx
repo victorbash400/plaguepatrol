@@ -7,6 +7,7 @@ import { advance, assignFieldDuty, attack, availableKits, availableSupplies, bas
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
+import { chartedRuns, isCharted } from './reconnaissance'
 import { saveOperation } from './operationSave'
 import { nextFacing, type Facing, mapSize, occupies, origin, project } from './terrain'
 import styles from './FieldOperations.module.css'
@@ -74,7 +75,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   })
   const [targetId, setTargetId] = useState<string>()
   const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; facing: Facing; point: Position; wallAnchor?: Position }>()
-  const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair' | 'patrol' | 'escort'>('select')
+  const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair' | 'patrol' | 'escort' | 'scout'>('select')
   const recentClick = useRef<{ hit: SelectionHit; at: number; point: Position; count: number }>()
   const [multi, setMulti] = useState(false)
   const [groundMoves, setGroundMoves] = useState(false)
@@ -381,7 +382,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const action = contextualAction(point, attackMove)
     const world = worldAt(point)
     const choose = (ids: string[]) => single ? ids.slice(0, 1) : ids
-    if (mode === 'patrol' || mode === 'escort') {
+    if (mode === 'patrol' || mode === 'escort' || mode === 'scout') {
       const ally = mode === 'escort' ? nearbyUnit(point) : undefined
       if (assignFieldDuty(state, choose(selected), mode, world, ally?.id, queued)) {
         setMode('select')
@@ -562,9 +563,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       confirm(world, event.shiftKey, dragAnchor)
       return
     }
-    if (mode === 'attack' || mode === 'order' || mode === 'queue' || mode === 'repair' || mode === 'patrol' || mode === 'escort') {
+    if (mode === 'attack' || mode === 'order' || mode === 'queue' || mode === 'repair' || mode === 'patrol' || mode === 'escort' || mode === 'scout') {
       issueAt(point, mode === 'queue' || event.shiftKey, event.ctrlKey || event.metaKey, event.altKey)
-      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort') setMode('select')
+      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort' && mode !== 'scout') setMode('select')
       return
     }
     if (start.boxed || Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) {
@@ -671,11 +672,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       setMode(event.shiftKey ? 'queue' : 'order')
     } else if (key === 'r' && blueprint) setBlueprint({ ...blueprint, facing: nextFacing(blueprint.facing) })
     else if (key === 'enter' && blueprint) confirm(blueprint.point, event.shiftKey)
-    else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair' || mode === 'patrol' || mode === 'escort')) {
+    else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair' || mode === 'patrol' || mode === 'escort' || mode === 'scout')) {
       const viewport = size()
       const point = { x: viewport.width / 2, y: viewport.height / 2 }
       issueAt(point, mode === 'queue' || event.shiftKey)
-      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort') setMode('select')
+      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort' && mode !== 'scout') setMode('select')
     } else if (/^[1-9]$/.test(key)) {
       if (event.ctrlKey || event.metaKey) groups.current.set(key, selected)
       else if (!event.repeat) {
@@ -743,7 +744,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const selectedUnits = state.crew.filter(unit => selected.includes(unit.id))
   const builder = selectedUnits.some(unit => canBuild(unit) && !unit.retreat)
   const attacker = selectedUnits.some(unit => canAttack(state, unit))
-  const sites = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop'), ...state.cargo]
+  const sites = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && (site.kind !== 'cache' || isCharted(state.explored, site))), ...state.cargo]
   const materialBreakdown = `${state.materialStock.timber} Timber · ${state.materialStock.stone} Stone · ${state.materialStock.metal} Metal · ${mixedMaterials(state)} Mixed`
   const reserved = [0, state.stock[1] - availableSupplies(state), state.stock[2] - availableKits(state)]
   const incoming = state.crew.reduce((total, unit) => {
@@ -754,6 +755,13 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const mapRelief = useMemo(() => state.terrain.tiles.map((tile, index) =>
     tile === 'marsh' || tile === 'shore' || tile === 'slope' || state.terrain.grades[index] > 2.4
       ? `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z` : '').join(''), [state.terrain])
+  const mapExploration = useMemo(() => {
+    let path = `M0 0h${mapSize}v${mapSize}H0z`
+    for (const { x, y, width, height } of chartedRuns(state.explored)) {
+      path += `M${x} ${y}h${width}v${height}h-${width}z`
+    }
+    return path
+  }, [state.explored, state.explored.size])
   const mapWoods = useMemo(() => Array.from(state.terrain.woodland, index =>
     `M${index % mapSize} ${Math.floor(index / mapSize)}h1v1h-1z`).join(''), [state.terrain])
   const unitActions = [
@@ -799,7 +807,8 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const pointer = aim.current
     const ally = pointer && mode === 'escort' ? nearbyUnit(pointer.point) : undefined
     const duty = mode === 'patrol' ? { label: 'Patrol', icon: 'order', id: undefined }
-      : mode === 'escort' ? { label: 'Escort', icon: 'crew', id: ally?.id } : undefined
+      : mode === 'escort' ? { label: 'Escort', icon: 'crew', id: ally?.id }
+        : mode === 'scout' ? { label: 'Scout', icon: 'inspect', id: undefined } : undefined
     const action = pointer && selected.length > 0 && !blueprint && mode !== 'pan'
       ? contextualAction(pointer.point, pointer.attackMove) : undefined
     const visible = duty ?? (mode === 'attack' && action?.kind !== 'attack'
@@ -1000,6 +1009,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           <path d={mapWoods} fill="#252f23" />
           <path d={mapWater} fill="#526f85" />
           <path d={mapRoutes} fill="#b29a6c" />
+          <path aria-label="Uncharted terrain" d={mapExploration} fill="#101827c8" fillRule="evenodd" />
           {state.structures.map(item => <image key={item.id} x={item.x + item.width / 2 - 3.5} y={item.y + item.height / 2 - 3.5}
             width="7" height="7" href={hudImages['./assets/hud/build.webp']} />)}
           {sites.filter(site => site.kind !== 'landmark').map(site => <image key={site.id} x={site.x - 3} y={site.y - 3}
@@ -1095,6 +1105,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <button type="button" aria-label="Move or interact" title="Move or interact (O)" aria-pressed={mode === 'order'}
               onClick={() => { setBlueprint(undefined); setMode('order'); canvas.current?.focus() }}><FieldGlyph name="order" />Move</button>
             {selectedUnits.some(unit => unit.hp && unit.role === 'rifleman') && <>
+              <button type="button" aria-pressed={mode === 'scout'} title="Send a Rifleman ahead to chart unfamiliar terrain"
+                onClick={() => { setBlueprint(undefined); setMode(mode === 'scout' ? 'select' : 'scout'); canvas.current?.focus() }}>
+                <FieldGlyph name="inspect" />Scout
+              </button>
               <button type="button" aria-pressed={mode === 'patrol'} title="Choose a destination to patrol from the current position"
                 onClick={() => { setBlueprint(undefined); setMode(mode === 'patrol' ? 'select' : 'patrol'); canvas.current?.focus() }}>
                 <FieldGlyph name="order" />Patrol

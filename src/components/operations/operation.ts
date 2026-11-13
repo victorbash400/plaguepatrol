@@ -1,3 +1,4 @@
+import { revealTerrain } from './reconnaissance'
 import { simulationStepMs } from './operationClock'
 import { layoutForField, type Layout } from './geography'
 import type { Battlefield, Position } from '../battle/battlefield'
@@ -100,8 +101,9 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
-type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' | 'patrol' | 'escort' }
+type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'scout' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
+type FieldDuty = 'scout' | 'patrol' | 'escort'
+type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' | FieldDuty }
 type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
@@ -216,14 +218,26 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   const crew: Crew[] = (['crew', 'crew', 'engineer', 'rifleman', 'nurse'] as const).map((role, index) => ({
     id: 'crew-' + index, role, x: origin.x - 2.5 + index, y: origin.y + 3.5, path: [], morale: 75, hp: roles[role].hp, ward: 0,
   }))
+  const explored = new Set<number>()
+  revealTerrain(explored, origin, 14)
+  for (const site of terrain.sites) {
+    if (site.kind === 'home' || site.kind === 'survey' || site.kind === 'landmark') revealTerrain(explored, site, 4)
+  }
   return {
-    field, terrain, difficulty, crew, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
+    field, terrain, difficulty, crew, explored, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: field.exercise === 'heal-and-protect' && id === healAndProtect.patientDistrict ? 1 : 0 })) as District[],
     wraiths: [] as Wraith[], outpost: undefined as Outpost | undefined, shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
 }
 export type Operation = ReturnType<typeof createOperation>
+export function revealCrewPosition(state: Operation, unit: Crew) {
+  if (!unit.hp) return
+  const optics = state.upgrades.includes('optics')
+  const radius = unit.role === 'rifleman' ? (unit.task?.kind === 'scout' ? 14 : 10) + (optics ? 3 : 0) : 7
+  revealTerrain(state.explored, unit, radius)
+}
+
 export const operationEnded = (state: Operation) => state.outcome || Boolean(state.ending)
 
 export function deployOperation(state: Operation) {
@@ -731,6 +745,11 @@ export function order(state: Operation, ids: string[], point: Position, target?:
 
 function beginFieldDuty(state: Operation, unit: Crew, command: Command) {
   if (unit.role !== 'rifleman' || !unit.hp || unit.retreat) return false
+  if (command.action === 'scout') {
+    if (!route(state, unit, [command.point], { kind: 'scout', elapsed: 0 })) return false
+    revealCrewPosition(state, unit)
+    return true
+  }
   if (command.action === 'patrol') {
     const from = { x: Math.floor(unit.x), y: Math.floor(unit.y) }
     if (from.x === command.point.x && from.y === command.point.y) return false
@@ -744,7 +763,7 @@ function beginFieldDuty(state: Operation, unit: Crew, command: Command) {
   return true
 }
 
-export function assignFieldDuty(state: Operation, ids: string[], action: 'patrol' | 'escort', point: Position, target?: string, queued = false) {
+export function assignFieldDuty(state: Operation, ids: string[], action: FieldDuty, point: Position, target?: string, queued = false) {
   if (operationEnded(state)) return false
   const cell = { x: Math.floor(point.x), y: Math.floor(point.y) }
   if (!inside(cell)) return false
@@ -764,8 +783,9 @@ export function assignFieldDuty(state: Operation, ids: string[], action: 'patrol
     }
     accepted = true
   }
-  state.message = accepted ? (action === 'patrol' ? 'Patrol ordered.' : 'Escort ordered.')
-    : action === 'patrol' ? 'Choose reachable ground for the patrol.' : 'Choose another living ally to escort.'
+  const labels = { patrol: 'Patrol', scout: 'Scout', escort: 'Escort' }
+  state.message = accepted ? labels[action] + (queued ? ' order queued.' : ' ordered.')
+    : action === 'escort' ? 'Choose another living ally to escort.' : 'Choose reachable ground.'
   return accepted
 }
 
@@ -1157,6 +1177,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
   }
   const displacement = Math.hypot(unit.x - fromX, unit.y - fromY)
   if (displacement > .001) {
+    revealCrewPosition(state, unit)
     unit.stride = ((unit.stride ?? 0) + displacement) % walkCycle.distance
     unit.movedAt = state.time
     unit.facingLeft = unit.x - fromX < unit.y - fromY
@@ -2009,7 +2030,7 @@ export function advance(state: Operation, delta: number) {
     if (!task) {
       const next = unit.orders?.shift()
       if (next) {
-        if (next.action === 'patrol' || next.action === 'escort') {
+        if (next.action === 'patrol' || next.action === 'escort' || next.action === 'scout') {
           beginFieldDuty(state, unit, next)
         } else if (next.action === 'attack') {
           const threat = next.target && hostileTarget(state, next.target)
@@ -2273,6 +2294,7 @@ export function advance(state: Operation, delta: number) {
       const key = item.research.upgrade
       if (key === 'hospital') item.hospital = true
       else state.upgrades.push(key)
+      if (key === 'optics') for (const unit of state.crew) if (unit.role === 'rifleman') revealCrewPosition(state, unit)
       if (key === 'lantern') for (const unit of state.crew) if (unit.role === 'rifleman' && unit.hp) unit.hp += 15
       state.message = key === 'hospital' ? 'Hospital conversion completed.' : upgrades[key].name + ' research completed.'
       item.research = undefined
@@ -2286,6 +2308,7 @@ export function advance(state: Operation, delta: number) {
     if (!exit) { job.remaining = 0; state.message = facilityName(item) + ' exit is blocked.'; continue }
     const unit: Crew = { x: exit.x + .5, y: exit.y + .5, role: job.role, id: 'crew-' + state.nextId++, path: [], morale: 75, hp: maxHealth(state, job.role), ward: 0 }
     state.crew.push(unit)
+    revealCrewPosition(state, unit)
     item.queue.shift()
     if (item.rally) {
       const target = item.rallyTarget ? entity(state, item.rallyTarget) : undefined
@@ -2382,8 +2405,10 @@ function checkRelief(state: Operation, previous: number) {
     const exit = accessCells(state.terrain.sites[0]).find(point => state.walk[tileIndex(point.x, point.y)])
     if (!state.relief && exit && state.crew.length < 42) {
       state.relief = true
-      state.crew.push({ x: exit.x + .5, y: exit.y + .5, id: 'crew-' + state.nextId++, role: 'nurse', path: [],
-        morale: 75, hp: maxHealth(state, 'nurse'), ward: 0 })
+      const nurse: Crew = { x: exit.x + .5, y: exit.y + .5, id: 'crew-' + state.nextId++, role: 'nurse', path: [],
+        morale: 75, hp: maxHealth(state, 'nurse'), ward: 0 }
+      state.crew.push(nurse)
+      revealCrewPosition(state, nurse)
       state.stock[1] = Math.max(state.stock[1], 5)
       fieldEvent(state, 'A relief nurse arrived at the emergency drop point.')
     } else {

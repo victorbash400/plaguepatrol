@@ -1779,6 +1779,47 @@ assert.equal(fieldGuard.task, undefined)
 assert.equal(fieldGuard.path.length, 0)
 console.log('Verified Rifleman patrol combat, returning route, queued escort, and checkpoint continuity.')
 
+const { isCharted } = await import('../src/components/operations/reconnaissance')
+const reconField = deployOperation(createOperation(trainingFields[2]))
+const reconRifleman = reconField.crew.find(unit => unit.role === 'rifleman')!
+const reconWorker = reconField.crew[0]
+Object.assign(reconRifleman, { x: 40.5, y: 45.5 })
+Object.assign(reconWorker, { x: 40.5, y: 47.5 })
+const reconGoal = { x: 46, y: 45 }
+const workerGoal = { x: 50, y: 47 }
+const distantSector = { x: 58.5, y: 43.5 }
+assert.equal(isCharted(reconField.explored, distantSector), false)
+assert.equal(assignFieldDuty(reconField, [reconWorker.id], 'scout', reconGoal), false)
+order(reconField, [reconWorker.id], workerGoal)
+order(reconField, [reconRifleman.id], { x: 42, y: 45 })
+assert.ok(assignFieldDuty(reconField, [reconRifleman.id], 'scout', reconGoal, undefined, true))
+assert.equal(reconRifleman.orders?.[0]?.action, 'scout')
+for (let step = 0; step < 140 && reconRifleman.task?.kind !== 'scout'; step++) advance(reconField, .05)
+assert.equal(reconRifleman.task?.kind, 'scout')
+assert.ok(saveOperation('reconnaissance', reconField))
+const reconReplay = restoreOperation('reconnaissance', reconField.field)
+assert.equal(reconReplay.crew.find(unit => unit.id === reconRifleman.id)?.task?.kind, 'scout')
+for (let step = 0; step < 200; step++) {
+  advance(reconField, .05)
+  advance(reconReplay, .05)
+}
+assert.deepEqual(reconField.explored, reconReplay.explored)
+assert.ok(isCharted(reconField.explored, distantSector), 'extended Scout sight reaches beyond passive Rifleman sight')
+assert.ok(isCharted(reconField.explored, { x: 52.5, y: 52.5 }), 'ordinary worker movement charts nearby ground')
+assert.equal(reconRifleman.task, undefined, 'scouting finishes at its destination')
+assert.equal(reconRifleman.x, reconGoal.x + .5)
+order(reconField, [reconRifleman.id], { x: 40, y: 45 })
+for (let step = 0; step < 150; step++) advance(reconField, .05)
+assert.ok(isCharted(reconField.explored, distantSector), 'surveyed terrain remains charted after returning')
+const reconKey = 'plaguepatrol:operation:' + JSON.stringify(['reconnaissance', reconField.field.id])
+const previousReconSave = JSON.parse(localStorage.getItem(reconKey)!)
+delete previousReconSave.state.exploration
+localStorage.setItem(reconKey, JSON.stringify(previousReconSave))
+const migratedRecon = restoreOperation('reconnaissance', reconField.field)
+assert.ok(isCharted(migratedRecon.explored, migratedRecon.crew.find(unit => unit.id === reconRifleman.id)!))
+assert.equal(migratedRecon.time, previousReconSave.state.time)
+console.log('Verified Scout queue, passive crew exploration, checkpoint replay, and legacy exploration migration.')
+
 const sightField = deployOperation(createOperation(trainingFields[0]))
 const sightBarracks = { ...foundation('barracks', { x: 58, y: 76 }, 0), kind: 'barracks' as const, id: 'sight-barracks',
   work: buildings.barracks.seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: false }
