@@ -312,7 +312,7 @@ export function constructionCost(kind: BuildingKind, boxes: Footprint[]): Stock 
 }
 
 export const complete = (item: Building) => item.integrity > 0 && item.work >= constructionWork(item)
-export const canBuild = (crew: Crew, kind?: BuildingKind) => crew.hp > 0 && (
+export const canBuild = (crew: Crew, kind?: BuildingKind) => crew.hp > 0 && !carryingPatient(crew) && (
   crew.role === 'engineer' || crew.role === 'crew'
   || crew.role === 'nurse' && (!kind || kind === 'clinic' || kind === 'annex' || kind === 'immunization')
 )
@@ -750,7 +750,7 @@ export function order(state: Operation, ids: string[], point: Position, target?:
 }
 
 function beginFieldDuty(state: Operation, unit: Crew, command: Command) {
-  if (unit.role !== 'rifleman' || !unit.hp || unit.retreat) return false
+  if (unit.role !== 'rifleman' || !canAttack(state, unit)) return false
   if (command.action === 'scout') {
     if (!route(state, unit, [command.point], { kind: 'scout', elapsed: 0 })) return false
     revealCrewPosition(state, unit)
@@ -775,7 +775,7 @@ export function assignFieldDuty(state: Operation, ids: string[], action: FieldDu
   if (!inside(cell)) return false
   let accepted = false
   for (const unit of state.crew) {
-    if (!ids.includes(unit.id) || unit.role !== 'rifleman' || !unit.hp || unit.retreat) continue
+    if (!ids.includes(unit.id) || unit.role !== 'rifleman' || !canAttack(state, unit)) continue
     if (action === 'escort' && !state.crew.some(other => other.id === target && other !== unit && other.hp > 0)) continue
     const command = { point: cell, action, target }
     if (queued && (unit.task || unit.orders?.length)) {
@@ -838,7 +838,7 @@ export function stopOrders(state: Operation, ids: string[]) {
 export function formDefense(state: Operation, ids: string[]) {
   const territory = baseTerritory(state)
   if (!territory || operationEnded(state)) return
-  const units = state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit) && !carryingPatient(unit))
+  const units = state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit))
     .sort((a, b) => defenseProfile(state, b).damage - defenseProfile(state, a).damage)
   const shelter = threatenedShelter(state)
   const anchor = shelter ? center(shelter) : territory.center
@@ -1433,7 +1433,7 @@ function careFacility(item: Building) {
 }
 
 export function canAttack(_state: Operation, unit: Crew) {
-  return unit.hp > 0 && !unit.retreat
+  return unit.hp > 0 && !unit.retreat && !carryingPatient(unit)
 }
 
 export function setStance(state: Operation, ids: string[], stance: Stance) {
@@ -1491,11 +1491,13 @@ function attackApproach(state: Operation, unit: Crew, target: CombatTarget, rang
 }
 
 function engage(state: Operation, unit: Crew, target: CombatTarget) {
+  if (!canAttack(state, unit)) return false
   const { range } = defenseProfile(state, unit, target)
   const path = within(unit, target, range) ? [] : attackApproach(state, unit, target, range)
   if (!path) return false
   unit.path = path
   unit.pendingShot = undefined
+  unit.workCue = undefined
   unit.task = { kind: 'attack', target: target.id, elapsed: 0 }
   return true
 }
@@ -1505,8 +1507,8 @@ export function attack(state: Operation, ids: string[], point: Position & { id?:
   const target = point.id !== undefined
     ? hostileTarget(state, point.id)
     : nearestThreat(state, point, 2)
-  const assigned = target && state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit)).filter(unit => {
-    if (carryingPatient(unit)) return false
+  const eligible = state.crew.filter(unit => ids.includes(unit.id) && canAttack(state, unit))
+  const assigned = target && eligible.filter(unit => {
     if (queued && (unit.task || unit.orders?.length)) {
       unit.orders ??= []
       if (unit.orders.length >= 12) return false
@@ -1518,7 +1520,8 @@ export function attack(state: Operation, ids: string[], point: Position & { id?:
     unit.guardPost = undefined
     return true
   })
-  state.message = assigned?.length ? queued ? 'Attack queued.' : 'Attack ordered.' : 'Choose a reachable enemy.'
+  state.message = assigned?.length ? queued ? 'Attack queued.' : 'Attack ordered.'
+    : target && !eligible.length ? 'No available attackers.' : 'Choose a reachable enemy.'
 }
 
 export function canTreat(state: Operation, ids: string[], patient: Crew) {
@@ -1741,6 +1744,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
       unit.guardUntil = state.time + cooldown
       unit.strikeAt = state.time
       unit.strikeTarget = { x: threat.x, y: threat.y }
+      unit.facing = spriteFacing(unit, threat)
     }
   }
   for (const tower of state.structures) {

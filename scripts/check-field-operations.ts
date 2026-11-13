@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { Battlefield } from '../src/components/battle/battlefield'
-import { advance, capacity, complete, createOperation, foundation, order, place, placementError, train, cancelTraining, upgrade, cancelResearch, roles, setRally, stopOrders, cancelFoundation, moveTrainingUp, evacuate, operationEnded, salvage } from '../src/components/operations/operation'
+import { advance, attack, canBuild, capacity, complete, createOperation, foundation, order, place, placementError, train, cancelTraining, upgrade, cancelResearch, roles, setRally, stopOrders, cancelFoundation, moveTrainingUp, evacuate, operationEnded, salvage } from '../src/components/operations/operation'
 import { accessCells, cartWalkMask, findPath, origin, project, spriteFacing, tileIndex, unproject } from '../src/components/operations/terrain'
 
 const field: Battlefield = {
@@ -115,6 +115,22 @@ assert.ok(saveOperation('walking-referral', operation))
 const restoredReferral = restoreOperation('walking-referral', operation.field)
 const restoredEscort = restoredReferral.crew.find(unit => unit.id === nurse.id)!
 assert.deepEqual(restoredEscort.task?.patient, walkingReferral)
+const mixedEscort = restoreOperation('walking-referral', operation.field)
+const transportNurse = mixedEscort.crew.find(unit => unit.id === nurse.id)!
+const defenseRifleman = mixedEscort.crew.find(unit => unit.role === 'rifleman')!
+const threatAtEscort = { id: 'escort-interruption', x: transportNurse.x, y: transportNurse.y, hp: 24, ward: mixedEscort.time + 100, path: [], district: 'west-home' }
+mixedEscort.wraiths.push(threatAtEscort)
+const escortTask = structuredClone(transportNurse.task)
+attack(mixedEscort, [transportNurse.id], threatAtEscort)
+assert.equal(mixedEscort.message, 'No available attackers.')
+assert.equal(canBuild(transportNurse, 'clinic'), false)
+attack(mixedEscort, [transportNurse.id, defenseRifleman.id], threatAtEscort)
+assert.equal(defenseRifleman.task?.target, threatAtEscort.id)
+assert.deepEqual(transportNurse.task, escortTask)
+transportNurse.path = []
+const previousEscortStrike = transportNurse.strikeAt
+advance(mixedEscort, .05)
+assert.equal(transportNurse.strikeAt, previousEscortStrike, 'a waiting escort does not abandon care to engage')
 const interruptedReferral = restoreOperation('walking-referral', operation.field)
 const interruptedNurse = interruptedReferral.crew.find(unit => unit.id === nurse.id)!
 const interruptedClinic = interruptedReferral.structures[1]
@@ -696,7 +712,6 @@ for (const next of across) {
 }
 console.log('Verified straight movement, blocked corners, and legal bridge detours.')
 
-const { attack } = await import('../src/components/operations/operation')
 const markedWraith = { id: 'ordered-wraith', x: escort.x + .5, y: escort.y, hp: 6, ward: 0, path: [], district: 'west-home' }
 const otherWraith = { ...markedWraith, id: 'other-wraith', x: markedWraith.x + 2.5 }
 escort.ward = 0
@@ -1302,7 +1317,7 @@ for (const attempt of [economy, resumedKit]) {
 }
 console.log('Verified Care Kit reservations, cancellation, and one contact across checkpoints.')
 
-const { roles: playableRoles, legacyRoles, maxHealth, canBuild } = await import('../src/components/operations/operation')
+const { roles: playableRoles, legacyRoles, maxHealth } = await import('../src/components/operations/operation')
 const migration = deployOperation(createOperation(trainingFields[0]))
 assert.deepEqual(Object.keys(playableRoles), ['crew', 'gatherer', 'engineer', 'nurse', 'rifleman'])
 const medicalBuilder = migration.crew.find(unit => unit.role === 'nurse')!

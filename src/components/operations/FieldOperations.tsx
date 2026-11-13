@@ -345,8 +345,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const world = worldAt(point)
     const threat = pickThreat(state, point, camera, size(), presentedPositions.current)
     const attackers = threat && state.crew.filter(unit => selected.includes(unit.id) && canAttack(state, unit)).map(unit => unit.id)
-    if (threat && attackers?.length) {
-      return { kind: 'attack' as const, icon: 'attack', label: 'Attack', id: threat.id, threat, ids: attackers }
+    if (threat) {
+      return attackers?.length
+        ? { kind: 'attack' as const, icon: 'attack', label: 'Attack', id: threat.id, threat, ids: attackers }
+        : { kind: 'unavailable' as const, icon: 'attack', label: 'No available attackers', id: threat.id }
     }
     const actor = actorAt(point)
     const patient = actor?.unit ?? (!actor ? nearbyUnit(point) : undefined)
@@ -391,8 +393,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       refresh(tick => tick + 1)
       return
     }
-    if (attackTarget) {
-      attack(state, choose(selected), { ...world, id: attackTarget }, queued)
+    if (action?.kind === 'unavailable' && !attackTarget && mode !== 'repair') {
+      state.message = action.label + '.'
+    } else if (attackTarget) {
+      const eligible = selected.filter(id => state.crew.some(unit => unit.id === id && canAttack(state, unit)))
+      attack(state, choose(eligible), { ...world, id: attackTarget }, queued)
     } else if (mode === 'attack') {
       if (action?.kind === 'attack') attack(state, choose(action.ids), action.threat, queued)
       else order(state, choose(selected), { x: Math.floor(world.x), y: Math.floor(world.y) }, undefined, queued, true)
@@ -495,7 +500,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const kind = event.button === 2 ? 'right' : event.button === 1 || mode === 'pan' ? 'pan' : 'select'
     gesture.current = { id: event.pointerId, from: point, to: point, kind, x: camera.x, y: camera.y,
       hit: kind === 'select' && mode === 'select' && !blueprint ? selectionAt(point) : undefined,
-      attackTarget: kind === 'right' && !blueprint && mode !== 'repair' && selected.some(id => state.crew.some(unit => unit.id === id && canAttack(state, unit)))
+      attackTarget: kind === 'right' && !blueprint && mode !== 'repair' && selected.length > 0
         ? pickThreat(state, point, camera, size(), presentedPositions.current)?.id : undefined }
   }
 
