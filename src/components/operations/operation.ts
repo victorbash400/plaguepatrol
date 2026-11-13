@@ -102,7 +102,7 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'scout' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
+type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'scout' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; retryPickupAt?: number; failedApproaches?: number; resumeAdvance?: Position }
 type FieldDuty = 'scout' | 'patrol' | 'escort'
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' | FieldDuty }
 export type Cargo = { resource: number; amount: number; material?: Material }
@@ -1255,7 +1255,7 @@ function sendToDepot(state: Operation, unit: Crew, task: Task, preferred?: Site 
   const chosen = candidates[0]
   if (!chosen) return false
   unit.path = chosen.path
-  unit.task = { ...task, elapsed: 0, arrived: undefined, waiting: undefined, depot: chosen.depot.id }
+  unit.task = { ...task, elapsed: 0, arrived: undefined, waiting: undefined, retryPickupAt: undefined, depot: chosen.depot.id }
   return true
 }
 
@@ -1342,8 +1342,14 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   if (!serviceTurn(state, unit, crate ? 1 : 2, other => other.kind === 'haul' && !other.depot && other.target === site.id)) return
   const duration = crate ? 2 : site.deposit === 'stone' ? 8 : 6
   const motion = site.kind === 'tree' ? 'chop' : site.deposit === 'stone' ? 'mine' : site.id === 'herbs' ? 'harvest' : 'collect'
-  if (task.elapsed < duration) {
+  if (task.elapsed + 1e-9 < duration) {
     workCue(state, unit, motion, center(site), task.elapsed / duration)
+    return
+  }
+  // A completed swing holds before pickup until a dropsite can accept the load.
+  task.elapsed = duration
+  if ((task.retryPickupAt ?? 0) > state.time) {
+    workCue(state, unit, motion, center(site), 1)
     return
   }
   const load = [12, 10, 6, 6][resource]
@@ -1351,7 +1357,12 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   const loadCapacity = unit.role === 'gatherer' ? Math.floor(load * multiplier) : load + (hasUpgrade(state, 'harness') ? 4 : 0)
   const amount = Math.min(site.kind === 'tree' ? timberRemaining(state, site) : crate?.amount ?? state.caches[site.id], loadCapacity)
   if (!amount) { unit.task = undefined; return }
-  if (!sendToDepot(state, unit, task)) return
+  if (!sendToDepot(state, unit, task)) {
+    task.retryPickupAt = state.time + 1
+    workCue(state, unit, motion, center(site), 1)
+    state.message = 'No reachable dropsite. The resource remains at the site.'
+    return
+  }
   if (crate) {
     crate.amount -= amount
     if (!crate.amount) state.cargo = state.cargo.filter(item => item !== crate)
@@ -2205,7 +2216,7 @@ export function advance(state: Operation, delta: number) {
     }
     if (task.kind === 'repair' && 'integrity' in target) {
       if (!nearService(target, unit) || !state.stock[0] || target.integrity >= 100) { unit.task = undefined; continue }
-      if (task.elapsed < workCycles.repair.seconds) {
+      if (task.elapsed + 1e-9 < workCycles.repair.seconds) {
         workCue(state, unit, 'repair', center(target), task.elapsed / workCycles.repair.seconds)
         continue
       }

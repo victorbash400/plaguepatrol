@@ -434,6 +434,10 @@ function patientAnimation(patient: Pick<ClinicPatient, 'facing' | 'frame'> & { s
   return characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
 }
 
+function gatheringPhase(phase: number) {
+  return phase >= 1 ? 1 : (phase * workCycles.gather.repeats) % 1
+}
+
 function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame; clip?: AtlasClip }) | undefined {
   const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
   const cue = activeWorkCue(state, unit)
@@ -490,7 +494,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
   if (unit.role === 'nurse' && (cue?.kind === 'heal' || cue?.kind === 'harvest')) {
     const treating = cue.kind !== 'harvest'
-    const phase = treating ? cue.phase : (cue.phase * workCycles.gather.repeats) % 1
+    const phase = treating ? cue.phase : gatheringPhase(cue.phase)
     const frame = cue.contact ? (treating ? 7 : 6) : Math.min(treating ? 6 : 7, Math.floor(phase * (treating ? 7 : 8)))
     const pose = characterAtlas('nurse', treating ? 'treat' : 'harvest', point, spriteFacing(unit, cue.target), frame)
     if (pose) return pose
@@ -510,7 +514,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       const pose = characterAtlas('gatherer', 'unload', point, facing, frame)
       if (pose) return pose
     } else if (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest') {
-      const phase = (cue.phase * workCycles.gather.repeats) % 1
+      const phase = gatheringPhase(cue.phase)
       const frame = cue.contact ? 7 : Math.min(6, Math.floor(phase * 7))
       const pose = characterAtlas('gatherer', cue.kind, point, facing, frame)
       if (pose) return pose
@@ -526,7 +530,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     const gathering = cue.kind === 'collect' || cue.kind === 'chop' || cue.kind === 'mine'
     if (gathering || unit.role === 'crew' && (cue.kind === 'build' || cue.kind === 'repair')) {
       const clip = cue.kind === 'collect' && unit.role === 'crew' ? 'collect' : 'build'
-      const phase = gathering && cue.kind !== 'collect' ? (cue.phase * workCycles.gather.repeats) % 1 : cue.phase
+      const phase = gathering && cue.kind !== 'collect' ? gatheringPhase(cue.phase) : cue.phase
       const last = workCycles.build.frames - 1
       const frame = cue.contact ? last : Math.min(last - 1, Math.floor(phase * last))
       const pose = characterAtlas(unit.role, clip, point, facing, frame)

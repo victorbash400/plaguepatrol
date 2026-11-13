@@ -367,6 +367,32 @@ const cartMarsh = reopenedFreight.terrain.tiles.findIndex((tile, index) =>
 assert.ok(cartMarsh >= 0)
 assert.equal(cartWalkMask(reopenedFreight.terrain, reopenedFreight.walk)[cartMarsh], false)
 assert.equal(cartWalkMask(reopenedFreight.terrain, reopenedFreight.walk, true)[cartMarsh], true)
+const stalledPickup = restoreOperation('axle-loaded', freight.field)
+const pickupWorker = stalledPickup.crew.find(unit => unit.id === runner.id)!
+pickupWorker.path = []
+pickupWorker.load = undefined
+pickupWorker.task = { kind: 'haul', target: cache.id, elapsed: 5.95 }
+const availableBeforePickup = stalledPickup.caches.materials
+stalledPickup.walk = stalledPickup.walk.map(() => false)
+advance(stalledPickup, .05)
+assert.equal(pickupWorker.task.elapsed, 6)
+assert.ok(pickupWorker.task.retryPickupAt)
+assert.equal(pickupWorker.workCue?.contact, false)
+assert.equal(pickupWorker.workCue?.phase, 1)
+assert.equal(stalledPickup.caches.materials, availableBeforePickup)
+assert.ok(saveOperation('blocked-pickup', stalledPickup))
+const pickupReplay = restoreOperation('blocked-pickup', freight.field)
+const replayPickupWorker = pickupReplay.crew.find(unit => unit.id === runner.id)!
+assert.equal(replayPickupWorker.task?.retryPickupAt, pickupWorker.task.retryPickupAt)
+for (let step = 0; step < 19; step++) advance(pickupReplay, .05)
+assert.equal(replayPickupWorker.load, undefined)
+advance(pickupReplay, .05)
+assert.equal(replayPickupWorker.workCue?.contact, true)
+assert.equal(replayPickupWorker.load?.amount, 30)
+assert.equal(pickupReplay.caches.materials, availableBeforePickup - 30)
+advance(pickupReplay, .05)
+assert.equal(pickupReplay.caches.materials, availableBeforePickup - 30)
+console.log('Verified blocked pickup holds its contact pose and reserves cargo once after restoring a route.')
 console.log('Verified Reinforced Axle, load growth, and a blocked delivery replaying once after the route reopens.')
 console.log('Verified a trained Resource Gatherer delivers a full cart load.')
 
