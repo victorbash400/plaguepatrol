@@ -1,7 +1,7 @@
 import { encodeExploration, explorationSaveLength, restoreExploration } from './reconnaissance'
 import { z } from 'zod'
 import type { Battlefield } from '../battle/battlefield'
-import { createOperation, difficulties, floodAt, fieldWalkMask, hostileOutpost, type Difficulty, roles, revealCrewPosition, legacyRoles, buildings, upgrades, maxHealth, type Operation } from './operation'
+import { activeWorkCue, workKinds, createOperation, difficulties, floodAt, fieldWalkMask, hostileOutpost, type Difficulty, roles, revealCrewPosition, legacyRoles, buildings, upgrades, maxHealth, type Operation } from './operation'
 import { nurseProtection, walkCycle } from './spriteAtlas'
 import { layouts, type Layout } from './geography'
 import { floodLowCrossing, mapSize, occupies, tileIndex } from './terrain'
@@ -21,9 +21,9 @@ const stock = z.tuple([quantity, quantity, quantity])
 const material = z.enum(['timber', 'stone', 'metal'])
 const materialReceipt = z.object({ timber: quantity.optional(), stone: quantity.optional(), metal: quantity.optional() })
 const cargo = z.object({ resource: quantity.max(3), material: material.optional(), amount: quantity })
-const unloadContact = z.object({
-  kind: z.literal('unload'), target: point, at: seconds, phase: z.number().min(0).max(1),
-  contact: z.literal(true), cargo,
+const workCue = z.object({
+  kind: z.enum(workKinds), target: point, at: seconds, phase: z.number().min(0).max(1),
+  contact: z.boolean(), cargo: cargo.optional(),
 })
 const crew = point.extend({
   id, role: savedRole, retreat: z.boolean().optional(), resume: cell.optional(), path: z.array(point).max(mapSize ** 2), morale: z.number().min(0).max(100), hp: seconds.max(125).optional(), ward: seconds.default(0), guardUntil: seconds.optional(),
@@ -33,7 +33,7 @@ const crew = point.extend({
   task: z.object({ patrol: z.object({ from: cell, to: cell }).optional(), kind: z.enum(['move', 'scout', 'patrol', 'escort', 'advance', 'attack', 'heal', 'haul', 'deliver', 'food-pickup', 'food-deliver', 'build', 'survey', 'visit', 'referral', 'recover', 'repair', 'sample', 'specimen', 'activate', 'habitat']), target: id.optional(), district: id.optional(), depot: id.optional(), arrived: seconds.optional(), waiting: z.boolean().optional(), failedApproaches: quantity.max(3).optional(), careReserved: z.boolean().optional(), careEvent: id.optional(), automaticCare: z.literal(true).optional(), kitClinic: id.optional(), patient: point.extend({ facing: quantity.max(7), stride: seconds.max(.9) }).optional(), resumeAdvance: cell.optional(), elapsed: seconds }).optional(),
   orders: z.array(z.object({ point: cell, target: id.optional(), action: z.enum(['attack', 'heal', 'advance', 'construct', 'scout', 'patrol', 'escort']).optional() })).max(12).optional(),
   protectedUntil: seconds.optional(), acheUntil: seconds.optional(), reliefUntil: seconds.optional(),
-  load: cargo.optional(), workCue: unloadContact.optional().catch(undefined),
+  load: cargo.optional(), workCue: workCue.optional().catch(undefined),
 })
 const structures = cell.extend({
   id, materialsPaid: materialReceipt.optional(), kind: z.enum(Object.keys(buildings) as (keyof typeof buildings)[]),
@@ -136,10 +136,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
 export function saveOperation(account: string, operation: Operation) {
   const { field, difficulty, terrain: _terrain, walk: _walk, prevention: _prevention, territorial: _territorial, explored, ...state } = operation
   try {
-    const crew = state.crew.map(({ workCue, ...unit }) => ({
-      ...unit,
-      ...(workCue?.kind === 'unload' && workCue.contact && workCue.cargo && state.time - workCue.at <= .2 && { workCue }),
-    }))
+    const crew = state.crew.map(unit => ({ ...unit, workCue: activeWorkCue(operation, unit) }))
     localStorage.setItem(key(account, field), JSON.stringify({ version: 2, difficulty, layout: operation.terrain.layout, state: { ...state, crew, exploration: encodeExploration(explored) } }))
     return true
   } catch {

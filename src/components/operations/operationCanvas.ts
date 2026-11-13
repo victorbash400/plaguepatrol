@@ -434,7 +434,7 @@ function patientAnimation(patient: Pick<ClinicPatient, 'facing' | 'frame'> & { s
   return characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
 }
 
-function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation, flip: boolean): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
+function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
   const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
   const cue = activeWorkCue(state, unit)
   if (unit.role === engineerSiege.actor) {
@@ -467,7 +467,6 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     }
   }
   if (!unit.hp) return
-  const strike = unit.strikeAt !== undefined && state.time - unit.strikeAt < .22
   const moving = unit.movedAt !== undefined && state.time - unit.movedAt < .09 && unit.path.length > 0
   if (unit.role === riflemanShot.actor) {
     sprite('rifleman-atlas-ready')
@@ -515,49 +514,36 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       const frame = cue.contact ? 7 : Math.min(6, Math.floor(phase * 7))
       const pose = characterAtlas('gatherer', cue.kind, point, facing, frame)
       if (pose) return pose
-    } else if (unit.load) {
-      const frame = moving ? walkFrame(unit.stride) : 0
-      const pose = characterAtlas('gatherer', 'carry', point, facing, frame)
+    } else if (cue?.kind === 'collect') {
+      // Picking up a sack uses the same contact pose as setting one down.
+      const last = workCycles.unload.frames - 1
+      const frame = cue.contact ? 0 : last - Math.min(last - 1, Math.floor(cue.phase * last))
+      const pose = characterAtlas('gatherer', 'unload', point, facing, frame)
       if (pose) return pose
     }
   }
-  if (unit.role === 'crew' && (cue?.kind === 'build' || cue?.kind === 'repair' || cue?.kind === 'collect')) {
-    const frame = cue.contact ? 7 : Math.min(6, Math.floor(cue.phase * 7))
-    const pose = characterAtlas('crew', cue.kind === 'collect' ? 'collect' : 'build', point, facing, frame)
-    if (pose) return pose
-  }
-  if (unit.role === crewCarry.actor && unit.task?.kind === 'haul') sprite('crew-atlas-carry')
-  if (unit.role === crewCarry.actor && unit.load) {
-    const pose = characterAtlas(crewCarry.actor, crewCarry.clip, point, facing, moving ? walkFrame(unit.stride) : 0)
-    if (pose) return pose
-  }
-  if (unit.role !== 'rifleman' || !strike && !unit.pendingShot) {
-    const row = cue ? spriteFacing(unit, cue.target) : facing
-    const frame = moving ? walkFrame(unit.stride) : 0
-    const pose = moving ? characterAtlas(unit.role, 'walk', point, row, frame)
-      : (!cue && characterAtlas(unit.role, idleCycle.clip, point, row, idleFrame(state.time, unit.id)))
-        || characterAtlas(unit.role, 'neutral', point, row, 0)
-    if (pose) return pose
-  }
-  if (strike && unit.role === 'rifleman') {
-    const target = unit.strikeTarget
-    const pose = spriteBounds(`strike-${unit.role}`, point, crewHeight, target ? target.x - target.y < unit.x - unit.y : flip)
-    if (pose) return pose
-  }
-  if (cue) {
-    flip = cue.target.x - cue.target.y < unit.x - unit.y
-    if ((cue.kind === 'build' || cue.kind === 'repair') && (cue.contact || (cue.phase * workCycles.gather.repeats) % 1 > .35)) {
-      const pose = spriteBounds(`work-${unit.role}`, point, crewHeight + 7, flip)
+  if (cue && (unit.role === 'crew' || unit.role === 'engineer')) {
+    const gathering = cue.kind === 'collect' || cue.kind === 'chop' || cue.kind === 'mine'
+    if (gathering || unit.role === 'crew' && (cue.kind === 'build' || cue.kind === 'repair')) {
+      const clip = cue.kind === 'collect' && unit.role === 'crew' ? 'collect' : 'build'
+      const phase = gathering && cue.kind !== 'collect' ? (cue.phase * workCycles.gather.repeats) % 1 : cue.phase
+      const last = workCycles.build.frames - 1
+      const frame = cue.contact ? last : Math.min(last - 1, Math.floor(phase * last))
+      const pose = characterAtlas(unit.role, clip, point, facing, frame)
       if (pose) return pose
     }
   }
-  const image = sprite(`walk-${unit.role === 'gatherer' ? 'runner' : unit.role}`)
-  if (image.complete && image.naturalWidth) {
-    const frameWidth = image.naturalWidth / 4
-    const width = crewHeight * frameWidth / image.naturalHeight
-    return { image, x: point.x - width / 2, y: point.y - crewHeight + 3, width, height: crewHeight, flip,
-      source: { x: (moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1) * frameWidth, y: 0, width: frameWidth, height: image.naturalHeight } }
+  if (unit.role === crewCarry.actor || unit.role === 'gatherer') {
+    if (unit.task?.kind === 'haul') sprite(`${unit.role}-atlas-carry`)
+    if (unit.load) {
+      const pose = characterAtlas(unit.role, 'carry', point, facing, moving ? walkFrame(unit.stride) : 0)
+      if (pose) return pose
+    }
   }
+  const row = cue ? spriteFacing(unit, cue.target) : facing
+  const pose = moving ? characterAtlas(unit.role, 'walk', point, row, walkFrame(unit.stride))
+    : !cue ? characterAtlas(unit.role, idleCycle.clip, point, row, idleFrame(state.time, unit.id)) : undefined
+  return pose ?? characterAtlas(unit.role, 'neutral', point, row, 0)
 }
 
 function drawCargo(ctx: CanvasRenderingContext2D, image: HTMLImageElement, center: Position, width: number) {
@@ -644,7 +630,7 @@ export function pickActor(state: Operation, ground: Position, targetOnly = false
     if (actor.item?.kind === 'tree' && !isCharted(state.explored, actor.item)) continue
     const anchor = project(actor.anchor, state.terrain)
     const flip = facesLeft(actor)
-    const animated = actor.unit && unitAnimation(actor.unit, anchor, state, flip)
+    const animated = actor.unit && unitAnimation(actor.unit, anchor, state)
     const bounds = animated || spriteBounds(actor.art, anchor, actor.size, flip, footprintWidth(actor.item))
     const progress = actor.item && 'work' in actor.item ? Math.min(1, actor.item.work / constructionWork(actor.item)) : 1
     if (bounds && point.y >= bounds.y + bounds.height * (.88 - .88 * progress) && opaqueAt(bounds, point)) return actor
@@ -901,7 +887,7 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       ctx.stroke()
     }
     const flip = facesLeft(actor)
-    const animation = patient ? patientAnimation(patient, point) : actor.unit && unitAnimation(actor.unit, point, state, flip)
+    const animation = patient ? patientAnimation(patient, point) : actor.unit && unitAnimation(actor.unit, point, state)
     const bounds = animation || (actor.art ? spriteBounds(actor.art, point, actor.size, flip, footprintWidth(actor.item)) : undefined)
     if ((actor.item?.kind === 'barrier' || actor.item?.kind === 'gate') && 'integrity' in actor.item) {
       drawBarrier(ctx, actor.item, state, actor.item.integrity, progress, false, marked, actor.item.kind === 'gate')
@@ -1004,7 +990,8 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
       const unloading = cue?.kind === 'unload' && unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload')
       const carrying = unit.load && (unit.role === crewCarry.actor || unit.role === 'gatherer')
         && animation?.image === sprite(`${unit.role}-atlas-carry`)
-      const collecting = cue?.kind === 'collect' && unit.role === 'crew' && animation?.image === sprite('crew-atlas-collect')
+      const collecting = cue?.kind === 'collect' && (unit.role === 'crew' && animation?.image === sprite('crew-atlas-collect')
+        || unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload'))
       const gathering = unit.role === 'gatherer' && (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest')
         && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)
       if (cue && !(cue.kind === 'unload' && (load || unloading)) && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {

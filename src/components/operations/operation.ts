@@ -110,7 +110,8 @@ type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { id?: string; target: string; releaseAt: number }
 type Shot = { airborne?: boolean; hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
-type WorkKind = 'siege' | 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
+export const workKinds = ['siege', 'protect', 'heal', 'build', 'repair', 'chop', 'mine', 'harvest', 'collect', 'unload', 'activate'] as const
+type WorkKind = typeof workKinds[number]
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean; cargo?: Cargo }
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
@@ -725,6 +726,7 @@ export function order(state: Operation, ids: string[], point: Position, target?:
     if (attackMove && !target && unit.task) unit.task.kind = 'advance'
     unit.guardPost = undefined
     unit.pendingShot = undefined
+    unit.workCue = undefined
     unit.orders = undefined
     assigned = true
   }
@@ -735,6 +737,7 @@ export function order(state: Operation, ids: string[], point: Position, target?:
       if (!path) continue
       unit.path = path
       unit.task = { kind: attackMove ? 'advance' : 'move', elapsed: 0 }
+      unit.workCue = undefined
       unit.guardPost = undefined
       unit.pendingShot = undefined
       unit.orders = undefined
