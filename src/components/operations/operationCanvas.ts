@@ -419,7 +419,7 @@ function characterAtlas(role: AtlasActor, clip: AtlasClip, point: Position, row:
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
     image, x: point.x - anchor.x * atlasScale, y: point.y - anchor.y * atlasScale,
-    width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false, source,
+    width: atlasTile * atlasScale, height: atlasTile * atlasScale, flip: false, source, clip,
   }
 }
 
@@ -434,7 +434,7 @@ function patientAnimation(patient: Pick<ClinicPatient, 'facing' | 'frame'> & { s
   return characterAtlas('patient', 'walk', point, patient.facing, patient.frame)
 }
 
-function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame }) | undefined {
+function unitAnimation(unit: Operation['crew'][number], point: Position, state: Operation): (NonNullable<ReturnType<typeof spriteBounds>> & { source?: SpriteFrame; clip?: AtlasClip }) | undefined {
   const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
   const cue = activeWorkCue(state, unit)
   if (unit.role === engineerSiege.actor) {
@@ -552,13 +552,15 @@ function drawCargo(ctx: CanvasRenderingContext2D, image: HTMLImageElement, cente
   ctx.drawImage(image, center.x - width / 2, center.y - height / 2, width, height)
 }
 
-function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>, unit: Operation['crew'][number], animated: boolean) {
+function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>, unit: Operation['crew'][number], pose?: { clip?: AtlasClip; source?: SpriteFrame }) {
   const target = project(cue.target, state.terrain)
   const direction = target.x < point.x ? -1 : 1
-  const facing = unit.facing ?? 0
-  const clip = cue.kind === 'repair' ? 'build' : cue.kind === 'heal' ? 'treat' : cue.kind
-  const contact = animated && cue.contact && (clip === 'build' || clip === 'siege' || clip === 'treat')
-    ? atlasAttachment(unit.role, clip, clip === 'treat' ? 'patientContact' : 'toolContact', facing) : undefined
+  const tool = cue.kind === 'chop' || cue.kind === 'mine'
+  const { clip, source } = pose ?? {}
+  const paintedTool = tool && clip === cue.kind
+  const attachmentKind = clip === 'treat' ? 'patientContact' : clip === 'collect' || clip === 'harvest' ? 'hand' : 'toolContact'
+  const contact = cue.contact && clip && source
+    ? atlasAttachment(unit.role, clip, attachmentKind, source.y / atlasTile, source.x / atlasTile) : undefined
   const hand = contact ? projectedAttachment(point, contact) : { x: point.x + direction * 12, y: point.y - 10 }
   const age = state.time - cue.at
   const phase = cue.contact ? Math.min(1, age / .2) : (cue.phase * 4) % 1
@@ -587,11 +589,24 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
     }
     return
   }
-  if (cue.kind === 'heal' && !cue.contact && sprite('nurse-atlas-treat').naturalWidth) return
+  if (clip === 'treat' && !cue.contact) return
+  if ((clip === 'collect' || clip === 'harvest' || clip === 'unload' && cue.kind === 'collect') && !cue.contact) return
   const treating = cue.kind === 'heal'
   if (treating || cue.kind === 'harvest' || cue.kind === 'collect' || cue.kind === 'unload') {
-    const art = treating ? 'treatment' : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
+    const load = cue.contact && unit.load
+    const art = treating ? 'treatment' : load ? cargoArt(load) : cue.kind === 'harvest' ? 'shore-papyrus' : 'supplies'
     const image = sprite(art)
+    const pickupMount = clip === 'unload' && cue.kind === 'collect' && source && unit.role === 'gatherer'
+      ? cargoAttachment(unit.role, clip, source.y / atlasTile, source.x / atlasTile) : undefined
+    if (pickupMount) {
+      drawCargo(ctx, image, projectedAttachment(point, pickupMount), 10)
+      return
+    }
+    if (clip === 'unload' && cue.kind === 'collect') return
+    if (contact && !treating) {
+      drawCargo(ctx, image, hand, 10)
+      return
+    }
     if (image.complete && image.naturalWidth) {
       const effect = contact ? hand : { x: target.x, y: target.y - 20 }
       const x = treating && cue.contact ? effect.x : hand.x
@@ -600,7 +615,7 @@ function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Pos
     }
     return
   }
-  if (cue.kind === 'chop' || cue.kind === 'mine') {
+  if (tool && !paintedTool) {
     const swing = (phase - .5) * 2
     ctx.save()
     ctx.translate(hand.x, point.y - 19)
@@ -992,12 +1007,9 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         && animation?.image === sprite(`${unit.role}-atlas-carry`)
       const collecting = cue?.kind === 'collect' && (unit.role === 'crew' && animation?.image === sprite('crew-atlas-collect')
         || unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload'))
-      const gathering = unit.role === 'gatherer' && (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest')
-        && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)
-      if (cue && !(cue.kind === 'unload' && (load || unloading)) && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
-        const contactClip = cue.kind === 'heal' ? 'treat' : cue.kind === 'repair' ? 'build' : cue.kind
-        const animated = cue.contact && animation?.source && ['build', 'treat', 'siege'].includes(contactClip) && animation.image === sprite(`${unit.role}-atlas-${contactClip}`)
-        drawWorkCue(ctx, state, point, cue, unit, !!animated)
+      const gathering = cue && (cue.kind === 'chop' || cue.kind === 'mine' || cue.kind === 'harvest')
+      if (cue && !(cue.kind === 'unload' && (load || unloading))) {
+        drawWorkCue(ctx, state, point, cue, unit, animation || undefined)
       }
       const protectedCrew = isProtected(state, unit)
       if (protectedCrew || vaccineTargets?.has(unit.id)) {

@@ -298,6 +298,7 @@ export function atlasCell(actor: AtlasActor, clip: AtlasClip, row: number, colum
   }
 }
 
-export function atlasAttachment(actor: AtlasActor, clip: AtlasClip, kind: AttachmentKind, facing: number) {
-  return characterSheets[actor][clip]?.attachments?.[kind]?.points[facing]
+export function atlasAttachment(actor: AtlasActor, clip: AtlasClip, kind: AttachmentKind, facing: number, frame = 0) {
+  const attachment = characterSheets[actor][clip]?.attachments?.[kind]
+  return attachment?.frame === frame ? attachment.points[facing] : undefined
 }

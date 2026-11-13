@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { atlasCell, cargoAttachment, characterSheets, spriteAtlas, type AtlasActor, type AtlasClip } from '../src/components/operations/spriteAtlas'
+import { atlasAttachment, atlasCell, cargoAttachment, characterSheets, spriteAtlas, type AtlasActor, type AtlasClip } from '../src/components/operations/spriteAtlas'
 
 const directory = new URL('../src/components/battle/assets/', import.meta.url)
 const assets = readdirSync(directory).filter(name => name.includes('-atlas-') && name.endsWith('.webp'))
@@ -47,7 +47,9 @@ for (const actor of Object.keys(characterSheets) as AtlasActor[]) {
     for (const [kind, attachment] of Object.entries(sheet.attachments ?? {})) {
       assert.ok(usedColumns.has(attachment.frame), `${name}: invalid ${kind} frame`)
       assert.equal(attachment.points.length, sheet.rows, `${name}: ${kind} coverage by facing`)
-      for (const point of attachment.points) {
+      for (const [row, point] of attachment.points.entries()) {
+        assert.deepEqual(atlasAttachment(actor, clip, kind as Parameters<typeof atlasAttachment>[2], row, attachment.frame), point, name)
+        assert.equal(atlasAttachment(actor, clip, kind as Parameters<typeof atlasAttachment>[2], row, (attachment.frame + 1) % columns), undefined, name)
         assert.ok(point.x >= 0 && point.x < tile && point.y >= 0 && point.y < tile, `${name}: ${kind} bounds`)
       }
     }
