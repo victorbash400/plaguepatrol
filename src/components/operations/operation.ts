@@ -1597,6 +1597,14 @@ function nearestThreat(state: Operation, point: Position, range: number, id?: st
   return nearest
 }
 
+function advanceThreat(state: Operation, unit: Crew, extraRange = 0) {
+  const mobile = nearestThreat(state, unit, defenseProfile(state, unit).range + extraRange)
+  const outpost = hostileTarget(state, hostileOutpost.id)
+  if (!outpost || !within(unit, outpost, defenseProfile(state, unit, outpost).range + extraRange)) return mobile
+  if (!mobile || within(unit, outpost, Math.hypot(mobile.x - unit.x, mobile.y - unit.y))) return outpost
+  return mobile
+}
+
 function resolveShots(state: Operation) {
   if (!state.shots.length) return
   state.shots = state.shots.filter(shot => {
@@ -1690,10 +1698,10 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
       continue
     }
     const explicit = unit.task?.kind === 'attack' && unit.task.target ? hostileTarget(state, unit.task.target) : undefined
-    const { range, damage, cooldown } = defenseProfile(state, unit, explicit)
     if (pending) {
-      const target = nearestThreat(state, unit, range, pending.target)
-      if (!target || unit.task?.kind === 'attack' && unit.task.target !== pending.target) {
+      const target = hostileTarget(state, pending.target)
+      const { range, damage, cooldown } = defenseProfile(state, unit, target)
+      if (!target || !within(unit, target, range) || unit.task?.kind === 'attack' && unit.task.target !== pending.target) {
         unit.pendingShot = undefined
       } else {
         if (unit.role === 'engineer' && target.id === hostileOutpost.id) {
@@ -1722,18 +1730,23 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         continue
       }
     }
-    if ((!state.wraiths.length && !explicit) || (unit.guardUntil ?? 0) > state.time) continue
+    const advancing = unit.task?.kind === 'advance'
+    if ((!state.wraiths.length && !explicit && !(advancing && state.outpost?.hp)) || (unit.guardUntil ?? 0) > state.time) continue
     if (unit.stance === 'pursue' && (!unit.task && !unit.path.length && !unit.orders?.length
       || unit.task?.kind === 'advance')) {
-      const target = nearestThreat(state, unit, range + 4)
-      const destination = unit.task?.kind === 'advance' ? unit.path.at(-1) : undefined
-      if (target && !within(target, unit, range) && engage(state, unit, target)) {
+      const target = advancing ? advanceThreat(state, unit) ?? advanceThreat(state, unit, 4) : nearestThreat(state, unit, defenseProfile(state, unit).range + 4)
+      const destination = advancing ? unit.path.at(-1) : undefined
+      if (target && !within(target, unit, defenseProfile(state, unit, target).range) && engage(state, unit, target)) {
         unit.guardPost = { x: Math.floor(unit.x), y: Math.floor(unit.y) }
         if (destination && unit.task) unit.task.resumeAdvance = { x: Math.floor(destination.x), y: Math.floor(destination.y) }
+        continue
       }
     }
     if (unit.path.length && !combatOrder && !fieldDuty) continue
-    const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
+    const threat = unit.task?.kind === 'attack'
+      ? explicit && within(unit, explicit, defenseProfile(state, unit, explicit).range) ? explicit : undefined
+      : advancing ? advanceThreat(state, unit) : nearestThreat(state, unit, defenseProfile(state, unit).range)
+    const { damage, cooldown } = defenseProfile(state, unit, threat)
     const breaching = threat?.id === hostileOutpost.id && unit.role === 'engineer' && hasUpgrade(state, 'breach')
     if (threat && (unit.role === 'rifleman' || breaching)) {
       const windup = breaching ? engineerSiege.windupSeconds : riflemanShot.aimSeconds
@@ -2090,7 +2103,7 @@ export function advance(state: Operation, delta: number) {
       continue
     }
     if (unit.task?.kind === 'advance' && !unit.retreat
-      && state.wraiths.some(item => item.hp > 0 && within(unit, item, defenseProfile(state, unit).range))) continue
+      && advanceThreat(state, unit)) continue
     const delivery = unit.task
     if (delivery && (delivery.kind === 'referral' || delivery.kind === 'specimen') && !unit.retreat
       && recoverMissionDelivery(state, unit, delivery, delta)) continue

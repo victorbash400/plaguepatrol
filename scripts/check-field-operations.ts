@@ -1076,6 +1076,34 @@ assert.equal(advanceUnit.task?.kind, 'advance')
 assert.deepEqual(advanceUnit.path.at(-1), { x: 45.5, y: 45.5 })
 console.log('Verified attack-move resumes its original destination after a stance-driven detour.')
 
+const advanceOutpost = deployOperation(createOperation(trainingFields[0]))
+const assaultRifleman = advanceOutpost.crew.find(unit => unit.role === 'rifleman')!
+const advancePost = advanceOutpost.outpost!
+Object.assign(assaultRifleman, { x: advancePost.x - 7.3, y: advancePost.y, stance: 'hold' })
+advancePost.hp = 8
+advancePost.nextShotAt = 100
+const assaultDestination = { x: advancePost.x - 8, y: advancePost.y + 2 }
+order(advanceOutpost, [assaultRifleman.id], assaultDestination, undefined, false, true)
+assert.equal(assaultRifleman.task?.kind, 'advance')
+const marchPath = structuredClone(assaultRifleman.path)
+const marchStart = assaultRifleman.x
+advance(advanceOutpost, .05)
+assert.equal(assaultRifleman.pendingShot?.target, advancePost.id, 'attack-move uses ground range against the outpost on a swarm map')
+assert.equal(assaultRifleman.x, marchStart)
+assert.deepEqual(assaultRifleman.path, marchPath)
+assert.ok(saveOperation('advance-outpost', advanceOutpost))
+const assaultReplay = restoreOperation('advance-outpost', advanceOutpost.field)
+const replayAssaultRifleman = assaultReplay.crew.find(unit => unit.id === assaultRifleman.id)!
+for (let tick = 0; tick < 120 && replayAssaultRifleman.task; tick++) {
+  advance(assaultReplay, .05)
+  if (assaultReplay.outpost!.hp) assert.equal(replayAssaultRifleman.x, marchStart)
+}
+assert.equal(assaultReplay.outpost?.hp, 0)
+assert.equal(replayAssaultRifleman.x, assaultDestination.x + .5)
+assert.equal(replayAssaultRifleman.y, assaultDestination.y + .5)
+assert.equal(replayAssaultRifleman.task, undefined)
+console.log('Verified attack-move uses ground range for a raid outpost and resumes the saved march once it falls.')
+
 const { buildings, clearRally, produce, cancelProduction, timberRemaining, turretProfile } = await import('../src/components/operations/operation')
 const economy = deployOperation(createOperation(trainingFields[2]))
 const headquartersForRally = economy.structures.find(item => item.kind === 'command')!
