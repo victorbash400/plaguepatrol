@@ -41,7 +41,7 @@ const structures = cell.extend({
   integrity: seconds.max(100).default(100), ward: seconds.default(0), patients: quantity.default(0), care: seconds.default(0), admission: z.object({ at: seconds, from: point, to: point }).optional(), dischargedAt: seconds.optional(),
   vaccinations: z.array(z.object({ id, patient: id, remaining: seconds.max(nurseProtection.seconds) })).max(42).optional(),
   hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
-  queue: z.array(z.object({ role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
+  queue: z.array(z.object({ id: id.optional(), role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
   production: z.array(z.object({ id: id.optional(), recipe: z.enum(['provisions', 'kits', 'relief', 'protection']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize
@@ -109,11 +109,12 @@ export function restoreOperation(account: string, field: Battlefield): Operation
       ...(production && {
         production: production.map((job, index) => ({ ...job, id: job.id ?? `legacy-production-${item.id}-${index}` })),
       }),
-      queue: item.queue.map(job => {
-        if (!isLegacyRole(job.role)) return { ...job, role: job.role }
+      queue: item.queue.map((job, index) => {
+        const id = job.id ?? `legacy-training-${item.id}-${index}`
+        if (!isLegacyRole(job.role)) return { ...job, id, role: job.role }
         const previous = legacyRoles[job.role]
-        return { role: previous.role, remaining: job.remaining, duration: previous.seconds,
-          paid: [...previous.cost] as [number, number, number] }
+        return { ...job, id, role: previous.role, duration: job.duration ?? previous.seconds,
+          paid: job.paid ?? [...previous.cost] as [number, number, number] }
       }),
     }))
     terrain.sites = terrain.sites.filter(site => site.id !== 'herbs' || !structures.some(item => occupies(item, site)))

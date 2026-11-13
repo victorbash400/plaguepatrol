@@ -116,7 +116,7 @@ export const workKinds = ['siege', 'protect', 'heal', 'build', 'repair', 'chop',
 type WorkKind = typeof workKinds[number]
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean; cargo?: Cargo }
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
-type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
+type Training = { id: string; materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
 type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: ProductionJob[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
@@ -1059,10 +1059,18 @@ export function cancelClinicKit(state: Operation, clinic: Building) {
   if (nurse) stopOrders(state, [nurse.id])
 }
 
-export function moveTrainingUp(state: Operation, item: Building, index: number) {
-  if (operationEnded(state) || index <= 0 || !item.queue[index]) return
+const trainingDuration = (job: Training) => job.duration ?? roles[job.role].seconds
+
+export function canMoveTrainingUp(item: Building, index: number) {
   const previous = item.queue[index - 1]
-  if (previous.remaining < roles[previous.role].seconds) return
+  return Boolean(item.queue[index] && previous && previous.remaining >= trainingDuration(previous))
+}
+
+export function moveTrainingUp(state: Operation, item: Building, jobId: string) {
+  if (operationEnded(state) || !state.structures.includes(item)) return
+  const index = item.queue.findIndex(job => job.id === jobId)
+  if (!canMoveTrainingUp(item, index)) return
+  const previous = item.queue[index - 1]
   item.queue[index - 1] = item.queue[index]
   item.queue[index] = previous
 }
@@ -1077,21 +1085,23 @@ export function trainingAvailability(state: Operation, item: Building, role: Rol
 }
 
 export function train(state: Operation, item: Building, role: Role) {
+  if (!state.structures.includes(item)) return
   const unavailable = trainingAvailability(state, item, role)
   if (unavailable) {
     if (!operationEnded(state)) state.message = unavailable + '.'
     return
   }
   const materialsPaid = spend(state, roles[role].cost)
-  item.queue.push({ role, remaining: roles[role].seconds, materialsPaid })
+  item.queue.push({ id: 'training-' + state.nextId++, role, remaining: roles[role].seconds, materialsPaid })
   state.message = roles[role].name + ' queued.'
 }
 
-export function cancelTraining(state: Operation, item: Building, index: number) {
-  if (operationEnded(state)) return
+export function cancelTraining(state: Operation, item: Building, jobId: string) {
+  if (operationEnded(state) || !state.structures.includes(item)) return
+  const index = item.queue.findIndex(job => job.id === jobId)
+  if (index === -1) return
   const job = item.queue[index]
-  if (!job) return
-  const duration = job.duration ?? roles[job.role].seconds
+  const duration = trainingDuration(job)
   const paid = job.paid ?? roles[job.role].cost
   refundStock(state, paid, job.remaining >= duration ? 1 : .75 * job.remaining / duration, job.materialsPaid)
   item.queue.splice(index, 1)
@@ -2321,7 +2331,7 @@ export function advance(state: Operation, delta: number) {
     }
     const job = item.queue[0]
     if (!job || !complete(item) || state.crew.length >= capacity(state)) continue
-    job.remaining -= delta
+    job.remaining = Math.max(0, Math.round((job.remaining - delta) * 1_000_000) / 1_000_000)
     if (job.remaining > 0) continue
     const exit = accessCells(item).find(point => walkFor(state, job)[tileIndex(point.x, point.y)])
     if (!exit) { job.remaining = 0; state.message = facilityName(item) + ' exit is blocked.'; continue }

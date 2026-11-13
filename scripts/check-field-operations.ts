@@ -39,7 +39,7 @@ const post = state.structures[0]
 const supplies = state.stock[1]
 train(state, post, 'crew')
 assert.equal(post.queue.length, 1)
-cancelTraining(state, post, 0)
+cancelTraining(state, post, post.queue[0].id)
 assert.equal(state.stock[1], supplies)
 post.rally = { x: 69, y: 77 }
 train(state, post, 'crew')
@@ -416,7 +416,7 @@ const rallyPost = commands.structures[0]
 assert.equal(setRally(commands, rallyPost, stockpile, stockpile), true)
 train(commands, rallyPost, 'gatherer')
 train(commands, rallyPost, 'crew')
-moveTrainingUp(commands, rallyPost, 1)
+moveTrainingUp(commands, rallyPost, rallyPost.queue[1].id)
 assert.equal(rallyPost.queue[0].role, 'crew')
 commandTick(15)
 assert.equal(commands.crew.at(-1)?.task?.kind, 'haul')
@@ -1221,9 +1221,39 @@ for (const [index, config] of Object.values(legacyRoles).entries()) {
   assert.deepEqual(unit.load, { resource: 0, amount: 3 })
   assert.deepEqual(unit.orders, [{ point: { x: 59, y: 80 } }])
 }
+const migrationQueue = migrated.structures[0].queue
+const retiredJobId = migrationQueue[0].id
+assert.equal(migrationQueue[0].duration, 20)
+assert.ok(retiredJobId.startsWith('legacy-training-'))
+const queueReplay = restoreOperation('old-roster', migration.field)
+const replayPost = queueReplay.structures[0]
+queueReplay.crew = queueReplay.crew.slice(0, 5)
+train(queueReplay, replayPost, 'crew')
+const crewJobId = replayPost.queue[1].id
+moveTrainingUp(queueReplay, replayPost, crewJobId)
+assert.equal(replayPost.queue[0].id, crewJobId, 'untouched legacy job can be moved behind a new job')
+moveTrainingUp(queueReplay, replayPost, retiredJobId)
+assert.equal(replayPost.queue[0].id, retiredJobId)
+replayPost.queue[0].remaining = .05
+moveTrainingUp(queueReplay, replayPost, crewJobId)
+assert.equal(replayPost.queue[0].id, retiredJobId, 'a started legacy job stays in front')
+assert.ok(saveOperation('legacy-training-contact', queueReplay))
+const readyRecruit = restoreOperation('legacy-training-contact', queueReplay.field)
+const readyPost = readyRecruit.structures[0]
+const crewBeforeRecruit = readyRecruit.crew.length
+advance(readyRecruit, .05)
+assert.equal(readyRecruit.crew.length, crewBeforeRecruit + 1)
+assert.equal(readyRecruit.crew.at(-1)?.role, 'rifleman')
+cancelTraining(readyRecruit, readyPost, retiredJobId)
+assert.equal(readyPost.queue[0].id, crewJobId)
+assert.ok(saveOperation('legacy-training-complete', readyRecruit))
+const afterRecruit = restoreOperation('legacy-training-complete', readyRecruit.field)
+advance(afterRecruit, .05)
+assert.equal(afterRecruit.crew.length, crewBeforeRecruit + 1)
+console.log('Verified legacy training duration, reordering, single recruitment and stale cancellation.')
 const queuedBalance = [...migrated.stock]
 assert.equal(migrated.structures[0].queue[0].role, 'rifleman')
-cancelTraining(migrated, migrated.structures[0], 0)
+cancelTraining(migrated, migrated.structures[0], migrated.structures[0].queue[0].id)
 assert.deepEqual(migrated.stock, [queuedBalance[0] + 8, queuedBalance[1] + 18, queuedBalance[2]])
 assert.ok(saveOperation('old-roster', migrated))
 assert.deepEqual(restoreOperation('old-roster', migration.field).crew, migrated.crew)
