@@ -1182,7 +1182,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             const cost = recipe.cost.flatMap((amount, index) => amount ? [`${amount} ${key === 'kits' && index === 0 ? 'timber' : cargoNames[index]}`] : [])
             if (recipe.herbs) cost.unshift(`${recipe.herbs} herbs`)
             const output = `+${recipe.output} ${recipe.outputName} · ${recipe.seconds}s`
-            const target = key === 'kits' ? 'Wounded crew' : key === 'relief' ? 'Crew with Ache' : key === 'protection' ? 'Unprotected crew near Hospital' : 'Field inventory'
+            const { target } = recipe
             return <button key={key} className={styles.facilityTile} type="button" disabled={Boolean(unavailable)}
               aria-label={`${recipe.name}, ${output}, ${cost.join(' and ') || 'no cost'}, ${target}${unavailable ? ', ' + unavailable : ''}`}
               onClick={() => { produce(state, facility, key); refresh(tick => tick + 1) }}>
@@ -1228,10 +1228,10 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               {vaccinationWaitingForStaff(state, facility) && ' · Needs an idle Nurse'} · Cancel
             </button>}
           </>}
-          {facility.production?.map((job, index) => <button key={index} type="button"
+          {facility.production?.map((job, index) => <button key={job.id} type="button"
             aria-label={`Cancel ${recipes[job.recipe].name}`}
-            onClick={() => { cancelProduction(state, facility, index); refresh(tick => tick + 1) }}>
-            {recipes[job.recipe].name} · {Math.ceil(job.remaining)}s{index === 0 && productionWaitingForStaff(state, facility) ? ' · Needs Nurse' : ''} ×
+            onClick={() => { cancelProduction(state, facility, job.id); refresh(tick => tick + 1) }}>
+            {recipes[job.recipe].name} · {Math.ceil(job.remaining)}s{index > 0 ? ' · Queued' : productionWaitingForStaff(state, facility) ? ' · Needs Nurse' : ''} ×
           </button>)}
           {(Object.keys(upgrades) as (keyof typeof upgrades)[]).filter(key =>
             upgrades[key].facility === facility.kind && (key !== 'shelters' || shelter) && !researchCompleteOrQueued(state, facility, key)).map(key => {

@@ -78,12 +78,13 @@ export function turretProfile(kind: BuildingKind) {
 export const cargoNames = ['materials', 'supplies', 'kits', 'herbs'] as const
 
 export const recipes = {
-  provisions: { name: 'Harvest provisions', facility: 'garden', cost: [0, 0, 0], seconds: 35, resource: 1, output: 10, herbs: 0, outputName: 'Supplies' },
-  kits: { name: 'Pack care kits', facility: 'clinic', cost: [4, 8, 0], seconds: 24, resource: 2, output: 6, herbs: 0, outputName: 'Kits' },
-  protection: { name: 'Pack Protection Doses', facility: 'clinic', cost: [0, 4, 2], seconds: 20, resource: null, output: 4, herbs: 2, outputName: 'Protection Doses' },
-  relief: { name: 'Pack relief supplies', facility: 'clinic', cost: [0, 4, 0], seconds: 16, resource: null, output: 3, herbs: 3, outputName: 'Relief Packs' },
+  provisions: { name: 'Harvest provisions', facility: 'garden', cost: [0, 0, 0], seconds: 35, resource: 1, output: 10, herbs: 0, outputName: 'Supplies', target: 'Field inventory' },
+  kits: { name: 'Pack care kits', facility: 'clinic', cost: [4, 8, 0], seconds: 24, resource: 2, output: 6, herbs: 0, outputName: 'Kits', target: 'Wounded crew' },
+  protection: { name: 'Pack Protection Doses', facility: 'clinic', cost: [0, 4, 2], seconds: 20, resource: null, output: 4, herbs: 2, outputName: 'Protection Doses', target: 'Unprotected crew near Hospital' },
+  relief: { name: 'Pack relief supplies', facility: 'clinic', cost: [0, 4, 0], seconds: 16, resource: null, output: 3, herbs: 3, outputName: 'Relief Packs', target: 'Crew with Ache' },
 } as const
 type Recipe = keyof typeof recipes
+type ProductionJob = { id: string; recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }
 export const maxWallPieces = 12
 export const upgrades = {
   harness: { name: 'Load Harness', facility: 'command', cost: [12, 10, 4], seconds: 22, technical: false },
@@ -114,7 +115,7 @@ type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; co
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
-type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: { recipe: Recipe; remaining: number; materialsPaid?: MaterialReceipt }[]; shotAt?: number; shotTarget?: Position }
+type Building = Footprint & { hospital?: true; vaccinations?: Vaccination[]; admission?: { at: number; from: Position; to: Position }; dischargedAt?: number; materialsPaid?: MaterialReceipt; id: string; kind: BuildingKind; work: number; queue: Training[]; integrity: number; ward: number; patients: number; care: number; samples: string[]; appointments?: { district: string; remaining: number }[]; active: boolean; research?: { upgrade: Upgrade; remaining: number; materialsPaid?: MaterialReceipt }; rally?: Position; rallyTarget?: string; rallyOrders?: Command[]; production?: ProductionJob[]; shotAt?: number; shotTarget?: Position }
 type Wraith = Position & { id: string; hp: number; ward: number; path: Position[]; district: string; nextRouteAt?: number }
 type Outpost = Position & { id: 'hostile-outpost'; hp: number; nextShotAt: number }
 type CombatTarget = Wraith | Outpost
@@ -897,29 +898,30 @@ export function productionAvailability(state: Operation, item: Building, key: Re
 
 export function productionWaitingForStaff(state: Operation, item: Building) {
   const job = item.production?.[0]
-  return (job?.recipe === 'protection' || job?.recipe === 'relief' || job?.recipe === 'kits' && Boolean(job.materialsPaid?.timber))
-    && !clinicStaffed(state, item)
+  return !!job && recipes[job.recipe].facility === 'clinic' && !clinicStaffed(state, item)
 }
 
 export function produce(state: Operation, item: Building, key: Recipe) {
+  if (!state.structures.includes(item)) return
   const error = productionAvailability(state, item, key)
   if (error) { state.message = error + '.'; return }
   const recipe = recipes[key]
   const materialsPaid = spend(state, recipe.cost, key === 'kits' ? 'timber' : undefined)
   state.herbs -= recipe.herbs
   item.production ??= []
-  item.production.push({ recipe: key, remaining: recipe.seconds, materialsPaid })
+  item.production.push({ id: 'production-' + state.nextId++, recipe: key, remaining: recipe.seconds, materialsPaid })
 }
 
-export function cancelProduction(state: Operation, item: Building, index: number) {
-  if (operationEnded(state)) return
-  const job = item.production?.[index]
-  if (!job) return
+export function cancelProduction(state: Operation, item: Building, jobId: string) {
+  if (operationEnded(state) || !state.structures.includes(item) || !item.production) return
+  const index = item.production.findIndex(job => job.id === jobId)
+  if (index === -1) return
+  const job = item.production[index]
   const recipe = recipes[job.recipe]
   const refund = job.remaining === recipe.seconds ? 1 : .75 * job.remaining / recipe.seconds
   refundStock(state, recipe.cost, refund, job.materialsPaid)
   state.herbs += Math.floor(recipe.herbs * refund)
-  item.production?.splice(index, 1)
+  item.production.splice(index, 1)
 }
 
 function atClinic(clinic: Building, unit: Crew) {
@@ -2246,8 +2248,8 @@ export function advance(state: Operation, delta: number) {
     advanceVaccinations(state, item, delta)
     const production = item.production?.[0]
     if (production && complete(item) && !productionWaitingForStaff(state, item)) {
-      production.remaining = Math.max(0, production.remaining - delta)
-      if (production.remaining <= 1e-6) {
+      production.remaining = Math.max(0, Math.round((production.remaining - delta) * 1_000_000) / 1_000_000)
+      if (!production.remaining) {
         const recipe = recipes[production.recipe]
         if (production.recipe === 'protection') state.protectionDoses += recipe.output
         else if (recipe.resource === null) state.reliefPacks += recipe.output

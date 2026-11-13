@@ -1030,10 +1030,11 @@ assert.deepEqual(economy.stock, [stockBeforeProduction[0] - 4, stockBeforeProduc
 assert.equal(economy.materialStock.timber, timberBeforeProduction - 4)
 assert.ok(saveOperation('typed-craft-reservation', economy))
 const savedCraft = restoreOperation('typed-craft-reservation', economy.field)
-cancelProduction(savedCraft, savedCraft.structures.find(item => item.id === clinicSupply.id)!, 0)
+const restoredCraftClinic = savedCraft.structures.find(item => item.id === clinicSupply.id)!
+cancelProduction(savedCraft, restoredCraftClinic, restoredCraftClinic.production![0].id)
 assert.equal(savedCraft.materialStock.timber, timberBeforeProduction)
 assert.deepEqual(savedCraft.stock, stockBeforeProduction)
-cancelProduction(economy, clinicSupply, 0)
+cancelProduction(economy, clinicSupply, economy.structures.find(item => item.id === clinicSupply.id)!.production![0].id)
 assert.equal(economy.materialStock.timber, timberBeforeProduction)
 assert.deepEqual(economy.stock, stockBeforeProduction)
 produce(economy, clinicSupply, 'kits')
@@ -1044,6 +1045,56 @@ Object.assign(productionNurse, accessCells(clinicSupply)[0], { path: [] })
 for (let i = 0; i < 702; i++) advance(economy, .05)
 assert.equal(economy.stock[1], stockBeforeProduction[1] + 2)
 assert.equal(economy.stock[2], stockBeforeProduction[2] + 6)
+
+// An older checkpoint may contain a kit job paid from mixed Materials.
+const productionCheckpointKey = 'plaguepatrol:operation:' + JSON.stringify(['typed-craft-reservation', economy.field.id])
+const legacyProduction = JSON.parse(localStorage.getItem(productionCheckpointKey)!)
+const legacyClinic = legacyProduction.state.structures.find((item: { id: string }) => item.id === clinicSupply.id)
+delete legacyClinic.production[0].id
+delete legacyClinic.production[0].materialsPaid
+legacyProduction.state.materialStock.timber = timberBeforeProduction
+localStorage.setItem(productionCheckpointKey, JSON.stringify(legacyProduction))
+const productionReplay = restoreOperation('typed-craft-reservation', economy.field)
+const replayClinic = productionReplay.structures.find(item => item.id === clinicSupply.id)!
+stopOrders(productionReplay, productionReplay.crew.map(unit => unit.id))
+const firstBatch = replayClinic.production![0]
+assert.ok(firstBatch.id.startsWith('legacy-production-'))
+const beforePayout = productionReplay.stock[2]
+for (let step = 0; step < 20; step++) advance(productionReplay, .05)
+assert.equal(firstBatch.remaining, 24, 'legacy Care Kits still need a Nurse')
+const replayNurse = productionReplay.crew.find(unit => unit.role === 'nurse')!
+Object.assign(replayNurse, accessCells(replayClinic)[0], { path: [] })
+produce(productionReplay, replayClinic, 'kits')
+const followingBatch = replayClinic.production![1]
+assert.notEqual(followingBatch.id, firstBatch.id)
+for (let step = 0; step < 240; step++) advance(productionReplay, .05)
+assert.equal(firstBatch.remaining, 12)
+const staffingPosition = { x: replayNurse.x, y: replayNurse.y }
+Object.assign(replayNurse, { x: 50.5, y: 50.5 })
+for (let step = 0; step < 20; step++) advance(productionReplay, .05)
+assert.equal(firstBatch.remaining, 12, 'a partly completed batch pauses when the Nurse leaves')
+Object.assign(replayNurse, staffingPosition)
+for (let step = 0; step < 239; step++) advance(productionReplay, .05)
+assert.equal(firstBatch.remaining, .05)
+assert.equal(productionReplay.stock[2], beforePayout)
+assert.ok(saveOperation('before-production-contact', productionReplay))
+const productionContact = restoreOperation('before-production-contact', productionReplay.field)
+const contactClinic = productionContact.structures.find(item => item.id === replayClinic.id)!
+assert.equal(contactClinic.production![0].id, firstBatch.id)
+advance(productionContact, .05)
+assert.equal(productionContact.stock[2], beforePayout + 6)
+assert.equal(contactClinic.production![0].remaining, 24)
+cancelProduction(productionContact, contactClinic, firstBatch.id)
+assert.equal(contactClinic.production![0].id, followingBatch.id, 'stale cancellation never removes the next batch')
+assert.ok(saveOperation('after-production-contact', productionContact))
+const afterProduction = restoreOperation('after-production-contact', productionContact.field)
+const afterClinic = afterProduction.structures.find(item => item.id === replayClinic.id)!
+cancelProduction(afterProduction, afterClinic, followingBatch.id)
+advance(afterProduction, .05)
+assert.equal(afterProduction.stock[2], beforePayout + 6)
+assert.equal(afterProduction.materialStock.timber, timberBeforeProduction)
+assert.equal(afterClinic.production!.length, 0)
+console.log('Verified legacy batch staffing, exact completion across checkpoints and cancellation by stable job ID.')
 
 const sentryTower = buildFixture('sentry', 47, 49)
 const skyTower = buildFixture('skyward', 49, 49)
@@ -1288,7 +1339,7 @@ assert.equal(resumedHerbs.herbs, 3)
 assert.equal(resumedHerbs.stock[1], oldStocks[1] - 4)
 advance(resumedHerbs, .05)
 assert.equal(resumedHerbs.structures.at(-1)?.production?.[0].remaining, 16)
-cancelProduction(resumedHerbs, reliefClinic, 0)
+cancelProduction(resumedHerbs, reliefClinic, resumedHerbs.structures.at(-1)!.production![0].id)
 assert.equal(resumedHerbs.herbs, 6)
 assert.deepEqual(resumedHerbs.stock, oldStocks)
 const [clinicSide, patientSide] = accessCells(reliefClinic)
@@ -1385,7 +1436,7 @@ const vaccineStock = [...vaccineState.stock]
 assert.equal(vaccinationPreview(vaccineState, hospital).unavailable, 'Insufficient Protection Doses')
 assert.equal(queueVaccinations(vaccineState, hospital), false)
 produce(vaccineState, hospital, 'protection')
-cancelProduction(vaccineState, hospital, 0)
+cancelProduction(vaccineState, hospital, hospital.production![0].id)
 assert.deepEqual(vaccineState.stock, vaccineStock)
 assert.equal(vaccineState.herbs, 4)
 produce(vaccineState, hospital, 'protection')

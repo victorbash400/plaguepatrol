@@ -42,7 +42,7 @@ const structures = cell.extend({
   vaccinations: z.array(z.object({ id, patient: id, remaining: seconds.max(nurseProtection.seconds) })).max(42).optional(),
   hospital: z.literal(true).optional(), active: z.boolean().default(false), appointments: z.array(z.object({ district: id, remaining: seconds.max(20) })).max(3).optional(), samples: z.array(id).max(3).default([]), research: z.object({ upgrade, remaining: seconds, materialsPaid: materialReceipt.optional() }).optional(),
   queue: z.array(z.object({ role: savedRole, remaining: seconds, materialsPaid: materialReceipt.optional(), paid: stock.optional(), duration: seconds.positive().optional() })).max(5), rally: cell.optional(), rallyTarget: id.optional(),
-  production: z.array(z.object({ recipe: z.enum(['provisions', 'kits', 'relief', 'protection']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
+  production: z.array(z.object({ id: id.optional(), recipe: z.enum(['provisions', 'kits', 'relief', 'protection']), remaining: seconds.max(35), materialsPaid: materialReceipt.optional() })).max(4).optional(),
   rallyOrders: z.array(z.object({ point: cell, target: id.optional() })).max(12).optional(),
 }).refine(item => item.x + item.width <= mapSize && item.y + item.height <= mapSize
   && (!item.hospital || item.kind === 'clinic'))
@@ -101,8 +101,11 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     terrain.sites = terrain.sites.filter(site => site.kind !== 'tree' || (
       saved.data.state.timber[site.id] !== 0 && !reserved.has(tileIndex(site.x, site.y)) && !saved.data.state.structures.some(item => occupies(item, site))
     ))
-    const structures = saved.data.state.structures.map(item => ({
+    const structures = saved.data.state.structures.map(({ production, ...item }) => ({
       ...item,
+      ...(production && {
+        production: production.map((job, index) => ({ ...job, id: job.id ?? `legacy-production-${item.id}-${index}` })),
+      }),
       queue: item.queue.map(job => {
         if (!isLegacyRole(job.role)) return { ...job, role: job.role }
         const previous = legacyRoles[job.role]
