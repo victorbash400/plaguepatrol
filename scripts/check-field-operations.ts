@@ -1718,3 +1718,50 @@ assert.deepEqual(crewReaction(restoredReaction, restoredCasualty), { clip: 'down
 restoredCasualty.hitAt = undefined
 assert.deepEqual(crewReaction(restoredReaction, restoredCasualty), { clip: 'downed', frame: 3 })
 console.log('Verified hit and downed frames from actual damage and checkpoint restore.')
+
+const { assignFieldDuty } = await import('../src/components/operations/operation')
+const patrolField = deployOperation(createOperation(trainingFields[2]))
+const fieldGuard = patrolField.crew.find(unit => unit.role === 'rifleman')!
+const escorted = patrolField.crew.find(unit => unit.role === 'nurse')!
+Object.assign(fieldGuard, { x: 40.5, y: 45.5 })
+Object.assign(escorted, { x: 40.5, y: 47.5 })
+assert.equal(assignFieldDuty(patrolField, [escorted.id], 'patrol', { x: 46, y: 45 }), false)
+assert.equal(assignFieldDuty(patrolField, [fieldGuard.id], 'escort', fieldGuard, fieldGuard.id), false)
+assert.ok(assignFieldDuty(patrolField, [fieldGuard.id], 'patrol', { x: 46, y: 45 }))
+const patrolEnemy = { id: 'patrol-threat', x: 46.5, y: 45.5, hp: 8, ward: 20, path: [], district: 'west-home', nextRouteAt: 100 }
+patrolField.wraiths.push(patrolEnemy)
+for (let step = 0; step < 40 && patrolEnemy.hp > 0; step++) advance(patrolField, .05)
+assert.equal(patrolEnemy.hp, 0)
+assert.equal(fieldGuard.x, 40.5, 'patrol holds position while firing')
+assert.ok(saveOperation('rifleman-patrol', patrolField))
+const patrolReplay = restoreOperation('rifleman-patrol', patrolField.field)
+const restoredGuard = patrolReplay.crew.find(unit => unit.id === fieldGuard.id)!
+let reachedFarEnd = false
+for (let step = 0; step < 210; step++) {
+  advance(patrolField, .05)
+  advance(patrolReplay, .05)
+  assert.deepEqual(restoredGuard.task, fieldGuard.task)
+  assert.equal(restoredGuard.x, fieldGuard.x)
+  if (fieldGuard.x > 46) reachedFarEnd = true
+  if (reachedFarEnd && fieldGuard.x < 41) break
+}
+assert.ok(reachedFarEnd && fieldGuard.x < 41, 'patrol returns after reaching the far endpoint')
+assert.ok(assignFieldDuty(patrolField, [fieldGuard.id], 'escort', escorted, escorted.id, true))
+assert.equal(fieldGuard.orders?.[0]?.action, 'escort')
+order(patrolField, [escorted.id], { x: 50, y: 47 })
+for (let step = 0; step < 300; step++) advance(patrolField, .05)
+assert.equal(fieldGuard.task?.kind, 'escort')
+assert.ok(Math.hypot(fieldGuard.x - escorted.x, fieldGuard.y - escorted.y) <= 2)
+const escortEnemy = { ...patrolEnemy, id: 'escort-threat', x: fieldGuard.x + 4, y: fieldGuard.y, hp: 8 }
+patrolField.wraiths.push(escortEnemy)
+for (let step = 0; step < 40 && escortEnemy.hp > 0; step++) advance(patrolField, .05)
+assert.equal(escortEnemy.hp, 0, 'an escort defends its ally')
+assert.equal(fieldGuard.task?.target, escorted.id)
+assert.ok(saveOperation('rifleman-escort', patrolField))
+const restoredDuty = restoreOperation('rifleman-escort', patrolField.field)
+assert.equal(restoredDuty.crew.find(unit => unit.id === fieldGuard.id)?.task?.target, escorted.id)
+escorted.hp = 0
+advance(patrolField, .05)
+assert.equal(fieldGuard.task, undefined)
+assert.equal(fieldGuard.path.length, 0)
+console.log('Verified Rifleman patrol combat, returning route, queued escort, and checkpoint continuity.')

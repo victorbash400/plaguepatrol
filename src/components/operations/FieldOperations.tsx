@@ -3,7 +3,7 @@ import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, healAndProtect, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectedClinic, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, assignFieldDuty, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, healAndProtect, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectedClinic, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -74,7 +74,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   })
   const [targetId, setTargetId] = useState<string>()
   const [blueprint, setBlueprint] = useState<{ kind: BuildingKind; facing: Facing; point: Position; wallAnchor?: Position }>()
-  const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair'>('select')
+  const [mode, setMode] = useState<'select' | 'pan' | 'order' | 'queue' | 'attack' | 'repair' | 'patrol' | 'escort'>('select')
   const recentClick = useRef<{ hit: SelectionHit; at: number; point: Position; count: number }>()
   const [multi, setMulti] = useState(false)
   const [groundMoves, setGroundMoves] = useState(false)
@@ -381,6 +381,15 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     const action = contextualAction(point, attackMove)
     const world = worldAt(point)
     const choose = (ids: string[]) => single ? ids.slice(0, 1) : ids
+    if (mode === 'patrol' || mode === 'escort') {
+      const ally = mode === 'escort' ? nearbyUnit(point) : undefined
+      if (assignFieldDuty(state, choose(selected), mode, world, ally?.id, queued)) {
+        setMode('select')
+        startOnOrder()
+      }
+      refresh(tick => tick + 1)
+      return
+    }
     if (attackTarget) {
       attack(state, choose(selected), { ...world, id: attackTarget }, queued)
     } else if (mode === 'attack') {
@@ -553,9 +562,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       confirm(world, event.shiftKey, dragAnchor)
       return
     }
-    if (mode === 'attack' || mode === 'order' || mode === 'queue' || mode === 'repair') {
+    if (mode === 'attack' || mode === 'order' || mode === 'queue' || mode === 'repair' || mode === 'patrol' || mode === 'escort') {
       issueAt(point, mode === 'queue' || event.shiftKey, event.ctrlKey || event.metaKey, event.altKey)
-      if (mode !== 'queue') setMode('select')
+      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort') setMode('select')
       return
     }
     if (start.boxed || Math.hypot(point.x - start.from.x, point.y - start.from.y) >= dragThreshold) {
@@ -662,11 +671,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       setMode(event.shiftKey ? 'queue' : 'order')
     } else if (key === 'r' && blueprint) setBlueprint({ ...blueprint, facing: nextFacing(blueprint.facing) })
     else if (key === 'enter' && blueprint) confirm(blueprint.point, event.shiftKey)
-    else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair')) {
+    else if (key === 'enter' && (mode === 'order' || mode === 'queue' || mode === 'attack' || mode === 'repair' || mode === 'patrol' || mode === 'escort')) {
       const viewport = size()
       const point = { x: viewport.width / 2, y: viewport.height / 2 }
       issueAt(point, mode === 'queue' || event.shiftKey)
-      if (mode !== 'queue') setMode('select')
+      if (mode !== 'queue' && mode !== 'patrol' && mode !== 'escort') setMode('select')
     } else if (/^[1-9]$/.test(key)) {
       if (event.ctrlKey || event.metaKey) groups.current.set(key, selected)
       else if (!event.repeat) {
@@ -788,11 +797,14 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
 
   sampleAim.current = () => {
     const pointer = aim.current
+    const ally = pointer && mode === 'escort' ? nearbyUnit(pointer.point) : undefined
+    const duty = mode === 'patrol' ? { label: 'Patrol', icon: 'order', id: undefined }
+      : mode === 'escort' ? { label: 'Escort', icon: 'crew', id: ally?.id } : undefined
     const action = pointer && selected.length > 0 && !blueprint && mode !== 'pan'
       ? contextualAction(pointer.point, pointer.attackMove) : undefined
-    const visible = mode === 'attack' && action?.kind !== 'attack'
+    const visible = duty ?? (mode === 'attack' && action?.kind !== 'attack'
       || mode === 'repair' && (action?.kind !== 'interact' || !['repair', 'build'].includes(action.interaction.kind))
-      ? undefined : action
+      ? undefined : action)
     const underPointer = pointer && !visible && !gesture.current && mode === 'select' && !blueprint ? selectionAt(pointer.point) : undefined
     hoveredTarget.current = visible?.id ?? (underPointer && ('unit' in underPointer ? underPointer.unit : underPointer.asset))
       ?? state.crew.find(unit => selected.includes(unit.id) && unit.task?.kind === 'attack')?.task?.target
@@ -1082,6 +1094,16 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <button type="button" aria-label="Stop" title="Stop (H)" onClick={() => { stopOrders(state, selected); refresh(tick => tick + 1) }}><FieldGlyph name="stop" />Stop</button>
             <button type="button" aria-label="Move or interact" title="Move or interact (O)" aria-pressed={mode === 'order'}
               onClick={() => { setBlueprint(undefined); setMode('order'); canvas.current?.focus() }}><FieldGlyph name="order" />Move</button>
+            {selectedUnits.some(unit => unit.hp && unit.role === 'rifleman') && <>
+              <button type="button" aria-pressed={mode === 'patrol'} title="Choose a destination to patrol from the current position"
+                onClick={() => { setBlueprint(undefined); setMode(mode === 'patrol' ? 'select' : 'patrol'); canvas.current?.focus() }}>
+                <FieldGlyph name="order" />Patrol
+              </button>
+              <button type="button" aria-pressed={mode === 'escort'} title="Choose an ally to follow and defend"
+                onClick={() => { setBlueprint(undefined); setMode(mode === 'escort' ? 'select' : 'escort'); canvas.current?.focus() }}>
+                <FieldGlyph name="crew" />Escort
+              </button>
+            </>}
             <button type="button" aria-label="Queue order" title="Queue order (Shift+O)" aria-pressed={mode === 'queue'}
               onClick={() => { setBlueprint(undefined); setMode(mode === 'queue' ? 'select' : 'queue'); canvas.current?.focus() }}><FieldGlyph name="queue" />Queue</button>
           </div>
@@ -1229,7 +1251,17 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           <label className={styles.filter}>Filter crew and facilities <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
           <h2>Crew</h2>
         <div className={styles.actions}>{visibleCrew.map(unit => <button key={unit.id} type="button" aria-pressed={selected.includes(unit.id)} title={unit.hp + ' / ' + maxHealth(state, unit.role) + ' stamina · ' + Math.floor(unit.morale) + ' morale'}
-          onClick={event => { setSelected(event.shiftKey || multi ? [...new Set([...selected, unit.id])] : [unit.id]); setTargetId(undefined); setIndexOpen(false) }}>
+          onClick={event => {
+            if (mode === 'escort') {
+              if (!assignFieldDuty(state, selected, 'escort', unit, unit.id, event.shiftKey)) return
+              setMode('select')
+              startOnOrder()
+            } else {
+              setSelected(event.shiftKey || multi ? [...new Set([...selected, unit.id])] : [unit.id])
+              setTargetId(undefined)
+            }
+            setIndexOpen(false)
+          }}>
           {roles[unit.role].name} · {unit.hp ? unit.task?.waiting ? 'waiting for slot' : unit.task?.kind ?? 'idle' : 'down'}{unit.hp < maxHealth(state, unit.role) && unit.hp > 0 ? ' · ' + Math.ceil(unit.hp) + ' HP' : ''}{unit.orders?.length ? ' · ' + unit.orders.length + ' queued' : ''}
         </button>)}</div>
         <h2>Sites</h2>

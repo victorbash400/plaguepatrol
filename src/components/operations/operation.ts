@@ -99,8 +99,8 @@ export const upgrades = {
   shelters: { name: 'Reinforce Shelters', facility: 'command', cost: [24, 12, 0], seconds: 20, technical: false },
 } as const
 type Upgrade = keyof typeof upgrades
-type Task = { careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
-type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' }
+type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
+type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' | 'patrol' | 'escort' }
 type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
@@ -728,6 +728,70 @@ export function order(state: Operation, ids: string[], point: Position, target?:
   state.message = waiting ? 'Order queued.' : assigned ? attackMove ? 'Attack-move ordered.' : 'Order assigned.' : 'No selected crew can reach that position or accept a new order.'
 }
 
+function beginFieldDuty(state: Operation, unit: Crew, command: Command) {
+  if (unit.role !== 'rifleman' || !unit.hp || unit.retreat) return false
+  if (command.action === 'patrol') {
+    const from = { x: Math.floor(unit.x), y: Math.floor(unit.y) }
+    if (from.x === command.point.x && from.y === command.point.y) return false
+    return route(state, unit, [command.point], { kind: 'patrol', patrol: { from, to: command.point }, elapsed: 0 })
+  }
+  const ally = state.crew.find(other => other.id === command.target && other !== unit && other.hp > 0)
+  if (!ally) return false
+  unit.path = []
+  unit.pendingShot = undefined
+  unit.task = { kind: 'escort', target: ally.id, elapsed: .5 }
+  return true
+}
+
+export function assignFieldDuty(state: Operation, ids: string[], action: 'patrol' | 'escort', point: Position, target?: string, queued = false) {
+  if (operationEnded(state)) return false
+  const cell = { x: Math.floor(point.x), y: Math.floor(point.y) }
+  if (!inside(cell)) return false
+  let accepted = false
+  for (const unit of state.crew) {
+    if (!ids.includes(unit.id) || unit.role !== 'rifleman' || !unit.hp || unit.retreat) continue
+    if (action === 'escort' && !state.crew.some(other => other.id === target && other !== unit && other.hp > 0)) continue
+    const command = { point: cell, action, target }
+    if (queued && (unit.task || unit.orders?.length)) {
+      unit.orders ??= []
+      if (unit.orders.length >= 12) continue
+      unit.orders.push(command)
+    } else {
+      if (!beginFieldDuty(state, unit, command)) continue
+      unit.guardPost = undefined
+      unit.orders = undefined
+    }
+    accepted = true
+  }
+  state.message = accepted ? (action === 'patrol' ? 'Patrol ordered.' : 'Escort ordered.')
+    : action === 'patrol' ? 'Choose reachable ground for the patrol.' : 'Choose another living ally to escort.'
+  return accepted
+}
+
+function advanceFieldDuty(state: Operation, unit: Crew, task: Task, delta: number) {
+  const profile = defenseProfile(state, unit)
+  if (task.kind === 'escort') {
+    const ally = state.crew.find(other => other.id === task.target && other.hp > 0)
+    if (!ally || unit.orders?.length) { unit.task = undefined; unit.path = []; return }
+    if (within(unit, ally, 2)) { unit.path = []; task.elapsed = .5; return }
+    task.elapsed += delta
+    if (task.elapsed >= .5) {
+      task.elapsed = 0
+      const footprint = { x: Math.floor(ally.x), y: Math.floor(ally.y), width: 1, height: 1 }
+      const goals = accessCells(footprint)
+      const path = movementPath(walkFor(state, unit), unit, goals, state.terrain)
+      unit.path = path ?? []
+    }
+  }
+  if (unit.stance !== 'passive' && nearestThreat(state, unit, profile.range)) return
+  if (unit.path.length) { travel(state, unit, delta); return }
+  if (task.kind === 'patrol') {
+    const patrol = task.patrol
+    if (!patrol || unit.orders?.length ||
+      !route(state, unit, [patrol.from], { ...task, patrol: { from: patrol.to, to: patrol.from } })) unit.task = undefined
+  }
+}
+
 export function stopOrders(state: Operation, ids: string[]) {
   if (operationEnded(state)) return
   let protectedWork = false
@@ -1113,6 +1177,7 @@ function travel(state: Operation, unit: Crew, delta: number) {
     const destination = unit.resume
     unit.resume = undefined
     if (destination && unit.task && route(state, unit, [destination], unit.task)) return
+    if (unit.task?.kind === 'escort') return
     if (unit.task?.kind !== 'referral' && unit.task?.kind !== 'specimen') unit.task = undefined
   }
 }
@@ -1530,7 +1595,7 @@ export function crewReaction(state: Operation, unit: Crew) {
 }
 
 export function riflemanRecovery(state: Operation, unit: Crew) {
-  if (unit.role !== 'rifleman' || !unit.hp || unit.path.length || unit.pendingShot || unit.strikeAt === undefined || !unit.strikeTarget) return
+  if (unit.role !== 'rifleman' || !unit.hp || (unit.path.length && unit.movedAt === state.time) || unit.pendingShot || unit.strikeAt === undefined || !unit.strikeTarget) return
   const age = Math.round((state.time - unit.strikeAt) * 1000)
   if (age < 0 || state.time >= (unit.guardUntil ?? 0)) return
   const facing = spriteFacing(unit, unit.strikeTarget)
@@ -1546,9 +1611,11 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
   resolveShots(state)
   for (const unit of state.crew) {
     const pending = unit.pendingShot
+    const fieldDuty = unit.task?.kind === 'patrol' || unit.task?.kind === 'escort'
+    const combatOrder = unit.task?.kind === 'attack' || unit.task?.kind === 'advance'
     const cue = unit.role === 'nurse' ? activeWorkCue(state, unit) : undefined
     if (cue?.kind === 'heal' || cue?.kind === 'protect') continue
-    if (!canAttack(state, unit) || unit.stance === 'passive' && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance' || unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') {
+    if (!canAttack(state, unit) || unit.stance === 'passive' && !combatOrder || unit.path.length && !combatOrder && !fieldDuty) {
       unit.pendingShot = undefined
       continue
     }
@@ -1595,7 +1662,7 @@ function wardThreats(state: Operation, delta: number, airborne: boolean) {
         if (destination && unit.task) unit.task.resumeAdvance = { x: Math.floor(destination.x), y: Math.floor(destination.y) }
       }
     }
-    if (unit.path.length && unit.task?.kind !== 'attack' && unit.task?.kind !== 'advance') continue
+    if (unit.path.length && !combatOrder && !fieldDuty) continue
     const threat = nearestThreat(state, unit, range, unit.task?.kind === 'attack' ? unit.task.target : undefined)
     const breaching = threat?.id === hostileOutpost.id && unit.role === 'engineer' && hasUpgrade(state, 'breach')
     if (threat && (unit.role === 'rifleman' || breaching)) {
@@ -1927,6 +1994,10 @@ export function advance(state: Operation, delta: number) {
       }
       continue
     }
+    if ((unit.task?.kind === 'patrol' || unit.task?.kind === 'escort') && !unit.retreat) {
+      advanceFieldDuty(state, unit, unit.task, delta)
+      continue
+    }
     if (unit.task?.kind === 'advance' && !unit.retreat
       && state.wraiths.some(item => item.hp > 0 && within(unit, item, defenseProfile(state, unit).range))) continue
     if (unit.path.length) { travel(state, unit, delta); continue }
@@ -1934,7 +2005,9 @@ export function advance(state: Operation, delta: number) {
     if (!task) {
       const next = unit.orders?.shift()
       if (next) {
-        if (next.action === 'attack') {
+        if (next.action === 'patrol' || next.action === 'escort') {
+          beginFieldDuty(state, unit, next)
+        } else if (next.action === 'attack') {
           const threat = next.target && hostileTarget(state, next.target)
           if (threat) engage(state, unit, threat)
         } else if (next.action === 'heal') {
