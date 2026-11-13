@@ -65,6 +65,9 @@ const checkpoint = z.object({
       width: z.literal(1), height: z.literal(1), resource: quantity.max(3), material: material.optional(), amount: quantity.min(1),
     })).max(1000).default([]),
     outpost: cell.extend({ id: z.literal(hostileOutpost.id), hp: seconds.max(hostileOutpost.hp), nextShotAt: seconds }).optional(),
+    shotImpacts: z.array(point.extend({
+      at: seconds, target: z.enum(['crew', 'ground', 'air', 'outpost']), hostile: z.boolean(),
+    })).default([]).catch([]),
     shots: z.array(z.object({ airborne: z.boolean().optional(), hostile: z.literal(true).optional(), id: id.optional(), target: id, impactAt: seconds, launchedAt: seconds, from: point, to: point, damage: seconds })).max(100).default([]),
     wraiths: z.array(point.extend({ id, hp: seconds.max(24), ward: seconds, path: z.array(point).max(mapSize ** 2), district: id, nextRouteAt: seconds.optional() })).max(10).default([]),
     message: z.string().max(500),

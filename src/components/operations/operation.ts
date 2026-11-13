@@ -110,6 +110,8 @@ type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { id?: string; target: string; releaseAt: number }
 type Shot = { airborne?: boolean; hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
+export const shotImpactSeconds = .2
+type ShotImpact = Position & { at: number; target: 'crew' | 'ground' | 'air' | 'outpost'; hostile: boolean }
 export const workKinds = ['siege', 'protect', 'heal', 'build', 'repair', 'chop', 'mine', 'harvest', 'collect', 'unload', 'activate'] as const
 type WorkKind = typeof workKinds[number]
 type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean; cargo?: Cargo }
@@ -228,7 +230,7 @@ export function createOperation(field: Battlefield, layout: Layout = field.preci
   return {
     field, terrain, difficulty, crew, explored, structures: [] as Building[], stock: [120, 85, 35].map(amount => Math.round(amount * difficulties[difficulty].stockScale)) as Stock, caches: { materials: 160, supplies: 120, kits: 65, stone: 96, salvage: 64, herbs: 36 } as Record<string, number>, timber: {} as Record<string, number>, materialStock: { timber: 12, stone: 0, metal: 0 }, herbs: 0, reliefPacks: 0, protectionDoses: 0,
     walk: makeWalkMask(terrain, []), surveyed: [] as string[], confirmed: [] as string[], districts: terrain.sites.filter(site => site.kind === 'home').map(({ id }) => ({ id, fleaControlled: false, habitat: 0, pressure: 18, coverage: 0, trust: 60, referrals: field.exercise === 'heal-and-protect' && id === healAndProtect.patientDistrict ? 1 : 0 })) as District[],
-    wraiths: [] as Wraith[], outpost: undefined as Outpost | undefined, shots: [] as Shot[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
+    wraiths: [] as Wraith[], outpost: undefined as Outpost | undefined, shots: [] as Shot[], shotImpacts: [] as ShotImpact[], cargo: [] as DroppedCargo[], nextId: 5, time: 0, practiceRaidAt: undefined as number | undefined, hold: 0, outcome: false, ending: undefined as Ending | undefined, timeline: [] as FieldEvent[], served: 0, deliveries: 0,
     relief: false, emergencyDrop: false, shortageSince: undefined as number | undefined, upgraded: false, upgrades: [] as Upgrade[], prevention, territorial: false, message: 'Select a builder and place the Command Post.',
   }
 }
@@ -1574,10 +1576,19 @@ function resolveShots(state: Operation) {
     if (shot.impactAt > state.time) return true
     if (shot.hostile) {
       const unit = state.crew.find(item => item.id === shot.target && item.hp > 0)
-      if (unit) hurtCrew(state, unit, shot.damage)
+      if (unit) {
+        hurtCrew(state, unit, shot.damage)
+        state.shotImpacts.push({ x: unit.x, y: unit.y, at: state.time, target: 'crew', hostile: true })
+      }
     } else {
       const target = hostileTarget(state, shot.target)
-      if (target) damageHostile(state, target, shot.damage)
+      if (target) {
+        damageHostile(state, target, shot.damage)
+        state.shotImpacts.push({
+          x: target.x, y: target.y, at: state.time, hostile: false,
+          target: target.id === hostileOutpost.id ? 'outpost' : (shot.airborne ?? isAirborneTarget(state, target.id)) ? 'air' : 'ground',
+        })
+      }
     }
     return false
   })
@@ -1911,6 +1922,7 @@ export function advance(state: Operation, delta: number) {
   if (operationEnded(state)) return
   const previous = state.time
   state.time = Math.round((state.time + delta) * 1_000_000) / 1_000_000
+  if (state.shotImpacts.length) state.shotImpacts = state.shotImpacts.filter(impact => state.time - impact.at < shotImpactSeconds - 1e-9)
   const difficulty = difficulties[state.difficulty]
   const warningAt = difficulty.escalation - difficulty.warning
   if (!isCareExercise(state) && state.prevention.duration && previous < warningAt && state.time >= warningAt) {

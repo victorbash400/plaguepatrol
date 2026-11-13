@@ -1281,6 +1281,31 @@ for (let i = 0; i < 25; i++) {
 assert.equal(timedEnemy.hp, 16)
 assert.equal(restoredShot.wraiths[0].hp, 16)
 assert.equal(restoredShot.shots.length, 0)
+const impactFixture = restoreOperation('shot-in-flight', timedFight.field)
+const [queuedImpact] = impactFixture.shots
+const liveTarget = impactFixture.wraiths[0]
+liveTarget.y += .5
+const expectedImpact = { x: liveTarget.x, y: liveTarget.y, at: queuedImpact.impactAt, target: 'ground', hostile: false }
+for (const speed of [.5, 1, 2]) {
+  assert.ok(saveOperation('impact-speed', impactFixture))
+  const run = restoreOperation('impact-speed', impactFixture.field)
+  const impactClock = createOperationClock(0)
+  let timestamp = 0
+  while (run.time < queuedImpact.impactAt && timestamp < 2000) {
+    impactClock.pump(timestamp += 16, speed, seconds => advance(run, seconds))
+  }
+  assert.deepEqual(run.shotImpacts, [expectedImpact])
+  assert.equal(run.wraiths[0].hp, 16)
+  assert.ok(saveOperation('impact-contact', run))
+  const afterImpact = restoreOperation('impact-contact', run.field)
+  assert.deepEqual(afterImpact.shotImpacts, [expectedImpact])
+  assert.equal(afterImpact.shots.length, 0)
+  for (let tick = 0; tick < 4; tick++) advance(afterImpact, .05)
+  assert.equal(afterImpact.shotImpacts.length, 0)
+  assert.equal(afterImpact.wraiths[0].hp, 16)
+}
+console.log('Verified projectile impact position, timing at three speeds and no repeated damage after restoring contact.')
+
 console.log('Verified canceled windup and a released projectile impacting exactly once across checkpoint restore.')
 
 const airborneFight = deployOperation(createOperation(trainingFields[0]))

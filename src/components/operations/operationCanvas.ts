@@ -4,7 +4,7 @@ import provisionsLoad from './assets/hud/supplies.webp?url'
 import { chartedRuns, isCharted } from './reconnaissance'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Cargo, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, shotImpactSeconds, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Cargo, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
 import { atlasAttachment, atlasCell, cargoAttachment, type AtlasActor, type AtlasClip, crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientCare, reactionCycle, riflemanAimFrame, riflemanShot, spriteAtlas, walkCycle, walkFrame, workCycles } from './spriteAtlas'
 
@@ -1123,6 +1123,29 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
     }
     ctx.fillStyle = threat.id === hoverTarget ? '#ff957d' : '#f5b8da'
     ctx.fillRect(point.x - 13, point.y - size - 5, 26 * threat.hp / (size === 28 ? 14 : 24), 2)
+  }
+  for (const impact of state.shotImpacts) {
+    if (!visible(impact)) continue
+    const phase = (state.time - impact.at) / shotImpactSeconds
+    if (phase < 0 || phase >= 1) continue
+    const point = project(impact, state.terrain)
+    const height = { crew: 20, ground: 15, air: 21, outpost: 38 }[impact.target]
+    const y = point.y - height
+    ctx.save()
+    ctx.globalAlpha = 1 - phase
+    ctx.fillStyle = impact.hostile ? '#ff9c83' : '#ffe6a5'
+    ctx.fillRect(point.x - 2, y - 2, 4, 4)
+    ctx.strokeStyle = ctx.fillStyle
+    ctx.lineWidth = 1.25
+    ctx.beginPath()
+    for (let ray = 0; ray < 5; ray++) {
+      const angle = ray * Math.PI * .4 + .2
+      const distance = 4 + phase * 9
+      ctx.moveTo(point.x + Math.cos(angle) * (distance - 2), y + Math.sin(angle) * (distance - 2))
+      ctx.lineTo(point.x + Math.cos(angle) * (distance + 2), y + Math.sin(angle) * (distance + 2))
+    }
+    ctx.stroke()
+    ctx.restore()
   }
   const rallied = state.structures.find(item => item.id === selectedTarget && item.rally)
   if (rallied?.rally) {
