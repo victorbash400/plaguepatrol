@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { atlasCell, characterSheets, spriteAtlas, type AtlasActor, type AtlasClip } from '../src/components/operations/spriteAtlas'
+import { atlasCell, cargoAttachment, characterSheets, spriteAtlas, type AtlasActor, type AtlasClip } from '../src/components/operations/spriteAtlas'
 
 const directory = new URL('../src/components/battle/assets/', import.meta.url)
 const assets = readdirSync(directory).filter(name => name.includes('-atlas-') && name.endsWith('.webp'))
@@ -72,6 +72,17 @@ for (const actor of Object.keys(characterSheets) as AtlasActor[]) {
         if (!cell) {
           assert.equal(ink, 0, `${label}: artwork outside declared tracks`)
           continue
+        }
+        if ((actor === 'crew' || actor === 'gatherer') && (clip === 'carry' || clip === 'unload')) {
+          const mount = cargoAttachment(actor, clip, row, column)
+          const occluded = row === 4 || actor === 'gatherer' && clip === 'carry' && row === 5
+          if (occluded || clip === 'unload' && column >= 2) {
+            assert.equal(mount, undefined, `${label}: cargo is hidden or released`)
+          } else {
+            assert.ok(mount, `${label}: missing load attachment`)
+            const alpha = pixels[((row * tile + mount.y) * width + column * tile + mount.x) * 4 + 3]
+            assert.ok(alpha >= 80, `${label}: attachment is outside the painted load`)
+          }
         }
         occupied++
         assert.ok(ink > 450 && ink < 5600, `${label}: silhouette coverage ${ink}`)

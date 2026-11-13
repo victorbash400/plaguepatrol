@@ -104,13 +104,13 @@ type Upgrade = keyof typeof upgrades
 type Task = { patrol?: { from: Position; to: Position }; careEvent?: string; automaticCare?: true; kitClinic?: string; patient?: Position & { facing: number; stride: number }; careReserved?: boolean; kind: 'move' | 'scout' | 'patrol' | 'escort' | 'advance' | 'attack' | 'heal' | 'haul' | 'deliver' | 'food-pickup' | 'food-deliver' | 'build' | 'survey' | 'visit' | 'referral' | 'recover' | 'repair' | 'sample' | 'specimen' | 'activate' | 'habitat'; target?: string; district?: string; elapsed: number; depot?: string; arrived?: number; waiting?: boolean; failedApproaches?: number; resumeAdvance?: Position }
 type FieldDuty = 'scout' | 'patrol' | 'escort'
 type Command = { point: Position; target?: string; action?: 'attack' | 'heal' | 'advance' | 'construct' | FieldDuty }
-type Cargo = { resource: number; amount: number; material?: Material }
+export type Cargo = { resource: number; amount: number; material?: Material }
 type DroppedCargo = Site & Cargo & { kind: 'cargo' }
 export type Stance = 'hold' | 'pursue' | 'passive'
 type PendingShot = { id?: string; target: string; releaseAt: number }
 type Shot = { airborne?: boolean; hostile?: true; id?: string; target: string; impactAt: number; launchedAt: number; from: Position; to: Position; damage: number }
 type WorkKind = 'siege' | 'protect' | 'heal' | 'build' | 'repair' | 'chop' | 'mine' | 'harvest' | 'collect' | 'unload' | 'activate'
-type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean }
+type WorkCue = { kind: WorkKind; target: Position; at: number; phase: number; contact: boolean; cargo?: Cargo }
 type Crew = Position & { protectedUntil?: number; hitAt?: number; workCue?: WorkCue; acheUntil?: number; reliefUntil?: number; pendingShot?: PendingShot; id: string; role: Role; path: Position[]; task?: Task; load?: Cargo; morale: number; hp: number; ward: number; guardUntil?: number; strikeAt?: number; strikeAirborne?: boolean; strikeTarget?: Position; stride?: number; movedAt?: number; facingLeft?: boolean; facing?: number; stance?: Stance; guardPost?: Position; retreat?: boolean; resume?: Position; orders?: Command[] }
 type Training = { materialsPaid?: MaterialReceipt; role: Role; remaining: number; paid?: Stock; duration?: number }
 type Vaccination = { id: string; patient: string; remaining: number }
@@ -1264,16 +1264,16 @@ function nextTimber(state: Operation, unit: Crew, origin: Position) {
   return trees.some(tree => route(state, unit, serviceCells(tree), { kind: 'haul', target: tree.id, elapsed: 0 }))
 }
 
-function workCue(state: Operation, unit: Crew, kind: WorkKind, target: Position, phase: number, contact = false) {
+function workCue(state: Operation, unit: Crew, kind: WorkKind, target: Position, phase: number, contact = false, cargo?: Cargo) {
   unit.facing = spriteFacing(unit, target)
-  unit.workCue = { kind, target: { x: target.x, y: target.y }, at: state.time, phase: Math.min(1, phase), contact }
+  unit.workCue = { kind, target: { x: target.x, y: target.y }, at: state.time, phase: Math.min(1, phase), contact, ...(cargo && { cargo }) }
 }
 
 export function activeWorkCue(state: Operation, unit: Crew) {
   const cue = unit.workCue
   if (!cue || !unit.hp || unit.retreat) return
   const age = state.time - cue.at
-  if (unit.path.length && age > .001) return
+  if (age < 0 || unit.path.length && age > .001 && !(cue.kind === 'unload' && cue.contact)) return
   if (cue.contact ? age <= .2 : age <= .001 && (unit.task || cue.kind === 'protect') && !unit.path.length) return cue
 }
 
@@ -1284,9 +1284,10 @@ function finishDelivery(state: Operation, unit: Crew, task: Task, source?: Site)
     return
   }
   if (!serviceTurn(state, unit, depotSlots(depot), other => other.depot === depot.id)) return
-  workCue(state, unit, 'unload', center(depot), task.elapsed / workCycles.unload.seconds, task.elapsed >= workCycles.unload.seconds)
-  if (task.elapsed < workCycles.unload.seconds) return
   const load = unit.load!
+  const contact = task.elapsed + 1e-9 >= workCycles.unload.seconds
+  workCue(state, unit, 'unload', center(depot), task.elapsed / workCycles.unload.seconds, contact, contact ? load : undefined)
+  if (!contact) return
   if (load.resource === 3) state.herbs += load.amount
   else state.stock[load.resource] += load.amount
   if (load.material) state.materialStock[load.material] += load.amount

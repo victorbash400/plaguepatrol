@@ -134,11 +134,48 @@ type AtlasTrack = {
   firstColumn?: number
 }
 
-type AttachmentKind = 'hand' | 'toolContact' | 'load' | 'patientContact' | 'muzzle'
+type AttachmentKind = 'hand' | 'toolContact' | 'patientContact' | 'muzzle'
 type AtlasAttachment = { frame: number; points: readonly Point[] }
 
 function attachment(frame: number, pairs: readonly (readonly [number, number])[]): AtlasAttachment {
   return { frame, points: pairs.map(([x, y]) => ({ x, y })) }
+}
+
+// Each row lists the visible cargo center in successive frames. The north
+// facing hides a front-carried load behind the body.
+const cargoCenters = {
+  crew: [
+    [[63,65],[63,65],[63,66],[63,66],[63,66],[63,65],[63,66],[63,71]],
+    [[55,68],[56,69],[56,70],[56,70],[55,69],[55,70],[55,69],[56,71]],
+    [[53,69],[53,70],[53,68],[53,70],[54,69],[53,69],[54,69],[54,71]],
+    [[49,67],[50,69],[49,68],[49,68],[49,66],[49,66],[50,66],[49,66]],
+    [[64,57],[64,57],[64,57],[64,57],[64,57],[64,57],[64,57],[64,57]],
+    [[78,63],[78,63],[77,63],[78,62],[78,62],[78,62],[78,63],[78,63]],
+    [[77,68],[77,68],[76,67],[77,68],[77,68],[77,68],[77,68],[76,68]],
+    [[72,68],[72,69],[73,69],[73,69],[72,68],[72,68],[73,68],[72,69]],
+  ],
+  gatherer: [
+    [[63,61],[64,62],[64,63],[64,63],[64,63],[64,63],[63,63],[64,62]],
+    [[58,66],[57,67],[57,67],[57,67],[57,68],[57,67],[57,67],[57,66]],
+    [[56,68],[56,69],[56,68],[56,69],[56,69],[56,68],[56,69],[56,69]],
+    [[56,68],[56,68],[56,67],[56,67],[56,67],[56,67],[56,67],[56,66]],
+    [[64,60],[64,60],[64,60],[64,60],[64,60],[64,60],[64,60],[64,60]],
+    [[72,62],[72,62],[72,62],[72,62],[72,62],[72,62],[72,62],[72,62]],
+    [[72,69],[72,69],[72,69],[72,70],[72,70],[72,70],[72,69],[72,69]],
+    [[70,67],[70,67],[70,67],[70,67],[70,68],[70,67],[70,68],[70,68]],
+  ],
+  unload: [
+    [[63,64],[63,83]], [[57,65],[53,81]],
+    [[53,62],[53,80]], [[55,62],[53,82]],
+    [[64,60],[64,74]], [[76,64],[76,81]],
+    [[55,62],[53,81]], [[73,66],[76,83]],
+  ],
+} as const
+
+export function cargoAttachment(actor: 'crew' | 'gatherer', clip: 'carry' | 'unload', facing: number, frame: number) {
+  const pair = (clip === 'unload' ? cargoCenters.unload : cargoCenters[actor])[facing]?.[frame]
+  if (!pair || facing === 4 || actor === 'gatherer' && facing === 5 && clip === 'carry') return
+  return { x: pair[0], y: pair[1] }
 }
 
 type AtlasSheet = {
@@ -177,14 +214,14 @@ const atlasSheets = {
     ...baseCrewSheets,
     build: { ...buildSheet, attachments: { toolContact: attachment(7, [[64, 80], [48, 85], [48, 76], [50, 73], [65, 68], [78, 73], [76, 75], [72, 80]]) } },
     collect: { ...harvestSheet, attachments: { hand: attachment(7, [[64, 66], [55, 71], [49, 62], [49, 64], [63, 59], [77, 64], [77, 65], [72, 68]]) } },
-    carry: { ...walkSheet, attachments: { load: attachment(0, [[63, 65], [51, 67], [47, 59], [48, 61], [64, 57], [77, 62], [80, 61], [72, 65]]) } },
+    carry: walkSheet,
   },
   gatherer: {
     ...baseCrewSheets,
     chop: { ...harvestSheet, attachments: { toolContact: attachment(7, [[64, 94], [45, 88], [41, 90], [43, 86], [56, 86], [81, 86], [75, 93], [74, 94]]) } },
     mine: { ...harvestSheet, attachments: { toolContact: attachment(7, [[61, 94], [49, 90], [44, 93], [48, 85], [60, 86], [73, 82], [76, 96], [77, 98]]) } },
     harvest: { ...harvestSheet, attachments: { hand: attachment(7, [[64, 59], [56, 65], [45, 65], [49, 64], [60, 59], [75, 62], [76, 65], [73, 62]]) } },
-    carry: { ...walkSheet, attachments: { load: attachment(0, [[63, 58], [55, 64], [51, 65], [52, 63], [62, 60], [75, 64], [73, 67], [70, 60]]) } },
+    carry: walkSheet,
     unload: sheet(workCycles.unload.frames, false, { basis: 'event', seconds: workCycles.unload.seconds, contactFrame: 3 }),
   },
   engineer: {

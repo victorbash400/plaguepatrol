@@ -1,9 +1,12 @@
+import timberLoad from './assets/hud/materials.webp?url'
+import kitLoad from './assets/hud/kits.webp?url'
+import provisionsLoad from './assets/hud/supplies.webp?url'
 import { chartedRuns, isCharted } from './reconnaissance'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
+import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Cargo, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { atlasAttachment, atlasCell, type AtlasActor, type AtlasClip, crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientCare, reactionCycle, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame, workCycles } from './spriteAtlas'
+import { atlasAttachment, atlasCell, cargoAttachment, type AtlasActor, type AtlasClip, crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientCare, reactionCycle, riflemanAimFrame, riflemanShot, spriteAtlas, walkCycle, walkFrame, workCycles } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -27,12 +30,27 @@ export function clampCamera(camera: Camera): Camera {
     zoom: Math.max(.55, Math.min(1.8, camera.zoom)) }
 }
 
+const loadArtUrls: Record<string, string> = {
+  'load-timber': timberLoad,
+  'load-provisions': provisionsLoad,
+  'load-kit': kitLoad,
+}
+
+function cargoArt(load: Cargo) {
+  if (load.material === 'timber') return 'load-timber'
+  if (load.material === 'stone') return 'boulder'
+  if (load.material === 'metal') return 'load-metal'
+  if (load.resource === 3) return 'shore-papyrus'
+  if (load.resource === 2) return 'load-kit'
+  return load.resource === 1 ? 'load-provisions' : 'supplies'
+}
+
 const images = new Map<string, HTMLImageElement>()
 let terrainArtRevision = 0
 function sprite(name: string) {
   if (!images.has(name)) {
     const image = new Image()
-    const url = battleImage(name)
+    const url = battleImage(name) ?? loadArtUrls[name]
     if (url) {
       if (name.startsWith('field-') || name === 'marsh') image.addEventListener('load', () => terrainArtRevision++)
       image.src = url
@@ -283,7 +301,7 @@ function buildingHeight(kind: BuildingKind) {
 
 function sceneActors(state: Operation, visible: (point: Position) => boolean, sites: Site[], positions?: ReadonlyMap<string, Position>) {
   const props = [
-    ...[...sites, ...state.cargo].filter(site => site.art && visible(site) && (site.kind !== 'cache' || isCharted(state.explored, site))).map(site => ({
+    ...[...sites, ...state.cargo.map(item => ({ ...item, art: cargoArt(item) }))].filter(site => site.art && visible(site) && (site.kind !== 'cache' || isCharted(state.explored, site))).map(site => ({
       ...site, heightPx: site.kind === 'tree' ? 126 + (site.x * 13 + site.y * 7) % 31 : site.kind === 'home' ? 80 : site.art === 'harbor-cold-store' ? 96
         : site.deposit === 'stone' ? 56 : site.kind === 'cache' || site.kind === 'drop' ? 33 : site.kind === 'cargo' ? 24 : 43,
       active: site.kind !== 'cache' || state.caches[site.id] > 0,
@@ -510,7 +528,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   }
   if (unit.role === crewCarry.actor && unit.task?.kind === 'haul') sprite('crew-atlas-carry')
   if (unit.role === crewCarry.actor && unit.load) {
-    const pose = characterAtlas(crewCarry.actor, crewCarry.clip, point, facing, walkFrame(unit.stride))
+    const pose = characterAtlas(crewCarry.actor, crewCarry.clip, point, facing, moving ? walkFrame(unit.stride) : 0)
     if (pose) return pose
   }
   if (unit.role !== 'rifleman' || !strike && !unit.pendingShot) {
@@ -540,6 +558,12 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
     return { image, x: point.x - width / 2, y: point.y - crewHeight + 3, width, height: crewHeight, flip,
       source: { x: (moving ? Math.floor((unit.stride ?? 0) / .3) % 4 : 1) * frameWidth, y: 0, width: frameWidth, height: image.naturalHeight } }
   }
+}
+
+function drawCargo(ctx: CanvasRenderingContext2D, image: HTMLImageElement, center: Position, width: number) {
+  if (!image.complete || !image.naturalWidth) return
+  const height = width * image.naturalHeight / image.naturalWidth
+  ctx.drawImage(image, center.x - width / 2, center.y - height / 2, width, height)
 }
 
 function drawWorkCue(ctx: CanvasRenderingContext2D, state: Operation, point: Position, cue: NonNullable<ReturnType<typeof activeWorkCue>>, unit: Operation['crew'][number], animated: boolean) {
@@ -976,13 +1000,14 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
 
       }
       const cue = activeWorkCue(state, unit)
+      const load = unit.load ?? (cue?.kind === 'unload' ? cue.cargo : undefined)
       const unloading = cue?.kind === 'unload' && unit.role === 'gatherer' && animation?.image === sprite('gatherer-atlas-unload')
       const carrying = unit.load && (unit.role === crewCarry.actor || unit.role === 'gatherer')
         && animation?.image === sprite(`${unit.role}-atlas-carry`)
       const collecting = cue?.kind === 'collect' && unit.role === 'crew' && animation?.image === sprite('crew-atlas-collect')
       const gathering = unit.role === 'gatherer' && (cue?.kind === 'chop' || cue?.kind === 'mine' || cue?.kind === 'harvest')
         && animation?.image === sprite(`gatherer-atlas-${cue.kind}`)
-      if (cue && !unloading && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
+      if (cue && !(cue.kind === 'unload' && (load || unloading)) && !collecting && !gathering && !(unit.role === 'nurse' && cue.kind === 'harvest' && sprite('nurse-atlas-harvest').naturalWidth)) {
         const contactClip = cue.kind === 'heal' ? 'treat' : cue.kind === 'repair' ? 'build' : cue.kind
         const animated = cue.contact && animation?.source && ['build', 'treat', 'siege'].includes(contactClip) && animation.image === sprite(`${unit.role}-atlas-${contactClip}`)
         drawWorkCue(ctx, state, point, cue, unit, !!animated)
@@ -1011,13 +1036,36 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
         ctx.fillText(mark, point.x, point.y - actor.size - 4)
       }
       const referralIcon = unit.task?.kind === 'referral' && (!unit.task.patient || !sprite('patient-atlas-walk').naturalWidth)
-      if (unit.load && !unloading && !carrying && !collecting && !gathering || unit.task?.kind === 'specimen' || referralIcon || unit.task?.kind === 'food-deliver') {
-        const load = unit.load
-        const art = unit.task?.kind === 'referral' ? 'treatment'
-          : load?.resource === 3 ? 'shore-papyrus' : load?.material === 'stone' ? 'boulder' : 'supplies'
-        const cargo = sprite(art)
-        const side = unit.role === 'gatherer' && (unit.facing ?? 0) < 4 ? -1 : 1
-        if (cargo.complete && cargo.naturalWidth) ctx.drawImage(cargo, point.x + side * 10 - 8, point.y - 22, 16, 16)
+      if (load && !collecting && !gathering) {
+        const cargo = sprite(cargoArt(load))
+        const source = animation?.source
+        const hasCarryPose = !!(source && (carrying || unloading))
+        const attachment = source && hasCarryPose && (unit.role === 'crew' || unit.role === 'gatherer')
+          ? cargoAttachment(unit.role, unloading ? 'unload' : 'carry', source.y / atlasTile, source.x / atlasTile) : undefined
+        const facing = unit.facing ?? (unit.facingLeft ? 2 : 0)
+        if (attachment) {
+          const center = projectedAttachment(point, attachment)
+          drawCargo(ctx, cargo, center, unit.role === 'crew' ? 12 : 10)
+        } else if (!hasCarryPose && facing !== 4 && !(cue?.kind === 'unload' && cue.contact)) {
+          const side = facing > 0 && facing < 4 ? -1 : facing > 4 ? 1 : 0
+          const strideLift = unit.path.length ? Math.abs(Math.sin((unit.stride ?? 0) / walkCycle.distance * Math.PI * 2)) * 2 : 0
+          drawCargo(ctx, cargo, { x: point.x + side * 7, y: point.y - 20 - strideLift }, 12)
+        }
+        if (cue?.kind === 'unload' && cue.contact && cue.cargo) {
+          const depot = project(cue.target, state.terrain)
+          const arrival = Math.min(1, Math.max(0, (state.time - cue.at) / .2))
+          const destination = {
+            x: point.x + (depot.x - point.x) * (.22 + arrival * .3),
+            y: point.y + (depot.y - point.y) * (.22 + arrival * .3) - 5,
+          }
+          ctx.save()
+          ctx.globalAlpha = 1 - arrival
+          drawCargo(ctx, cargo, destination, 13)
+          ctx.restore()
+        }
+      } else if (!load && (unit.task?.kind === 'specimen' || referralIcon || unit.task?.kind === 'food-deliver')) {
+        const art = referralIcon ? 'treatment' : unit.task?.kind === 'food-deliver' ? 'load-provisions' : 'load-kit'
+        drawCargo(ctx, sprite(art), { x: point.x + 8, y: point.y - 15 }, 15)
       }
       if (unit.hp < maxHealth(state, unit.role)) {
         ctx.fillStyle = '#f5b8da'
