@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
 import { battleImage } from '../battle/battleArt'
@@ -115,6 +115,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   snapshot.current = { camera, selected, targetId, blueprint }
   const previousPositions = useRef(new Map<string, Position>())
   const renderPhase = useRef<(timestamp: number) => number>(() => 1)
+  const syncSimulationSpeed = useRef<(speed: number) => void>(() => undefined)
   const presentedPositions = useRef(new Map<string, Position>())
   const timing = useRef({ running: false, speed, mode, edgePan, settingsOpen })
   timing.current = { running: !paused && !settingsOpen && !ended, speed, mode, edgePan, settingsOpen }
@@ -143,42 +144,55 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   useEffect(() => {
     if (paused) setSaveFailed(!saveOperation(accountId, state))
   }, [accountId, paused, state])
-  useEffect(() => {
+  useLayoutEffect(() => {
     const clock = createOperationClock(performance.now())
     previousPositions.current.clear()
     presentedPositions.current.clear()
-    renderPhase.current = timestamp => timing.current.running && !document.hidden
-      ? clock.renderPhase(timestamp, timing.current.speed) : 1
     let nextUi = 0
-    let running = false
-    let speed = 1
+    let speed = 0
+    renderPhase.current = timestamp => speed ? clock.renderPhase(timestamp, speed) : 1
+
+    function tick(step: number) {
+      if (operationEnded(state)) return
+      const previous = previousPositions.current
+      previous.clear()
+      for (const unit of [...state.crew, ...state.wraiths]) previous.set(unit.id, { x: unit.x, y: unit.y })
+      advance(state, step)
+    }
+
+    syncSimulationSpeed.current = nextSpeed => {
+      const activeSpeed = document.hidden || operationEnded(state) ? 0 : nextSpeed
+      if (activeSpeed === speed) return
+      clock.pump(performance.now(), speed, tick)
+      if (activeSpeed === 0) previousPositions.current.clear()
+      speed = activeSpeed
+    }
+
     function pump() {
       const now = performance.now()
-      const controls = timing.current
-      const active = controls.running && !document.hidden
-      if (active !== running || controls.speed !== speed) {
-        clock.reset(now)
-        running = active
-        speed = controls.speed
-      }
-      clock.pump(now, active ? speed : 0, step => {
-        const previous = previousPositions.current
-        previous.clear()
-        for (const unit of [...state.crew, ...state.wraiths]) previous.set(unit.id, { x: unit.x, y: unit.y })
-        advance(state, step)
-      })
+      clock.pump(now, speed, tick)
       if (now >= nextUi && !document.hidden) {
         nextUi = now + 200
         refresh(tick => tick + 1)
       }
     }
+
+    const onVisibility = () => {
+      const controls = timing.current
+      syncSimulationSpeed.current(controls.running ? controls.speed : 0)
+      pump()
+    }
     const timer = window.setInterval(pump, 16)
-    document.addEventListener('visibilitychange', pump)
+    document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', pump)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [state])
+
+  useLayoutEffect(() => {
+    syncSimulationSpeed.current(!paused && !settingsOpen && !ended ? speed : 0)
+  }, [state, paused, settingsOpen, ended, speed])
 
   useEffect(() => {
     const element = canvas.current
