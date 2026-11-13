@@ -1616,7 +1616,7 @@ function hurtCrew(state: Operation, unit: Crew, damage: number) {
   unit.hitAt = state.time
   unit.morale = Math.max(0, unit.morale - 2)
   if (unit.hp) return
-  const interrupted = unit.task?.district && state.districts.find(district => district.id === unit.task?.district)
+  const interrupted = unit.task?.kind === 'referral' && state.districts.find(district => district.id === unit.task?.district)
   if (interrupted) interrupted.referrals = Math.min(6, interrupted.referrals + 1)
   dropCargo(state, unit)
   unit.task = undefined
@@ -1928,6 +1928,25 @@ function continueConstruction(state: Operation, unit: Crew, finished: Building) 
   candidates.some(item => assign(state, unit, item, item))
 }
 
+function recoverMissionDelivery(state: Operation, unit: Crew, task: Task, delta: number) {
+  const accepts = (item: Building) => task.kind === 'referral' ? careFacility(item) : item.kind === 'lab' && complete(item)
+  const current = state.structures.find(item => item.id === task.target && accepts(item))
+  if (current && (unit.path.length || nearService(current, unit))) return false
+
+  unit.path = []
+  task.elapsed += delta
+  if (!task.waiting || task.elapsed >= 1) {
+    task.waiting = true
+    task.elapsed = 0
+    const destinations = state.structures.filter(accepts)
+    if (current) destinations.sort((a, b) => Number(b === current) - Number(a === current))
+    for (const item of destinations) {
+      if (route(state, unit, accessCells(item), { ...task, target: item.id, waiting: undefined })) break
+    }
+  }
+  return true
+}
+
 export function advance(state: Operation, delta: number) {
   if (operationEnded(state)) return
   const previous = state.time
@@ -2054,6 +2073,9 @@ export function advance(state: Operation, delta: number) {
     }
     if (unit.task?.kind === 'advance' && !unit.retreat
       && state.wraiths.some(item => item.hp > 0 && within(unit, item, defenseProfile(state, unit).range))) continue
+    const delivery = unit.task
+    if (delivery && (delivery.kind === 'referral' || delivery.kind === 'specimen') && !unit.retreat
+      && recoverMissionDelivery(state, unit, delivery, delta)) continue
     if (unit.path.length) { travel(state, unit, delta); continue }
     const task = unit.task
     if (!task) {
@@ -2146,11 +2168,8 @@ export function advance(state: Operation, delta: number) {
       unit.task = undefined
     }
     if (task.kind === 'specimen' && 'samples' in target && task.district && complete(target)) {
-      if (!accessCells(target).some(cell => occupies({ ...cell, width: 1, height: 1 }, unit))) {
-        route(state, unit, accessCells(target), task)
-        continue
-      }
-      if (!target.samples.includes(task.district)) target.samples.push(task.district)
+      const district = task.district
+      if (!state.confirmed.includes(district) && !state.structures.some(item => item.samples.includes(district))) target.samples.push(district)
       unit.task = undefined
     }
     if (task.kind === 'repair' && 'integrity' in target) {
@@ -2177,10 +2196,6 @@ export function advance(state: Operation, delta: number) {
     }
     if (task.kind === 'referral' && 'patients' in target) {
       if (!careFacility(target)) continue
-      if (!within(unit, center(target), Math.max(target.width, target.height))) {
-        route(state, unit, accessCells(target), task)
-        continue
-      }
       if (!target.patients) {
         const patient = task.patient ?? unit
         const from = { x: patient.x, y: patient.y }

@@ -115,6 +115,27 @@ assert.ok(saveOperation('walking-referral', operation))
 const restoredReferral = restoreOperation('walking-referral', operation.field)
 const restoredEscort = restoredReferral.crew.find(unit => unit.id === nurse.id)!
 assert.deepEqual(restoredEscort.task?.patient, walkingReferral)
+const interruptedReferral = restoreOperation('walking-referral', operation.field)
+const interruptedNurse = interruptedReferral.crew.find(unit => unit.id === nurse.id)!
+const interruptedClinic = interruptedReferral.structures[1]
+interruptedClinic.integrity = 0
+advance(interruptedReferral, .05)
+assert.equal(interruptedNurse.task?.kind, 'referral')
+assert.equal(interruptedNurse.task?.waiting, true)
+assert.equal(interruptedNurse.path.length, 0)
+assert.deepEqual(interruptedNurse.task?.patient, walkingReferral)
+assert.equal(interruptedReferral.districts[0].referrals, 0)
+assert.ok(saveOperation('waiting-referral', interruptedReferral))
+const waitingReferral = restoreOperation('waiting-referral', operation.field)
+const waitingNurse = waitingReferral.crew.find(unit => unit.id === nurse.id)!
+const repairedClinic = waitingReferral.structures[1]
+assert.deepEqual(waitingNurse.task, interruptedNurse.task)
+repairedClinic.integrity = 100
+for (let step = 0; step < 600 && !repairedClinic.patients; step++) advance(waitingReferral, .05)
+assert.equal(repairedClinic.patients, 1)
+assert.equal(waitingNurse.task, undefined)
+advance(waitingReferral, .05)
+assert.equal(repairedClinic.patients, 1)
 run(.25)
 for (let step = 0; step < 5; step++) advance(restoredReferral, .05)
 assert.deepEqual(restoredEscort.task?.patient, nurse.task?.patient)
@@ -218,7 +239,22 @@ order(study, [officer.id], studySite, studySite)
 studyTick(20)
 assert.equal(officer.task?.kind, 'specimen')
 assert.ok(saveOperation('study-patrol', study))
-assert.deepEqual(restoreOperation('study-patrol', study.field).crew.find(unit => unit.id === officer.id)?.task, officer.task)
+const studyReplay = restoreOperation('study-patrol', study.field)
+const replayOfficer = studyReplay.crew.find(unit => unit.id === officer.id)!
+assert.deepEqual(replayOfficer.task, officer.task)
+const disabledLab = studyReplay.structures[1]
+disabledLab.integrity = 0
+const replacementLab = { ...disabledLab, id: 'replacement-lab', integrity: 100, samples: [] as string[] }
+studyReplay.structures = studyReplay.structures.filter(item => item !== disabledLab)
+studyReplay.structures.push(replacementLab)
+advance(studyReplay, .05)
+assert.equal(replayOfficer.task?.kind, 'specimen')
+assert.equal(replayOfficer.task?.target, replacementLab.id)
+assert.equal(replayOfficer.task?.district, studySite.id)
+for (let step = 0; step < 1000 && !studyReplay.confirmed.length; step++) advance(studyReplay, .05)
+assert.deepEqual(studyReplay.confirmed, [studySite.id])
+assert.equal(replacementLab.samples.length, 0)
+assert.equal(studyReplay.districts[0].referrals, study.districts[0].referrals)
 studyTick(45)
 assert.deepEqual(study.confirmed, [studySite.id])
 order(study, [officer.id], studySite, studySite)
