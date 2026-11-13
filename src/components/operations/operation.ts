@@ -86,6 +86,7 @@ type Recipe = keyof typeof recipes
 export const maxWallPieces = 12
 export const upgrades = {
   harness: { name: 'Load Harness', facility: 'command', cost: [12, 10, 4], seconds: 22, technical: false },
+  sight: { name: 'Calibrated Rifle Sights', facility: 'barracks', cost: [18, 12, 4], seconds: 24, technical: false },
   optics: { name: 'Field Optics', facility: 'command', cost: [12, 10, 4], seconds: 22, technical: false },
   satchel: { name: 'Expanded Satchel', facility: 'clinic', cost: [12, 10, 4], seconds: 22, technical: false },
   axle: { name: 'Reinforced Axle', facility: 'depot', cost: [10, 12, 6], seconds: 30, technical: true },
@@ -1407,9 +1408,12 @@ export function isAirborneTarget(state: Operation, targetId?: string) {
 export function combatProfile(state: Operation, role: Role, target?: CombatTarget) {
   if (target?.id === hostileOutpost.id && role === 'engineer' && hasUpgrade(state, 'breach')) return { range: 1.8, damage: 18, cooldown: 2.8 }
   const airborne = isAirborneTarget(state, target?.id)
-  if (role === 'rifleman') return airborne
-    ? { range: 6, damage: 5, cooldown: 2.1 }
-    : { range: hasUpgrade(state, 'lantern') ? 9 : 8, damage: 8, cooldown: 2.9 }
+  if (role === 'rifleman') {
+    const calibrated = hasUpgrade(state, 'sight')
+    return airborne
+      ? { range: calibrated ? 7 : 6, damage: 5, cooldown: 2.1 }
+      : { range: calibrated || hasUpgrade(state, 'lantern') ? 9 : 8, damage: 8, cooldown: 2.9 }
+  }
   return { range: 2.5, damage: role === 'crew' || role === 'engineer' ? 2 : 1, cooldown: 2.6 }
 }
 
@@ -2265,7 +2269,7 @@ export function advance(state: Operation, delta: number) {
     if (item.research) {
       if (!complete(item) || researchWaitingForStaff(state, item)) continue
       item.research.remaining -= delta
-      if (item.research.remaining > 0) continue
+      if (item.research.remaining > 1e-6) continue
       const key = item.research.upgrade
       if (key === 'hospital') item.hospital = true
       else state.upgrades.push(key)

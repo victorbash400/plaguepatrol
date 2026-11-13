@@ -1228,6 +1228,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               onClick={() => { upgrade(state, facility, key); refresh(tick => tick + 1) }}>
               <span><FieldGlyph name="repair" /><strong>{research.name}</strong></span>
               <small>{cost.join(' · ')} · {research.seconds}s</small>
+              {key === 'sight' && <small>Patrol Rifleman · 9 ground range · 7 air range</small>}
               {key === 'breach' && <small>Engineer · 18 damage against hostile structures</small>}
               {key === 'hospital' && <small>Requires a Nurse on duty · {Math.round((hospitalCareMultiplier - 1) * 100)}% faster referral care</small>}
               {unavailable && <small>{unavailable}</small>}

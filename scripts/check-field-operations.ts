@@ -1765,3 +1765,41 @@ advance(patrolField, .05)
 assert.equal(fieldGuard.task, undefined)
 assert.equal(fieldGuard.path.length, 0)
 console.log('Verified Rifleman patrol combat, returning route, queued escort, and checkpoint continuity.')
+
+const sightField = deployOperation(createOperation(trainingFields[0]))
+const sightBarracks = { ...foundation('barracks', { x: 58, y: 76 }, 0), kind: 'barracks' as const, id: 'sight-barracks',
+  work: buildings.barracks.seconds, integrity: 100, ward: 0, patients: 0, care: 0, queue: [], samples: [], active: false }
+sightField.structures.push(sightBarracks)
+const stockBeforeSights = [...sightField.stock]
+const upgradeCost = [18, 12, 4]
+upgrade(sightField, sightField.structures[0], 'sight')
+assert.deepEqual(sightField.stock, stockBeforeSights)
+upgrade(sightField, sightBarracks, 'sight')
+assert.deepEqual(sightField.stock, stockBeforeSights.map((amount, index) => amount - upgradeCost[index]))
+cancelResearch(sightField, sightBarracks)
+assert.deepEqual(sightField.stock, stockBeforeSights)
+upgrade(sightField, sightBarracks, 'sight')
+const airProfileBefore = combatProfile(sightField, 'rifleman')
+const groundProfileBefore = combatProfile(sightField, 'rifleman', sightField.outpost)
+for (let step = 0; step < 479; step++) advance(sightField, .05)
+assert.deepEqual(combatProfile(sightField, 'rifleman'), airProfileBefore)
+assert.ok(saveOperation('barracks-sights', sightField))
+const sightReplay = restoreOperation('barracks-sights', sightField.field)
+for (const operation of [sightField, sightReplay]) {
+  advance(operation, .05)
+  assert.deepEqual(combatProfile(operation, 'rifleman'), { ...airProfileBefore, range: 7 })
+  assert.deepEqual(combatProfile(operation, 'rifleman', operation.outpost), { ...groundProfileBefore, range: 9 })
+  advance(operation, .05)
+  assert.deepEqual(operation.upgrades, ['sight'])
+  operation.upgrades.push('lantern')
+  assert.equal(combatProfile(operation, 'rifleman', operation.outpost).range, 9)
+}
+const calibratedRifleman = sightReplay.crew.find(unit => unit.role === 'rifleman')!
+Object.assign(calibratedRifleman, { x: 59.5, y: 77.5, stance: 'passive' })
+const beyondOriginalRange = { id: 'sight-test', x: 66, y: 77.5, hp: 14, ward: 10, path: [], district: 'west-home' }
+sightReplay.wraiths.push(beyondOriginalRange)
+attack(sightReplay, [calibratedRifleman.id], beyondOriginalRange)
+advance(sightReplay, .05)
+assert.equal(calibratedRifleman.path.length, 0, 'calibrated Rifleman can fire past the original air range without moving')
+assert.equal(calibratedRifleman.pendingShot?.target, beyondOriginalRange.id)
+console.log('Verified Barracks sights reserve and refund costs, apply on the completion tick across reload, and retain legacy ground range.')
