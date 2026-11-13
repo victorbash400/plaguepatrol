@@ -1616,7 +1616,20 @@ stopOrders(buildingWork, [builderUnit.id])
 assert.equal(activeWorkCue(buildingWork, builderUnit), undefined)
 console.log('Verified work cues at arrival, heal reservation cancellation and contact after restore, gather contact, and construction interruption.')
 
-const { walkCycle, walkFrame } = await import('../src/components/operations/spriteAtlas')
+const { idleCycle, idleFrame, walkCycle, walkFrame } = await import('../src/components/operations/spriteAtlas')
+const idleField = deployOperation(createOperation(trainingFields[0]))
+const idleUnit = idleField.crew[0]
+const idleFrames = new Set<number>()
+for (let step = 0; step < idleCycle.frames * idleCycle.frameMs / 50; step++) {
+  idleFrames.add(idleFrame(idleField.time, idleUnit.id))
+  advance(idleField, .05)
+}
+assert.equal(idleFrames.size, idleCycle.frames)
+assert.notEqual(idleFrame(idleField.time, idleUnit.id), idleFrame(idleField.time, idleField.crew[1].id))
+assert.ok(saveOperation('atlas-idle', idleField))
+const idleReplay = restoreOperation('atlas-idle', idleField.field)
+assert.equal(idleFrame(idleReplay.time, idleReplay.crew[0].id), idleFrame(idleField.time, idleUnit.id))
+
 const carryField = deployOperation(createOperation(trainingFields[0]))
 const crewCarrier = carryField.crew[0]
 const crewCache = carryField.terrain.sites.find(site => site.id === 'materials')!

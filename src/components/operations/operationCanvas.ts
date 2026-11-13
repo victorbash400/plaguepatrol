@@ -2,7 +2,7 @@ import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
-import { crewCarry, engineerSiege, engineerSiegeFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientBedAnchor, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
+import { crewCarry, engineerSiege, engineerSiegeFrame, idleCycle, idleFrame, nurseBuild, nurseBuildFrame, nurseProtection, nurseProtectionFrame, patientAdmission, patientBedAnchor, riflemanAimFrame, riflemanShot, spriteAtlas, walkFrame } from './spriteAtlas'
 
 export type Camera = Position & { zoom: number }
 export type Viewport = { width: number; height: number }
@@ -385,7 +385,7 @@ function riflemanMuzzle(airborne: boolean, from: Position, to: Position, anchor:
   return { x: anchor.x + (x - spriteAtlas.anchor.x) * atlasScale, y: anchor.y + (y - spriteAtlas.anchor.y) * atlasScale }
 }
 
-function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air' | 'admit', point: Position, row: number, frame: number, anchor: Position = spriteAtlas.anchor) {
+function characterAtlas(role: Role | 'patient', clip: 'neutral' | 'idle' | 'walk' | 'aim' | 'treat' | 'harvest' | 'build' | 'activate' | 'carry' | 'unload' | 'collect' | 'chop' | 'mine' | 'care' | 'reload' | 'reaction' | 'siege' | 'protect' | 'ready' | 'fire' | 'fire-air' | 'admit', point: Position, row: number, frame: number, anchor: Position = spriteAtlas.anchor) {
   const image = sprite(`${role}-atlas-${clip}`)
   if (!image.complete || image.naturalWidth !== atlasTile * spriteAtlas.columns || image.naturalHeight !== atlasTile * spriteAtlas.facings.length) return
   return {
@@ -505,7 +505,9 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
   if (unit.role !== 'rifleman' || !strike && !unit.pendingShot) {
     const row = cue ? spriteFacing(unit, cue.target) : facing
     const frame = moving ? walkFrame(unit.stride) : 0
-    const pose = characterAtlas(unit.role, moving ? 'walk' : 'neutral', point, row, frame)
+    const pose = moving ? characterAtlas(unit.role, 'walk', point, row, frame)
+      : (!cue && characterAtlas(unit.role, idleCycle.clip, point, row, idleFrame(state.time, unit.id)))
+        || characterAtlas(unit.role, 'neutral', point, row, 0)
     if (pose) return pose
   }
   if (strike && unit.role === 'rifleman') {

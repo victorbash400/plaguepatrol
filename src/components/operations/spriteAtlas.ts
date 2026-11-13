@@ -94,3 +94,10 @@ export const patientAdmission = {
 } as const
 
 export const patientBedAnchor = { x: 64, y: 106 } as const
+
+export const idleCycle = { clip: 'idle', frames: 4, frameMs: 350, loop: true } as const
+
+export function idleFrame(time: number, unitId: string) {
+  const offset = Array.from(unitId).reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  return (Math.floor(Math.round(time * 1000) / idleCycle.frameMs) + offset) % idleCycle.frames
+}
