@@ -1,7 +1,7 @@
 import timberLoad from './assets/hud/materials.webp?url'
 import kitLoad from './assets/hud/kits.webp?url'
 import provisionsLoad from './assets/hud/supplies.webp?url'
-import { chartedRuns, isCharted } from './reconnaissance'
+import { isCharted } from './reconnaissance'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, shotImpactSeconds, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Cargo, type Role, type Operation } from './operation'
@@ -751,34 +751,6 @@ function paintTerrain(ctx: CanvasRenderingContext2D, terrain: Terrain, camera: C
 
 }
 
-const explorationPaths = new WeakMap<ReadonlySet<number>, { size: number; terrain: Terrain; path: Path2D }>()
-
-function drawExploration(ctx: CanvasRenderingContext2D, state: Operation) {
-  let layer = explorationPaths.get(state.explored)
-  if (!layer || layer.size !== state.explored.size || layer.terrain !== state.terrain) {
-    const path = new Path2D()
-    path.rect(-mapSize * 26, -200, mapSize * 52, mapSize * 26 + 400)
-    // Follow elevated tile vertices so shared edges meet on ridges and slopes.
-    for (const { x, y, width, height } of chartedRuns(state.explored)) {
-      const start = projectBase({ x, y }, state.terrain)
-      path.moveTo(start.x, start.y)
-      const edge = (x: number, y: number) => {
-        const point = projectBase({ x, y }, state.terrain)
-        path.lineTo(point.x, point.y)
-      }
-      for (let offset = 1; offset <= width; offset++) edge(x + offset, y)
-      for (let offset = 1; offset <= height; offset++) edge(x + width, y + offset)
-      for (let offset = width - 1; offset >= 0; offset--) edge(x + offset, y + height)
-      for (let offset = height - 1; offset > 0; offset--) edge(x, y + offset)
-      path.closePath()
-    }
-    layer = { path, size: state.explored.size, terrain: state.terrain }
-    explorationPaths.set(state.explored, layer)
-  }
-  ctx.fillStyle = '#10182794'
-  ctx.fill(layer.path, 'evenodd')
-}
-
 export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camera: Camera, selected: string[], selectedTarget: string | undefined,
   preview?: { boxes: Footprint[]; valid: boolean; kind: BuildingKind }, drag?: { from: Position; to: Position; candidates: string[] }, hoverTarget?: string, positions?: ReadonlyMap<string, Position>) {
   const width = canvas.clientWidth
@@ -800,7 +772,6 @@ export function drawOperation(canvas: HTMLCanvasElement, state: Operation, camer
   ctx.translate(width / 2, height / 2)
   ctx.scale(camera.zoom, camera.zoom)
   ctx.translate(-camera.x, -camera.y)
-  drawExploration(ctx, state)
   const visible = (point: Position) => point.x >= left - 4 && point.x <= right && point.y >= top - 4 && point.y <= bottom
   const territory = baseTerritory(state)
   if (territory) {
