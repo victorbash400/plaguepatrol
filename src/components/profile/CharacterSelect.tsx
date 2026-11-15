@@ -20,7 +20,7 @@ export function CharacterSelect({ profile, profileError, onSave, hidden, paused 
 
   function equip() {
     try {
-      onSave({ role, variant })
+      onSave({ ...profile, role, variant })
       setError('')
       setReaction(count => count + 1)
     } catch {
@@ -30,10 +30,10 @@ export function CharacterSelect({ profile, profileError, onSave, hidden, paused 
 
   return (
     <div className={styles.selection} hidden={hidden}>
-      <CharacterRoster role={role} variant={variant} equipped={profile} onChange={setRole} />
+      <CharacterRoster role={role} variant={variant} equipped={profile} onChange={next => { setRole(next); setReaction(0) }} />
       <CharacterStage character={character} variant={variant} active={!hidden && !paused} reaction={reaction} />
       <CharacterDetails character={character} variant={variant} equippedVariant={profile.role === role ? profile.variant : undefined}
-        error={error || profileError} onVariant={setVariant} onEquip={equip} />
+        error={error || profileError} onVariant={next => { setVariant(next); setReaction(0) }} onEquip={equip} />
     </div>
   )
 }

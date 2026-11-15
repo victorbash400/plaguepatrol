@@ -23,7 +23,7 @@
 .header h1:focus { outline: none; }
 .header > button { display: grid; width: 40px; height: 40px; flex: none; place-items: center; }
 .header .mobile { display: none; }
-.views { display: flex; gap: 6px; margin-left: auto; }
+.views { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .views button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 3px 13px; font: 400 19px / 1 var(--patrol-display); }
 .views svg { flex: none; }
 .content { flex: 1; min-height: 0; overflow: auto; }

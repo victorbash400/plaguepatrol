@@ -1,26 +1,37 @@
 .stats {
   width: min(100%, 1040px);
   margin-inline: auto;
-  padding: clamp(14px, 3cqw, 34px);
+  padding: clamp(18px, 4cqw, 52px);
   display: grid;
-  gap: clamp(16px, 3cqw, 32px);
+  gap: clamp(24px, 5cqw, 58px);
 }
 .overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: clamp(7px, 2.5cqw, 28px);
+  grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: clamp(12px, 3cqw, 32px);
+  text-align: center;
 }
 .overview > div { min-width: 0; }
-.overview dt { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; line-height: 1.3; }
-.overview dt svg { flex: none; color: var(--accent); }
-.overview dd { margin-top: 4px; font: 400 clamp(31px, 5cqw, 52px) / 1 var(--patrol-display); }
-.overview dd span:not([role]) { color: var(--text-secondary); font-size: .63em; }
-.overview .xp { display: grid; gap: 5px; width: min(100%, 210px); margin-top: 8px; font: 400 12px / 1.2 var(--font-sans); color: var(--text-secondary); }
+.overview dt { display: grid; justify-items: center; gap: 5px; color: var(--text-secondary); font-size: 13px; line-height: 1.3; }
+.overview dt span { width: clamp(46px, 8cqw, 78px); filter: drop-shadow(0 4px 6px #16070c); }
+.overview dd { margin-top: 5px; font: 400 clamp(34px, 6cqw, 60px) / 1 var(--patrol-display); color: var(--accent-hover); }
+.overview dd small { color: var(--text-secondary); font-size: .62em; }
+.level dt { font: 400 23px / 1 var(--patrol-display); }
+.rank span {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.65em;
+  aspect-ratio: 1;
+  padding-inline: .14em;
+  border: 3px double #d89554;
+  border-radius: 50%;
+  box-shadow: 0 0 24px #cf79293a;
+}
+.overview .xp { display: grid; gap: 5px; width: min(100%, 170px); margin: 10px auto 0; font: 400 12px / 1.2 var(--font-sans); color: var(--text-secondary); }
 .error { color: var(--patrol-danger); font-size: 13px; }
-@container workspace (max-width: 470px) {
-  .overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .overview dt { font-size: 11px; }
-  .overview dt svg { width: 13px; }
-  .overview .xp { font-size: 10px; }
+@container workspace (max-width: 520px) {
+  .overview { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .level { grid-column: 1 / -1; margin-bottom: 10px; }
+  .overview dt { font-size: 12px; }
 }

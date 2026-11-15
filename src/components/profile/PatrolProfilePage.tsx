@@ -59,7 +59,7 @@ export function PatrolProfilePage({ name, profile, profileError, progress, progr
       <div ref={content} className={`${skin.scroll} ${styles.content}`}>
         <CharacterSelect profile={profile} profileError={profileError} onSave={onSave} hidden={view !== 'characters'} paused={paused} />
         {view === 'stats' && <PatrolStats progress={progress} error={progressError} />}
-        {view === 'settings' && <ProfileSettings name={name} paused={paused} onToggleMotion={onToggleMotion} onSignOut={onSignOut} />}
+        {view === 'settings' && <ProfileSettings name={name} profile={profile} onSaveCallSign={callSign => onSave({ ...profile, callSign })} paused={paused} onToggleMotion={onToggleMotion} onSignOut={onSignOut} />}
       </div>
     </section>
   )

@@ -1,4 +1,4 @@
-import { Award, Flame, Flag, ClipboardCheck } from 'lucide-react'
+import { PatrolIcon } from '../icons/PatrolIcon'
 import { patrolAchievements } from '../../lib/patrolAchievements'
 import type { PatrolProgress } from '../../lib/patrolProgress'
 import { PatrolAchievements } from './PatrolAchievements'
@@ -12,21 +12,21 @@ export function PatrolStats({ progress, error }: { progress: PatrolProgress; err
     <div className={styles.stats}>
       <dl className={styles.overview}>
         <div className={styles.level}>
-          <dt><Flame size={17} aria-hidden="true" /> Skill level</dt>
-          <dd>{progress.level}</dd>
+          <dt>Skill level</dt>
+          <dd className={styles.rank}><span>{progress.level}</span></dd>
           <dd className={styles.xp}><PatrolXpBar value={progress.levelProgress} />{progress.levelProgress} / 100 XP</dd>
         </div>
         <div>
-          <dt><Flag size={17} aria-hidden="true" /> Battles entered</dt>
+          <dt><PatrolIcon name="flag" /> Battles entered</dt>
           <dd>{progress.counts.battle}</dd>
         </div>
         <div>
-          <dt><ClipboardCheck size={17} aria-hidden="true" /> Operations completed</dt>
+          <dt><PatrolIcon name="watchtower" /> Operations completed</dt>
           <dd>{progress.counts.operation}</dd>
         </div>
         <div>
-          <dt><Award size={17} aria-hidden="true" /> Badges earned</dt>
-          <dd>{earned}<span> / {patrolAchievements.length}</span></dd>
+          <dt><PatrolIcon name="outpost" /> Badges earned</dt>
+          <dd>{earned}<small> / {patrolAchievements.length}</small></dd>
         </div>
       </dl>
       {error && <p className={styles.error} role="alert">{error}</p>}
