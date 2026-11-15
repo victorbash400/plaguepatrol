@@ -1,0 +1,53 @@
+diff --git a/dist/src/models/openai/chat-adapter.js b/dist/src/models/openai/chat-adapter.js
+index fb16b465262638c7d97e874156058a856174752c..9e3d0807082afcf08b7fb7f40a28876e3816a78c 100644
+--- a/dist/src/models/openai/chat-adapter.js
++++ b/dist/src/models/openai/chat-adapter.js
+@@ -347,19 +347,11 @@ export function mapChatChunkToEvents(chunk, state, activeToolCalls) {
+                 logger.warn(`tool_call=<${JSON.stringify(toolCall)}> | received tool call with invalid index`);
+                 continue;
+             }
+-            if (toolCall.id && toolCall.function?.name) {
+-                events.push({
+-                    type: 'modelContentBlockStartEvent',
+-                    start: { type: 'toolUseStart', name: toolCall.function.name, toolUseId: toolCall.id },
+-                });
+-                activeToolCalls.set(toolCall.index, true);
+-            }
+-            if (toolCall.function?.arguments) {
+-                events.push({
+-                    type: 'modelContentBlockDeltaEvent',
+-                    delta: { type: 'toolUseInputDelta', input: toolCall.function.arguments },
+-                });
+-            }
++            const call = activeToolCalls.get(toolCall.index) ?? { arguments: '', name: '' };
++            call.id ??= toolCall.id;
++            call.name += toolCall.function?.name ?? '';
++            call.arguments += toolCall.function?.arguments ?? '';
++            activeToolCalls.set(toolCall.index, call);
+         }
+     }
+     if (typedChoice.finish_reason) {
+@@ -367,10 +359,20 @@ export function mapChatChunkToEvents(chunk, state, activeToolCalls) {
+             events.push({ type: 'modelContentBlockStopEvent' });
+             state.textContentBlockStarted = false;
+         }
+-        for (const [index] of activeToolCalls) {
+-            events.push({ type: 'modelContentBlockStopEvent' });
+-            activeToolCalls.delete(index);
++        // The SDK aggregator accepts one content block at a time. Chat tool
++        // deltas can interleave, so emit each completed call as a separate block.
++        if (typedChoice.finish_reason !== 'length') {
++            for (const [, call] of [...activeToolCalls].sort(([a], [b]) => a - b)) {
++                events.push({
++                    type: 'modelContentBlockStartEvent',
++                    start: { type: 'toolUseStart', name: call.name, toolUseId: call.id },
++                }, {
++                    type: 'modelContentBlockDeltaEvent',
++                    delta: { type: 'toolUseInputDelta', input: call.arguments },
++                }, { type: 'modelContentBlockStopEvent' });
++            }
+         }
++        activeToolCalls.clear();
+         const stopReasonMap = {
+             stop: 'endTurn',
+             tool_calls: 'toolUse',

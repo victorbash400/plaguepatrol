@@ -1,3 +1,4 @@
+import { patrolContextSchema, type PatrolContext } from '../src/lib/chatPatrol'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { chatStreamType, type ChatEvent } from '../src/lib/chatEvents'
 import type { ChatMessage } from '../src/lib/outbreaks'
@@ -5,16 +6,18 @@ import { reviewedReports } from '../src/lib/reviewedReports'
 import { createFeed } from './feed'
 import { AuthError, createAuth } from './auth'
 import { decodeRecording } from './transcription'
+import { createMissionVoice, MissionVoiceUnavailable } from './missionVoice'
+import { createMissionAgent, MissionExpired, missionRequest } from './missionAgent'
 import { ChatUnavailable, createChat } from './chat'
 
 class InvalidRequest extends Error {}
 
-async function readBody(request: IncomingMessage) {
+async function readBody(request: IncomingMessage, limit = 32_768) {
   const chunks: Buffer[] = []
   let size = 0
   for await (const chunk of request) {
     size += chunk.length
-    if (size > 32_768) throw new InvalidRequest('Chat request is too large')
+    if (size > limit) throw new InvalidRequest('Request is too large')
     chunks.push(chunk)
   }
   try {
@@ -24,7 +27,7 @@ async function readBody(request: IncomingMessage) {
   }
 }
 
-function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: string } {
+function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: string; patrol?: PatrolContext; timeZone?: string } {
   if (!body || typeof body !== 'object' || !('messages' in body) ||
       !Array.isArray(body.messages) || !body.messages.length || body.messages.length > 13) {
     throw new InvalidRequest('Send a chat message')
@@ -38,7 +41,14 @@ function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: st
   })
   if (messages.at(-1)?.role !== 'user') throw new InvalidRequest('Send a user message')
   const selectedId = 'selectedId' in body && typeof body.selectedId === 'string' ? body.selectedId : undefined
-  return { messages, selectedId }
+  const patrol = patrolContextSchema.optional().safeParse('patrol' in body ? body.patrol : undefined)
+  if (!patrol.success) throw new InvalidRequest('Invalid patrol context')
+  let timeZone: string | undefined
+  if ('timeZone' in body && typeof body.timeZone === 'string' && body.timeZone.length < 100) {
+    try { timeZone = new Intl.DateTimeFormat('en', { timeZone: body.timeZone }).resolvedOptions().timeZone }
+    catch { throw new InvalidRequest('Invalid time zone') }
+  }
+  return { messages, selectedId, patrol: patrol.data, timeZone }
 }
 
 export function createApi(env: NodeJS.ProcessEnv) {
@@ -51,6 +61,8 @@ export function createApi(env: NodeJS.ProcessEnv) {
     return { ...feed, reports }
   }
   const chat = createChat(env, region)
+  const readMissionAloud = createMissionVoice(env, region)
+  const missions = createMissionAgent(env, chat.workspaceModel, chat.inspectMissionImage)
   const auth = createAuth(env, region)
   let activeChats = 0
 
@@ -58,7 +70,8 @@ export function createApi(env: NodeJS.ProcessEnv) {
     const path = request.url?.split('?')[0]
     const authAction = path?.startsWith('/api/auth/') ? path.slice('/api/auth/'.length) : undefined
     const transcription = path === '/api/audio/transcribe'
-    if (!transcription && !authAction && path !== '/api/outbreaks' && path !== '/api/chat') return next()
+    const mission = path === '/api/mission'
+    if (!mission && !transcription && !authAction && path !== '/api/outbreaks' && path !== '/api/chat') return next()
 
     function send(status: number, data: unknown) {
       if (response.destroyed) return
@@ -76,34 +89,54 @@ export function createApi(env: NodeJS.ProcessEnv) {
         return send(200, await auth.route(authAction, method === 'POST' ? await readBody(request) : {}, request, response))
       }
       if (path === '/api/outbreaks' && request.method === 'GET') return send(200, await readFeed())
-      if ((path === '/api/chat' || transcription) && request.method === 'POST') {
-        if (transcription && request.headers['sec-fetch-site'] === 'cross-site') return send(403, { error: 'Cross-site request rejected' })
-        if (!await auth.account(request)) return send(401, { error: 'Sign in to use chat' })
+      if ((mission || path === '/api/chat' || transcription) && request.method === 'POST') {
+        if ((mission || transcription) && request.headers['sec-fetch-site'] === 'cross-site') return send(403, { error: 'Cross-site request rejected' })
+        const account = await auth.account(request)
+        if (!account) return send(401, { error: 'Sign in to continue' })
         if (activeChats >= 2) return send(429, { error: 'Chat is busy. Try again.' })
         const controller = new AbortController()
         const disconnect = () => controller.abort()
         response.once('close', disconnect)
         activeChats++
         try {
+          if (mission) {
+            const input = missionRequest.safeParse(await readBody(request, 2_810_000))
+            if (!input.success) throw new InvalidRequest('Choose a report and role, or confirm completion with valid evidence.')
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)])
+            if (input.data.action === 'voice') {
+              const audio = await readMissionAloud(missions.narration(account, input.data.token), signal)
+              if (!response.destroyed) {
+                response.writeHead(200, { 'Content-Type': 'audio/wav', 'Cache-Control': 'no-store' })
+                response.end(audio)
+              }
+              return
+            }
+            if (input.data.action === 'review') return send(200, await missions.review(account, input.data, signal))
+            const { reportId, role, callSign, country } = input.data
+            const { reports } = await readFeed()
+            const report = reports.find(item => item.id === reportId)
+            if (!report) throw new InvalidRequest('The selected report is unavailable')
+            return send(200, await missions.brief({ ...account, name: callSign || account.name }, role, report, signal, report.countries.find(place => place.name === country)?.name))
+          }
           if (transcription) {
             const audio = await decodeRecording(request, controller.signal)
             return send(200, { text: await chat.transcribe(audio, controller.signal) })
           }
-          const { messages, selectedId } = readMessages(await readBody(request))
+          const { messages, selectedId, patrol, timeZone } = readMessages(await readBody(request))
           const { reports } = await readFeed()
           if (selectedId && !reports.some(report => report.id === selectedId)) {
             throw new InvalidRequest('The selected report is unavailable')
           }
           controller.signal.throwIfAborted()
           if (request.headers.accept !== chatStreamType) {
-            return send(200, await chat.answer(messages, reports, selectedId, controller.signal))
+            return send(200, await chat.answer(messages, reports, selectedId, controller.signal, undefined, patrol, timeZone))
           }
           response.writeHead(200, { 'Content-Type': chatStreamType, 'Cache-Control': 'no-store' })
           response.flushHeaders()
           function emit(event: ChatEvent) {
             if (!response.destroyed) response.write(JSON.stringify(event) + '\n')
           }
-          const reply = await chat.answer(messages, reports, selectedId, controller.signal, emit)
+          const reply = await chat.answer(messages, reports, selectedId, controller.signal, emit, patrol, timeZone)
           emit({ type: 'reply', message: reply })
           response.end()
           return
@@ -125,9 +158,14 @@ export function createApi(env: NodeJS.ProcessEnv) {
       }
       if (error instanceof AuthError) return send(error.status, { error: message, code: error.code })
       if (error instanceof ChatUnavailable) return send(503, { error: message })
+      if (error instanceof MissionVoiceUnavailable) {
+        if (error.cause instanceof Error) console.error('[mission voice]', error.cause.name, error.cause.message)
+        return send(503, { error: message })
+      }
+      if (error instanceof MissionExpired) return send(409, { error: message, code: 'mission-expired' })
       if (error instanceof InvalidRequest) return send(400, { error: message })
       console.error(message)
-      return send(502, { error: authAction ? 'Account service unavailable. Try again.' : transcription ? 'Transcription unavailable. Try again.' : path === '/api/chat' ? 'Chat unavailable. Try again.' : 'WHO reports unavailable. Try again.' })
+      return send(502, { error: mission ? 'Wisp could not finish this mission request. Try again.' : authAction ? 'Account service unavailable. Try again.' : transcription ? 'Transcription unavailable. Try again.' : path === '/api/chat' ? 'Chat unavailable. Try again.' : 'WHO reports unavailable. Try again.' })
     }
   }
 }

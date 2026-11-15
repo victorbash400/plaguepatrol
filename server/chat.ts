@@ -1,8 +1,11 @@
+import type { PatrolContext } from '../src/lib/chatPatrol'
 import { fromIni } from '@aws-sdk/credential-providers'
 import { getTokenProvider } from '@aws/bedrock-token-generator'
 import { Agent, fetch, type RequestInit } from 'undici'
 import type { ClientOptions } from 'openai'
 import { OpenAIModel } from '@strands-agents/sdk/models/openai'
+import { z } from 'zod'
+import { missionReviewSchema } from '../src/lib/mission'
 import type { ChatProgress } from '../src/lib/chatEvents'
 import { answerWorkspace } from './workspaceAgent'
 import type { ChatMessage, Outbreak } from '../src/lib/outbreaks'
@@ -22,7 +25,6 @@ class BedrockError extends Error {
 }
 
 export function createChat(env: NodeJS.ProcessEnv, region: string) {
-  const model = env.BEDROCK_MODEL_ID || 'zai.glm-5'
   const baseUrl = env.BEDROCK_BASE_URL || `https://bedrock-mantle.${region}.api.aws/v1`
   const profile = env.AWS_PROFILE
   const credentials = profile ? fromIni({ profile, ignoreCache: true, clientConfig: { region } }) : undefined
@@ -45,7 +47,41 @@ export function createChat(env: NodeJS.ProcessEnv, region: string) {
     return response.json()
   }
 
+  function workspaceModel(model = env.BEDROCK_MODEL_ID || 'zai.glm-5') {
+    const project = env.BEDROCK_PROJECT_ID
+    if (!project) throw new ChatUnavailable('Chat needs a Plague Patrol Bedrock project')
+    return new OpenAIModel({
+      api: 'chat', modelId: model, apiKey: token, maxTokens: 4096,
+      ...(model.startsWith('zai.glm-5') && { params: { thinking: { type: 'disabled' } } }),
+      clientConfig: {
+        baseURL: baseUrl,
+        defaultHeaders: { 'OpenAI-Project': project },
+        maxRetries: 0,
+        fetch: fetch as unknown as ClientOptions['fetch'],
+        fetchOptions: { dispatcher: mantleTransport },
+      },
+    })
+  }
+
   return {
+    workspaceModel,
+    async inspectMissionImage(mime: string, data: string, prompt: string, signal: AbortSignal) {
+      const result = await request('/chat/completions', signal, {
+        method: 'POST',
+        body: JSON.stringify({
+          model: env.BEDROCK_VISION_MODEL_ID || 'google.gemma-4-31b',
+          max_tokens: 1500,
+          response_format: { type: 'json_schema', json_schema: {
+            name: 'mission_review', strict: true, schema: z.toJSONSchema(missionReviewSchema),
+          } },
+          messages: [{ role: 'user', content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + data } },
+          ] }],
+        }),
+      }, new URL('/openai/v1', baseUrl).href) as { choices?: { message?: { content?: string } }[] }
+      return JSON.parse(result.choices?.[0]?.message?.content ?? '')
+    },
     async transcribe(audio: Buffer, signal: AbortSignal) {
       const result = await request('/chat/completions', signal, {
         method: 'POST',
@@ -76,20 +112,8 @@ export function createChat(env: NodeJS.ProcessEnv, region: string) {
       if (!parsed.text.trim()) throw new ChatUnavailable('No words detected. Record again.')
       return parsed.text.trim()
     },
-    async answer(messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal, onProgress?: (event: ChatProgress) => void) {
-      const project = env.BEDROCK_PROJECT_ID
-      if (!project) throw new ChatUnavailable('Chat needs a Plague Patrol Bedrock project')
-      const provider = new OpenAIModel({
-        api: 'chat', modelId: model, apiKey: token, maxTokens: 1600,
-        clientConfig: {
-          baseURL: baseUrl,
-          defaultHeaders: { 'OpenAI-Project': project },
-          maxRetries: 0,
-          fetch: fetch as unknown as ClientOptions['fetch'],
-          fetchOptions: { dispatcher: mantleTransport },
-        },
-      })
-      return answerWorkspace(provider, messages, reports, selectedId, AbortSignal.any([signal, AbortSignal.timeout(75_000)]), onProgress)
+    async answer(messages: ChatMessage[], reports: Outbreak[], selectedId: string | undefined, signal: AbortSignal, onProgress?: (event: ChatProgress) => void, patrol?: PatrolContext, timeZone?: string) {
+      return answerWorkspace(workspaceModel(), messages, reports, selectedId, AbortSignal.any([signal, AbortSignal.timeout(75_000)]), onProgress, patrol, timeZone)
     },
   }
 }

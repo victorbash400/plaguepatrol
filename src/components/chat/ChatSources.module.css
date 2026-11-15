@@ -1,9 +1,0 @@
-.activity { display: flex; align-items: center; gap: 6px; margin: 7px 0; color: var(--text-muted); font-size: 12px; font-weight: 600; }
-.activity svg { flex-shrink: 0; }
-.results { max-height: 176px; overflow-y: auto; list-style: none; margin: 10px 0; padding: 12px 16px; border: 1px solid var(--surface-border); border-radius: 10px; font-size: 12px; }
-.results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.results li + li { margin-top: 8px; }
-.results a { color: var(--text-primary); }
-.results button { min-width: 0; text-align: left; }
-.results button:hover { text-decoration: underline; }
-.results .citation { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--text-muted); font-size: 11px; }

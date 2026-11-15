@@ -1,6 +1,8 @@
+import { isFieldMissionId, missionReward } from './mission'
+
 export type ProgressEntry =
   | { kind: 'report'; id: string; locations: string[]; disease: string | null; publisher: string }
-  | { kind: 'pin' | 'follow' | 'class' | 'battle' | 'operation'; id: string }
+  | { kind: 'pin' | 'follow' | 'class' | 'battle' | 'operation' | 'fieldwork'; id: string }
 
 type ProgressStorage = Pick<Storage, 'getItem' | 'key' | 'length' | 'setItem'>
 
@@ -17,6 +19,7 @@ function parseEntry(raw: string): ProgressEntry {
   if (value && typeof value === 'object' && 'kind' in value && 'id' in value && typeof value.id === 'string' && value.id) {
     const { kind, id } = value
     if (kind === 'pin' || kind === 'follow' || kind === 'class' || kind === 'battle' || kind === 'operation') return { kind, id }
+    if (kind === 'fieldwork' && isFieldMissionId(id)) return { kind, id }
     if (kind === 'report' && 'locations' in value && Array.isArray(value.locations) &&
       value.locations.every(location => typeof location === 'string' && location.length) &&
       'disease' in value && (typeof value.disease === 'string' || value.disease === null) &&
@@ -43,6 +46,7 @@ export function loadPatrolProgress(storage: ProgressStorage, accountId: string) 
 }
 
 export function saveProgressEntry(storage: ProgressStorage, accountId: string, entry: ProgressEntry) {
+  if (entry.kind === 'fieldwork' && !isFieldMissionId(entry.id)) throw new Error('Unknown fieldwork mission')
   const key = entryKey(accountId, entry)
   const existing = storage.getItem(key)
   if (existing !== null) {
@@ -56,16 +60,21 @@ export function saveProgressEntry(storage: ProgressStorage, accountId: string, e
 }
 
 export function summarizePatrolProgress(entries: readonly ProgressEntry[]) {
-  const counts = { report: 0, location: 0, disease: 0, publisher: 0, pin: 0, follow: 0, class: 0, battle: 0, operation: 0 }
+  const counts = { report: 0, location: 0, disease: 0, publisher: 0, pin: 0, follow: 0, class: 0, battle: 0, operation: 0, fieldwork: 0 }
   const locations = new Set<string>()
   const diseases = new Set<string>()
   const publishers = new Set<string>()
   const seen = new Set<string>()
+  const completedFieldwork = new Set<string>()
 
   for (const entry of entries) {
     const key = entry.kind + ':' + entry.id
     if (seen.has(key)) continue
     seen.add(key)
+    if (entry.kind === 'fieldwork') {
+      if (!isFieldMissionId(entry.id)) continue
+      completedFieldwork.add(entry.id)
+    }
     counts[entry.kind]++
     if (entry.kind === 'report') {
       entry.locations.forEach(location => locations.add(location))
@@ -77,8 +86,8 @@ export function summarizePatrolProgress(entries: readonly ProgressEntry[]) {
   counts.location = locations.size
   counts.disease = diseases.size
   counts.publisher = publishers.size
-  const xp = counts.report * 10 + counts.pin * 15 + counts.follow * 15 + counts.class * 20 + counts.battle * 40 + counts.operation * 60
-  return { counts, xp, level: 1 + Math.floor(xp / 100), levelProgress: xp % 100 }
+  const xp = counts.report * 10 + counts.pin * 15 + counts.follow * 15 + counts.class * 20 + counts.battle * 40 + counts.operation * 60 + counts.fieldwork * missionReward
+  return { counts, completedFieldwork, xp, level: 1 + Math.floor(xp / 100), levelProgress: xp % 100 }
 }
 
 export type PatrolProgress = ReturnType<typeof summarizePatrolProgress>

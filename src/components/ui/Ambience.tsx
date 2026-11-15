@@ -21,12 +21,16 @@ function initialVolume(volumeKey: string) {
   return 50
 }
 
-export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'workspace' }) {
+export function Ambience({ track, scope, suspended = false }: {
+  track: string
+  scope: 'menu' | 'workspace' | 'mission' | 'battle'
+  suspended?: boolean
+}) {
   const preferenceKey = `plaguepatrol:${scope}-ambience`
   const volumeKey = `plaguepatrol:${scope}-volume`
   const [enabled, setEnabled] = useState(() => initialPreference(preferenceKey))
   const [volume, setVolume] = useState(() => initialVolume(volumeKey))
-  useHoverSound(enabled && volume > 0)
+  useHoverSound(scope !== 'battle' && enabled && volume > 0 && !suspended)
   const [failed, setFailed] = useState(false)
   const [awaitingGesture, setAwaitingGesture] = useState(false)
   const audio = useRef<HTMLAudioElement>(null)
@@ -80,7 +84,7 @@ export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'wor
 
   useEffect(() => {
     const player = audio.current
-    if (!enabled || !player) return
+    if (!enabled || suspended || !player) return
 
     function unlock(event: Event) {
       if (event.target instanceof Node && toggle.current?.contains(event.target)) return
@@ -100,17 +104,17 @@ export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'wor
       player.removeEventListener('playing', removeUnlockListeners)
       player.pause()
     }
-  }, [enabled, play])
+  }, [enabled, play, suspended, track])
 
   function changePreference() {
     if (failed) {
       setFailed(false)
       audio.current?.load()
-      play()
+      if (!suspended) play()
       return
     }
 
-    if (enabled && awaitingGesture) {
+    if (enabled && awaitingGesture && !suspended) {
       play()
       return
     }
@@ -119,7 +123,7 @@ export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'wor
     setEnabled(next)
     try { localStorage.setItem(preferenceKey, next ? 'on' : 'off') }
     catch { /* This tab can still use the preference. */ }
-    if (next) play()
+    if (next && !suspended) play()
     else audio.current?.pause()
   }
 
@@ -139,7 +143,7 @@ export function Ambience({ track, scope }: { track: string; scope: 'menu' | 'wor
       <audio ref={audio} src={track} loop preload="none" onError={() => setFailed(true)}
         onPlaying={() => setAwaitingGesture(false)} />
       <input className={styles.level} ref={level} type="range" min={0} max={100} value={volume}
-        aria-label={scope === 'menu' ? 'Music volume' : 'Workspace music volume'} aria-valuetext={volume + '%'}
+        aria-label={scope === 'menu' ? 'Music volume' : scope === 'workspace' ? 'Workspace music volume' : scope[0].toUpperCase() + scope.slice(1) + ' ambience volume'} aria-valuetext={volume + '%'}
         style={{ '--music-level': volume + '%' } as CSSProperties}
         onChange={event => changeVolume(event.currentTarget.valueAsNumber)} />
       <button ref={toggle} className={`${skin.iconButton} ${styles.toggle}`} type="button"

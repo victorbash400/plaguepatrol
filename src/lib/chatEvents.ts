@@ -1,10 +1,11 @@
 import { readChatReply } from './chatHistory'
-import { isChatTool, isChatToolResult, type ChatPart, type ChatTool, type ChatToolResult } from './chatParts'
+import { isFinishedChatPart, isChatTool, isChatToolResult, type ChatWidget, type ChatPart, type ChatTool, type ChatToolResult } from './chatParts'
 import type { ChatMessage } from './outbreaks'
 
 export const chatStreamType = 'application/x-ndjson'
 
 export type ChatProgress =
+  | ChatWidget
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: ChatTool }
   | { type: 'tool-result'; id: string; status: ChatToolResult }
@@ -34,7 +35,7 @@ export async function readChatStream(response: Response, onParts: (parts: ChatPa
             throw new Error('Chat tool did not finish. Try again.')
           }
           if (!parts.length) return reply
-          if (parts.at(-1)?.type === 'tool') parts.push({ type: 'text', text: reply.content })
+          if (parts.at(-1)?.type !== 'text') parts.push({ type: 'text', text: reply.content })
           return { ...reply, parts }
         }
         if (event.type === 'error') {
@@ -45,6 +46,10 @@ export async function readChatStream(response: Response, onParts: (parts: ChatPa
           const text = last?.type === 'text' ? last.text + event.text : event.text
           if (last?.type === 'text') parts[parts.length - 1] = { type: 'text', text }
           else parts.push({ type: 'text', text })
+          onParts([...parts])
+        }
+        if ((event.type === 'report-readings' || event.type === 'mission-recommendation' || event.type === 'patrol-status' || event.type === 'reminder-proposal') && isFinishedChatPart(event)) {
+          parts.push(event)
           onParts([...parts])
         }
         if (event.type === 'tool' && 'id' in event && typeof event.id === 'string' && 'name' in event && isChatTool(event.name)) {

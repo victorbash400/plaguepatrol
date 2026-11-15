@@ -12,3 +12,5 @@
 .actions { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 8px; }
 .actions button { justify-content: center; min-width: 0; min-height: 44px; padding: 6px 10px; text-align: center; }
 .actions svg { flex: none; }
+
+.actions button:nth-child(3) { grid-column: 1 / -1; }

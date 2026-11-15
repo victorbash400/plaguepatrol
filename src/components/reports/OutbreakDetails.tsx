@@ -1,4 +1,4 @@
-import { Flag } from 'lucide-react'
+import { ClipboardCheck, Flag } from 'lucide-react'
 import { Bookmark, ExternalLink } from '../icons'
 import { DiseaseIcon } from '../icons/DiseaseIcon'
 import { reportDate, reportPublisher, reportScope, type Outbreak } from '../../lib/outbreaks'
@@ -7,11 +7,12 @@ import { ReportObservations } from './ReportObservations'
 import { ResponseLinks } from './ResponseLinks'
 import styles from './OutbreakDetails.module.css'
 
-export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFollow, onBattle }: {
+export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFollow, onBattle, onFieldwork }: {
   report: Outbreak
   fetchedAt?: string
   followed: boolean
   onFollow: () => void
+  onFieldwork?: () => void
   onBattle: () => void
   diseaseName?: string
 }) {
@@ -40,6 +41,9 @@ export function OutbreakDetails({ report, fetchedAt, diseaseName, followed, onFo
         <button type="button" className={skin.rail} onClick={onBattle}>
           <Flag size={15} aria-hidden="true" /> Go to battlefield
         </button>
+        {onFieldwork && <button type="button" className={skin.rail} id="open-real-world-mission" onClick={onFieldwork}>
+          <ClipboardCheck size={15} aria-hidden="true" /> Real-world mission
+        </button>}
       </div>
     </article>
   )

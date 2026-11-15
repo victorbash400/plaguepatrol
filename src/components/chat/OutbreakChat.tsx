@@ -1,4 +1,6 @@
+import type { PatrolContext } from '../../lib/chatPatrol'
 import { Fragment, useRef, useState } from 'react'
+import type { MissionDestination } from "../../lib/chatParts"
 import type { Outbreak } from '../../lib/outbreaks'
 import { useOutbreakChat } from '../../lib/useOutbreakChat'
 import { ChatComposer } from './ChatComposer'
@@ -7,15 +9,17 @@ import { ChatHistory } from './ChatHistory'
 import { ChatMessages } from './ChatMessages'
 import styles from './OutbreakChat.module.css'
 
-export function OutbreakChat({ accountId, open, report, reports, onClose, onOpenMap }: {
+export function OutbreakChat({ accountId, open, report, reports, onClose, onOpenMap, onOpenMission, getPatrol }: {
   accountId: string
   open: boolean
   report?: Outbreak
   reports: Outbreak[]
+  getPatrol: () => PatrolContext
+  onOpenMission: (report: Outbreak, country?: string) => void
   onClose: () => void
   onOpenMap: (report: Outbreak, trigger: HTMLElement) => void
 }) {
-  const chat = useOutbreakChat(accountId, report?.id)
+  const chat = useOutbreakChat(accountId, report?.id, getPatrol)
   const historyButton = useRef<HTMLButtonElement>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
 
@@ -36,8 +40,11 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
         <Fragment key={chat.thread.id}>
-          <ChatMessages messages={chat.thread.messages} pending={chat.pending} parts={chat.parts}
-            reportIds={new Set(reports.map(item => item.id))} onOpenReport={(id, trigger) => {
+          <ChatMessages accountId={accountId} messages={chat.thread.messages} pending={chat.pending} parts={chat.parts}
+            onOpenMission={(mission: MissionDestination) => {
+              const item = reports.find(candidate => candidate.id === mission.reportId)
+              if (item && (!mission.country || item.countries.some(country => country.name === mission.country))) onOpenMission(item, mission.country)
+            }} reportIds={new Set(reports.map(item => item.id))} onOpenReport={(id, trigger) => {
               const item = reports.find(candidate => candidate.id === id)
               if (item) selectReport(item, trigger)
             }} />

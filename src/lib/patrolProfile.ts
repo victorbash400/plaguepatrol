@@ -9,7 +9,7 @@ export const patrolClasses = [
 
 export type PatrolClass = typeof patrolClasses[number]
 export type PatrolVariant = 'male' | 'female'
-export type PatrolProfile = { role: PatrolClass['id'] | ''; variant: PatrolVariant }
+export type PatrolProfile = { role: PatrolClass['id'] | ''; variant: PatrolVariant; callSign?: string }
 export const defaultProfile: PatrolProfile = { role: '', variant: 'male' }
 
 export function profileKey(accountId: string) {
@@ -26,5 +26,6 @@ export function loadPatrolProfile(storage: Pick<Storage, 'getItem'>, accountId: 
   // Older profiles stored an independent glyph and no character variant.
   const variant = value.variant ?? (typeof value.icon === 'string' ? 'male' : undefined)
   if (variant !== 'male' && variant !== 'female') throw new Error('Invalid character variant')
-  return { role: role?.id ?? '', variant }
+  const callSign = typeof value.callSign === 'string' ? value.callSign.trim().slice(0, 40) : undefined
+  return { role: role?.id ?? '', variant, ...(callSign && { callSign }) }
 }

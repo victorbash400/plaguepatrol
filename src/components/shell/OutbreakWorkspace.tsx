@@ -1,3 +1,6 @@
+import { PatrolReminderAlerts } from '../chat/PatrolReminderAlerts'
+import { readChatPatrol } from '../../lib/chatPatrol'
+import { MissionDeck } from '../profile/MissionDeck'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { reportPublisher, type Outbreak } from '../../lib/outbreaks'
 import { FieldOperations } from '../operations/FieldOperations'
@@ -36,6 +39,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   const { profile, profileError, saveProfile } = usePatrolProfile(accountId)
   const { progress, progressError, record } = usePatrolProgress(accountId)
   const [profileOpen, setProfileOpen] = useState(false)
+  const [mission, setMission] = useState<{ report: Outbreak; country?: string; returnFocus: () => void }>()
   const [battle, setBattle] = useState<Operation>()
   const [battleArrived, setBattleArrived] = useState(false)
   const [battleVersion, setBattleVersion] = useState(0)
@@ -59,7 +63,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   const organizationTarget = useRef<WindowAnchor>(null)
   const activeDisease = followingDisease && workspace.follows.diseaseIds.includes(followingDisease) ? followingDisease : undefined
   const report = workspace.selection
-  const visibleChat = chatOpen && !battle
+  const visibleChat = chatOpen && !battle && !profileOpen && !mission
   const disease = report && diseaseForReport(report.id)
   const pinned = !!report && workspace.follows.reportIds.includes(report.id)
   const followed = disease ? workspace.follows.diseaseIds.includes(disease.id) : pinned
@@ -92,6 +96,12 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   function clearBattle() {
     setBattle(undefined)
     setBattleArrived(false)
+  }
+
+  function openFieldwork(report: Outbreak, country: string | undefined, returnFocus: () => void) {
+    clearBattle()
+    setProfileOpen(false)
+    setMission({ report, country, returnFocus })
   }
 
   function enterBattle(item: Outbreak) {
@@ -138,6 +148,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
   }
 
   function home() {
+    setMission(undefined)
     clearBattle()
     setProfileOpen(false)
     setOrganizations(false)
@@ -183,7 +194,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
 
   return (
     <>
-      <WorkspaceShell
+      <WorkspaceShell missionOpen={Boolean(mission)}
         listMode={listMode} chatOpen={visibleChat} chatButton={chatButton} tableTarget={tableTarget} reportTarget={reportTarget}
         following={following} followingTarget={followingTarget} organizations={organizations} onCloseTable={closeFollowing} animationPaused={animationPaused}
         onToggleAnimation={() => setAnimationPaused(paused => !paused)}
@@ -193,7 +204,13 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
             clearBattle()
             requestAnimationFrame(() => mapButton.current?.focus())
           }} />}
-        profileSurface={profileOpen && <PatrolProfilePage name={accountName} profile={profile} profileError={profileError}
+        profileSurface={mission ? <MissionDeck key={mission.report.id} accountId={accountId} name={profile.callSign || accountName}
+          profile={profile} report={mission.report} reports={workspace.reports.filter(item => mission.country && item.countries.some(place => place.name === mission.country))} country={mission.country} paused={animationPaused}
+          progress={progress} error={progressError} onComplete={id => record({ kind: 'fieldwork', id })}
+          onClose={() => {
+            setMission(undefined)
+            requestAnimationFrame(mission.returnFocus)
+          }} /> : profileOpen && <PatrolProfilePage name={accountName} profile={profile} profileError={profileError}
           progress={progress} progressError={progressError}
           paused={animationPaused} onToggleMotion={() => setAnimationPaused(paused => !paused)} onSignOut={onSignOut}
           onSave={saveProfile} onClose={() => {
@@ -259,7 +276,7 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           }}
           onChat={() => setChatOpen(!chatOpen)} onReload={workspace.reload} onTraining={deploy}
         />}
-        mapSurface={<OutbreakMap loading={workspace.loading} chatOpen={visibleChat} reports={workspace.reports} selected={report} allowRotation={!battle && !profileOpen && !listMode && !animationPaused}
+        mapSurface={<OutbreakMap loading={workspace.loading} chatOpen={visibleChat} reports={workspace.reports} selected={report} allowRotation={!battle && !profileOpen && !mission && !listMode && !animationPaused}
           battle={battle?.field} approaching={!!battle && !battleArrived} animationPaused={animationPaused} onArrival={arriveAtBattle} onCountry={(id, point) => {
           reportTarget.current = point
           setOrganizations(false)
@@ -284,14 +301,15 @@ export function OutbreakWorkspace({ accountId, accountName, onSignOut }: {
           {workspace.country && workspace.countryReports.length > 1 && <CountryReports key={workspace.country} country={workspace.country} reports={workspace.countryReports}
             selectedId={report.id} onSelect={workspace.setSelectedId} />}
           <OutbreakDetails
-          report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed} onBattle={() => enterBattle(report)}
+          report={report} fetchedAt={workspace.feed?.fetchedAt} diseaseName={disease?.name} followed={followed} onBattle={() => enterBattle(report)} onFieldwork={workspace.country ? () => openFieldwork(report, workspace.country ?? undefined, () => document.getElementById('open-real-world-mission')?.focus()) : undefined}
           onFollow={() => changeFollow(disease ? 'diseaseIds' : 'reportIds', disease?.id ?? report.id, !followed)}
         /></>}
-        chatSurface={<OutbreakChat accountId={accountId} open={visibleChat} report={report} reports={workspace.reports} onOpenMap={openChatReport} onClose={() => {
+        chatSurface={<OutbreakChat accountId={accountId} open={visibleChat} report={report} reports={workspace.reports} onOpenMap={openChatReport} getPatrol={() => readChatPatrol(accountId, profile.role || undefined, profile.callSign || accountName, workspace.reports, progress)} onOpenMission={(item, country) => openFieldwork(item, country, () => chatButton.current?.focus())} onClose={() => {
           setChatOpen(false)
           chatButton.current?.focus()
         }} />}
       />
+      <PatrolReminderAlerts key={accountId} accountId={accountId} />
     </>
   )
 }

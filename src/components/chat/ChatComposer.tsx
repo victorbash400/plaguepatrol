@@ -80,7 +80,7 @@ export function ChatComposer({ accountId, onSend, onCancel, pending, error, open
             setDraft(value)
             if (!pending && value.endsWith('@') && (value.length === 1 || !value.at(-2)?.trim())) setPicking(true)
           }} maxLength={1200}
-            placeholder="Write a dispatch…" aria-label="Message" onKeyDown={event => {
+            placeholder="Talk to Wisp…" aria-label="Message" onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
                 send()

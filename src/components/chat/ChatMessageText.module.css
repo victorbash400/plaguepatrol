@@ -10,5 +10,4 @@
 .text blockquote { margin: 8px 0; padding-left: 12px; color: var(--text-muted); }
 .text hr { display: none; }
 .table { margin: 10px 0; overflow-x: auto; }
-.table table { width: 100%; border-collapse: collapse; }
-.table th, .table td { padding: 6px 8px; border-bottom: 1px solid var(--surface-border); text-align: left; }
+.table td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }

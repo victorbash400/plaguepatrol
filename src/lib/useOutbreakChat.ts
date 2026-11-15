@@ -1,3 +1,4 @@
+import type { PatrolContext } from './chatPatrol'
 import { useEffect, useRef, useState } from 'react'
 import { accountScopeHeader } from './account'
 import type { ChatMessage } from './outbreaks'
@@ -10,7 +11,7 @@ function newThread(id: number): Thread {
   return { id, title: '', messages: [] }
 }
 
-export function useOutbreakChat(accountId: string, selectedId?: string) {
+export function useOutbreakChat(accountId: string, selectedId?: string, getPatrol?: () => PatrolContext) {
   const key = 'plaguepatrol:chat:v1:' + accountId
   const [initial] = useState(() => {
     try {
@@ -75,7 +76,7 @@ export function useOutbreakChat(accountId: string, selectedId?: string) {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: chatStreamType, [accountScopeHeader]: accountId },
-        body: JSON.stringify({ messages: messages.slice(-13).map(({ role, content }) => ({ role, content })), selectedId: reportId }),
+        body: JSON.stringify({ messages: messages.slice(-13).map(({ role, content }) => ({ role, content })), selectedId: reportId, patrol: getPatrol?.(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
         signal: controller.signal,
       })
       if (!response.ok) {

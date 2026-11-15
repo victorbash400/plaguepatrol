@@ -8,8 +8,9 @@ import { WorkspaceAtmosphere } from './WorkspaceAtmosphere'
 import { WorkspaceEffects } from './WorkspaceEffects'
 import styles from './WorkspaceShell.module.css'
 
-export function WorkspaceShell({ sidebar, header, profileSurface, battleSurface, mapSurface, mapDrawer, reportSurface, detailSurface, detailCountry, onCloseDetail, chatSurface, chatButton, tableTarget, followingTarget, reportTarget, onCloseTable, following, organizations, listMode, chatOpen, animationPaused, onToggleAnimation }: {
+export function WorkspaceShell({ sidebar, header, missionOpen, profileSurface, battleSurface, mapSurface, mapDrawer, reportSurface, detailSurface, detailCountry, onCloseDetail, chatSurface, chatButton, tableTarget, followingTarget, reportTarget, onCloseTable, following, organizations, listMode, chatOpen, animationPaused, onToggleAnimation }: {
   sidebar: ReactNode
+  missionOpen?: boolean
   header: ReactNode
   profileSurface?: ReactNode
   battleSurface?: ReactNode
@@ -35,7 +36,7 @@ export function WorkspaceShell({ sidebar, header, profileSurface, battleSurface,
   return (
     <main className={`${skin.theme} ${styles.shell}`} data-workspace-paused={animationPaused}>
       {!battleSurface && <WorkspaceAtmosphere paused={animationPaused} />}
-      {!battleSurface && sidebar}
+      {!battleSurface && !missionOpen && sidebar}
       <div className={styles.main} data-window-motion-root>
         {profileSurface || battleSurface || header}
         <div className={styles.workspace} hidden={Boolean(profileSurface || battleSurface)}>
@@ -70,7 +71,7 @@ export function WorkspaceShell({ sidebar, header, profileSurface, battleSurface,
           </div>
           <FieldChatTray open={chatOpen} target={chatButton}>{chatSurface}</FieldChatTray>
         </div>
-        {!battleSurface && <WorkspaceEffects paused={animationPaused} onToggle={onToggleAnimation} />}
+        {!battleSurface && <WorkspaceEffects mission={missionOpen} paused={animationPaused} onToggle={onToggleAnimation} />}
       </div>
     </main>
   )

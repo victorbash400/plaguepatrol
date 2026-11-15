@@ -36,6 +36,9 @@ Resources:
               - Effect: Allow
                 Action: bedrock-mantle:CreateInference
                 Resource: !Sub 'arn:${AWS::Partition}:bedrock-mantle:${AWS::Region}:${AWS::AccountId}:project/${BedrockProjectId}'
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithBidirectionalStream]
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-sonic-v1:0'
 Outputs:
   RuntimeRoleArn:
     Value: !GetAtt RuntimeRole.Arn
