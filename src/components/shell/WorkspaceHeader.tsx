@@ -1,5 +1,5 @@
 import { ArrowLeft, Map, PanelLeft, Pin, RefreshCw, Table2 } from '../icons'
-import { useState, type ReactNode, type RefObject } from 'react'
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { trainingFields } from '../operations/geography'
 import type { Battlefield } from '../battle/battlefield'
 import { PatrolIcon } from '../icons/PatrolIcon'
@@ -29,6 +29,8 @@ export function WorkspaceHeader({ navigationButton, mapButton, chatButton, table
   onTraining: (field: Battlefield) => void
 }) {
   const [trainingOpen, setTrainingOpen] = useState(false)
+  const trainingButton = useRef<HTMLButtonElement>(null)
+  const trainingId = useId()
   return (
     <header className={styles.header}>
       <div className={`${skin.rail} ${styles.navigation}`}>
@@ -48,15 +50,31 @@ export function WorkspaceHeader({ navigationButton, mapButton, chatButton, table
         <button ref={chatButton} className={`${skin.iconButton} ${styles.chatToggle}`} aria-label="Ask Wisp" title="Ask Wisp" aria-pressed={chatOpen} onClick={onChat}><PatrolIcon name="radio" /></button>
         <button className={skin.iconButton} aria-label={pinned ? 'Unpin report' : 'Pin report'} title={pinned ? 'Unpin report' : 'Pin report'} aria-pressed={pinned} disabled={!canPin} onClick={onPin}><Pin /></button>
         <button className={skin.iconButton} aria-label="Refresh data" title="Refresh data" disabled={loading} onClick={onReload}><RefreshCw /></button>
+        <div className={styles.training} onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setTrainingOpen(false)
+        }} onKeyDown={event => {
+          if (event.key !== 'Escape' || !trainingOpen) return
+          event.stopPropagation()
+          setTrainingOpen(false)
+          trainingButton.current?.focus()
+        }}>
+          <button ref={trainingButton} type="button" className={skin.iconButton} aria-label="Field exercises" title="Field exercises"
+            aria-expanded={trainingOpen} aria-controls={trainingOpen ? trainingId : undefined}
+            onClick={() => setTrainingOpen(open => !open)}><PatrolIcon name="flag" /></button>
+          {trainingOpen && <div id={trainingId} className={`${skin.frame} ${styles.trainingChoices}`} role="group" aria-label="Training scenarios">
+            <span>Field exercises</span>
+            {trainingFields.map(field => <button key={field.id} type="button" onClick={() => {
+              setTrainingOpen(false)
+              trainingButton.current?.focus()
+              onTraining(field)
+            }}>{field.title}</button>)}
+          </div>}
+        </div>
       </div>
-      <div className={styles.status}>
-        <button type="button" className={styles.trainingToggle} aria-expanded={trainingOpen} onClick={() => setTrainingOpen(!trainingOpen)}>Field exercises</button>
-        {trainingOpen && <div className={styles.trainingChoices} role="group" aria-label="Field exercises">
-          {trainingFields.map(field => <button key={field.id} type="button" onClick={() => { setTrainingOpen(false); onTraining(field) }}>{field.title}</button>)}
-        </div>}
+      {(feedStatus || followError) && <div className={styles.status}>
         {feedStatus}
         {followError && <p className={styles.followError} role="alert">{followError}</p>}
-      </div>
+      </div>}
     </header>
   )
 }

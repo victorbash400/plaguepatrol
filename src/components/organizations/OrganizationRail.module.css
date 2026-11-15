@@ -16,3 +16,5 @@
 
 .results { min-height: 0; overflow: auto; }
 @media (max-width: 760px) { .rail { top: 55px; } }
+
+.results ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }

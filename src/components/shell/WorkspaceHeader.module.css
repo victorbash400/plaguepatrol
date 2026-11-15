@@ -3,6 +3,7 @@
   z-index: 5;
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(4px, .6vw, 10px);
   min-height: clamp(54px, 8dvh, 75px);
@@ -43,7 +44,7 @@
 .actions .chatToggle[aria-pressed='true'] { filter: brightness(1.22); }
 .actions button svg { width: clamp(16px, 2vw, 28px); height: auto; }
 
-.status { position: absolute; top: 100%; right: 12px; display: flex; align-items: center; gap: 5px; color: var(--text-secondary); }
+.status { display: flex; flex: 0 0 100%; align-items: center; justify-content: flex-end; gap: 5px; color: var(--text-secondary); }
 .status:empty { display: none; }
 .followError { padding: 4px 8px; color: var(--patrol-danger); background: var(--surface-base); font-size: 12px; }
 
@@ -60,18 +61,22 @@
   .actions .chatToggle > span { width: 43px; }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 450px) {
   .views button span { display: none; }
 }
 
-.trainingToggle, .trainingChoices button {
-  color: var(--text-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  min-height: 32px;
-}
+.training { position: relative; }
+.training > button > span { width: clamp(23px, 3vw, 40px); }
 .trainingChoices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  padding: 13px 18px;
+  background-color: var(--surface-base);
 }
+.trainingChoices > span { font: 400 23px / 1.1 var(--patrol-display); color: var(--accent-hover); margin-bottom: 5px; }
+.actions .trainingChoices button { width: auto; height: auto; min-height: 36px; justify-content: flex-start; text-align: left; }
+.trainingChoices button:hover, .trainingChoices button:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
