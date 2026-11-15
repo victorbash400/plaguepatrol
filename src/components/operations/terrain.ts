@@ -210,9 +210,9 @@ export function makeTerrain(legacyBiome: Biome, layout: Layout = 'legacy', extra
   const waterside = biome === 'river' || biome === 'forest'
   const sites: Site[] = [
     { ...origin, id: 'drop', kind: 'drop', name: 'Emergency drop', art: 'supplies', width: 2, height: 2 },
-    { x: 53, y: 73, id: 'materials', kind: 'cache', name: 'Timber and materials', art: 'supplies', width: 2, height: 2 },
-    { x: 59, y: 68, id: 'supplies', kind: 'cache', name: 'Field supplies', art: 'supplies', width: 2, height: 2 },
-    { x: 66, y: 72, id: 'kits', kind: 'cache', name: 'Equipment kits', art: 'supplies', width: 2, height: 2 },
+    { x: 53, y: 73, id: 'materials', kind: 'cache', name: 'Timber and materials', art: 'load-timber', width: 2, height: 2 },
+    { x: 59, y: 68, id: 'supplies', kind: 'cache', name: 'Field supplies', art: 'load-provisions', width: 2, height: 2 },
+    { x: 66, y: 72, id: 'kits', kind: 'cache', name: 'Equipment kits', art: 'load-kit', width: 2, height: 2 },
     { x: 75, y: 77, id: 'west-home', kind: 'home', name: 'West district dwelling', art: 'timber-house', width: 2, height: 2 },
     { x: waterside ? 96 : 85, y: 78, id: 'east-home', kind: 'home', name: 'East district dwelling', art: 'stone-house', width: 2, height: 2 },
     { x: 73, y: 73, id: 'survey-west', kind: 'survey', name: 'West district survey site', art: 'lantern', width: 1, height: 1 },
@@ -292,11 +292,9 @@ export function makeTerrain(legacyBiome: Biome, layout: Layout = 'legacy', extra
         : pool ? 'marsh' : road ? 'road' : slope ? 'slope' : shore ? 'shore' : 'earth')
     }
   }
+  sites.push({ x: 49, y: 79, id: 'stone', name: 'Stone outcrop', art: 'boulder', kind: 'cache', width: 2, height: 2, deposit: 'stone' })
   if (layout !== 'legacy') {
-    sites.push(
-      { x: 49, y: 79, id: 'stone', name: 'Stone outcrop', art: 'boulder', kind: 'cache', width: 2, height: 2, deposit: 'stone' },
-      { x: 51, y: 86, id: 'salvage', name: 'Salvage pile', art: 'supplies', kind: 'cache', width: 2, height: 2, deposit: 'salvage' },
-    )
+    sites.push({ x: 51, y: 86, id: 'salvage', name: 'Salvage pile', art: 'load-metal', kind: 'cache', width: 2, height: 2, deposit: 'salvage' })
   }
   if (layout === 'legacy') add('tree-' + tileIndex(69, 69), 'Woodland canopy', 69, 69, biome === 'dry' ? 'date-palm' : 'forest-canopy', 'tree')
   const woodland = plantGroves(tiles, sites, biome, layout)

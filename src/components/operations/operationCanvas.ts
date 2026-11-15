@@ -1,8 +1,5 @@
-import timberLoad from './assets/hud/materials.webp?url'
-import kitLoad from './assets/hud/kits.webp?url'
-import provisionsLoad from './assets/hud/supplies.webp?url'
+import { fieldArt } from './fieldArt'
 import { isCharted } from './reconnaissance'
-import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
 import { activeWorkCue, crewReaction, riflemanRecovery, clinicPatientScenes, type ClinicPatient, baseTerritory, buildings, complete, constructionWork, districtForSite, districtProtected, entity, facilityArt, hostileOutpost, hostileTarget, isAirborneTarget, isProtected, maxHealth, roles, shelterPatient, shotImpactSeconds, swarmSchedule, turretProfile, vaccinationPreview, type BuildingKind, type Cargo, type Role, type Operation } from './operation'
 import { entranceCells, mapSize, occupies, project, projectBase, projectDeck, sceneryNear, sitesNear, spriteFacing, tileIndex, unproject, type Footprint, type Ground, type Site, type Terrain } from './terrain'
@@ -30,12 +27,6 @@ export function clampCamera(camera: Camera): Camera {
     zoom: Math.max(.55, Math.min(1.8, camera.zoom)) }
 }
 
-const loadArtUrls: Record<string, string> = {
-  'load-timber': timberLoad,
-  'load-provisions': provisionsLoad,
-  'load-kit': kitLoad,
-}
-
 function cargoArt(load: Cargo) {
   if (load.material === 'timber') return 'load-timber'
   if (load.material === 'stone') return 'boulder'
@@ -50,7 +41,7 @@ let terrainArtRevision = 0
 function sprite(name: string) {
   if (!images.has(name)) {
     const image = new Image()
-    const url = battleImage(name) ?? loadArtUrls[name]
+    const url = fieldArt(name)
     if (url) {
       if (name.startsWith('field-') || name === 'marsh') image.addEventListener('load', () => terrainArtRevision++)
       image.src = url
@@ -460,7 +451,7 @@ function unitAnimation(unit: Operation['crew'][number], point: Position, state: 
       if (pose) return pose
     }
   }
-  if (battleImage(`${unit.role}-atlas-reaction`)) {
+  if (fieldArt(`${unit.role}-atlas-reaction`)) {
     // Warm the image during idle so the first short hit reaction can render.
     sprite(`${unit.role}-atlas-reaction`)
     const reaction = crewReaction(state, unit)

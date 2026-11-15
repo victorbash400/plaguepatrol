@@ -91,7 +91,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     const terrain = saved.data.state.time >= floodAt ? floodLowCrossing(initial.terrain) : initial.terrain
     const { clearedResourceSites: savedClearing, exploration, ...progress } = saved.data.state
     const clearedResourceSites = new Set(savedClearing)
-    if (!savedClearing) {
+    if (!savedClearing || terrain.layout === 'legacy') {
       // Older maps may have gained trees or herbs where a saved unit or building already stood.
       const occupied = new Set<number>()
       const targeted = new Set<string>()
@@ -115,7 +115,15 @@ export function restoreOperation(account: string, field: Battlefield): Operation
         }
       }
       for (const site of terrain.sites) {
-        if (site.kind !== 'tree' && site.id !== 'herbs') continue
+        if (terrain.layout === 'legacy' && site.deposit === 'stone') {
+          const cells = Array.from({ length: site.width * site.height }, (_, index) => ({
+            x: site.x + index % site.width, y: site.y + Math.floor(index / site.width),
+          }))
+          if (cells.some(cell => progress.structures.some(item => occupies(item, cell))
+            || !targeted.has(site.id) && occupied.has(tileIndex(cell.x, cell.y)))) clearedResourceSites.add(site.id)
+          continue
+        }
+        if (savedClearing || site.kind !== 'tree' && site.id !== 'herbs') continue
         if (progress.structures.some(item => occupies(item, site))
           || site.kind === 'tree' && !targeted.has(site.id) && occupied.has(tileIndex(site.x, site.y))) {
           clearedResourceSites.add(site.id)
@@ -124,6 +132,7 @@ export function restoreOperation(account: string, field: Battlefield): Operation
     }
     terrain.sites = terrain.sites.filter(site => {
       if (site.kind === 'tree') return !clearedResourceSites.has(site.id) && progress.timber[site.id] !== 0
+      if (site.deposit === 'stone') return !clearedResourceSites.has(site.id) && progress.caches.stone > 0
       return site.id !== 'herbs' || !clearedResourceSites.has(site.id)
     })
     const structures = saved.data.state.structures.map(({ production, research, ...item }) => ({

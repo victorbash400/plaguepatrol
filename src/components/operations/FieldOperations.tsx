@@ -1,9 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import battleTrack from '../../../sounds/helamangile-sirens-song-ambience-270426.mp3'
+import { Volume2, VolumeX } from '../icons'
+import { Ambience } from '../ui/Ambience'
+import { createFieldSound, type FieldSound } from './fieldSound'
+import { workCycles } from './spriteAtlas'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { reportDate } from '../../lib/outbreaks'
 import { layouts, scopeLabel } from './geography'
+import { fieldArt } from './fieldArt'
 import { battleImage } from '../battle/battleArt'
 import type { Position } from '../battle/battlefield'
-import { advance, assignFieldDuty, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, canSurvey, canTreat, canMoveTrainingUp, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, gathererLoadMultiplier, healAndProtect, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectedClinic, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
+import { advance, assignFieldDuty, attack, availableKits, availableSupplies, baseTerritory, buildAvailability, builderRate, buildings, canAttack, canBuild, canGather, cargoName, cargoNames, cacheDepleted, canSurvey, canTreat, canMoveTrainingUp, cancelClinicKit, cancelFoundation, cancelResearch, cancelTraining, cancelProduction, cancelVaccinations, capacity, clearRally, clinicKitPatient, clinicKitTreatment, clinicReliefPatient, clinicStaffed, hasAche, isProtected, combatProfile, complete, constructionCost, constructionWork, previewConstructionError, difficulties, districtName, districtProtected, entity, evacuate, facilityArt, facilityName, formDefense, foundation, gathererLoadMultiplier, healAndProtect, hospitalCareMultiplier, hostileOutpost, hostileTarget, lanternRange, operationEnded, order, place, placeWall, placementError, practiceRaidDelay, produce, protectedClinic, protectionSeconds, queueVaccinations, productionAvailability, productionWaitingForStaff, recipes, researchAvailability, researchCompleteOrQueued, researchWaitingForStaff, maxHealth, mixedMaterials, moveTrainingUp, roles, salvage, salvageValue, setPracticeRaidDelay, setRally, setStance, stopOrders, swarmSchedule, targetOrder, threatenedShelter, timberRemaining, train, trainingAvailability, treat, turretProfile, upgrade, upgrades, useClinicKit, useReliefPack, vaccinationPreview, vaccinationRadius, vaccinationWaitingForStaff, wallEndpoint, wallFootprints, type BuildingKind, type Difficulty, type Operation, type Role, type Stance } from './operation'
 import { clampCamera, crewHeight, drawOperation, initialCamera, pickActor, pickThreat, toScreen, toWorld } from './operationCanvas'
 import { createOperationClock, renderStepMs } from './operationClock'
 import { buildingDetails, roleDetails } from './operationCatalog'
@@ -37,6 +43,28 @@ function FieldGlyph({ name }: { name: string }) {
   return <img className={styles.hudArt} src={hudImages[`./assets/hud/${file}.webp`]} alt="" draggable={false} />
 }
 
+function InventoryItem({ icon, label, value, detail, incoming }: {
+  icon: string; label: string; value: number | string; detail?: string; incoming?: number
+}) {
+  const tooltip = useId()
+  return <div className={styles.inventoryItem} tabIndex={0} role="group" aria-label={label + ' ' + value} aria-describedby={tooltip}>
+    {icon === 'boulder' ? <img className={styles.hudArt} src={battleImage(icon)} alt="" draggable={false} /> : <FieldGlyph name={icon} />}
+    <strong>{value}</strong>
+    {!!incoming && <small>+{incoming}</small>}
+    <div id={tooltip} role="tooltip" className={styles.inventoryTooltip}>
+      <b>{label}</b>
+      {detail && <small>{detail}</small>}
+    </div>
+  </div>
+}
+
+const toolSounds: Partial<Record<NonNullable<Operation['crew'][number]['workCue']>['kind'], FieldSound>> = {
+  build: 'hammer', repair: 'hammer', siege: 'hammer', mine: 'pick', chop: 'chop',
+  collect: 'rustle', harvest: 'rustle', unload: 'unload',
+}
+
+const battleAudioKey = 'plaguepatrol:battle-audio'
+
 const edges = [
   { side: 'left', x: -1, y: 0 }, { side: 'right', x: 1, y: 0 },
   { side: 'top', x: 0, y: -1 }, { side: 'bottom', x: 0, y: 1 },
@@ -66,6 +94,11 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const [nextDifficulty, setNextDifficulty] = useState(state.difficulty)
   const [, refresh] = useState(0)
   const [paused, setPaused] = useState(true)
+  const [muted, setMuted] = useState(() => {
+    try { return localStorage.getItem(battleAudioKey) === 'off' }
+    catch { return false }
+  })
+  const [fieldSound] = useState(createFieldSound)
   const [pauseAction, setPauseAction] = useState<'restart' | 'stop'>()
   const deploymentStarted = useRef(state.time > 0)
   const [speed, setSpeed] = useState(1)
@@ -144,10 +177,18 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   useEffect(() => {
     if (paused) setSaveFailed(!saveOperation(accountId, state))
   }, [accountId, paused, state])
+  const soundRunning = useRef(false)
+  soundRunning.current = timing.current.running && !muted
+  useEffect(() => {
+    if (!soundRunning.current) fieldSound.silence()
+  }, [ended, fieldSound, muted, paused, settingsOpen])
+  useEffect(() => () => fieldSound.silence(), [fieldSound])
+
   useLayoutEffect(() => {
     const clock = createOperationClock(performance.now())
     previousPositions.current.clear()
     presentedPositions.current.clear()
+    const gatherBeats = new Map<string, number>()
     let nextUi = 0
     let speed = 0
     renderPhase.current = timestamp => speed ? clock.renderPhase(timestamp, speed) : 1
@@ -158,6 +199,33 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       previous.clear()
       for (const unit of [...state.crew, ...state.wraiths]) previous.set(unit.id, { x: unit.x, y: unit.y })
       advance(state, step)
+      if (!soundRunning.current || document.hidden) return
+      function playAt(sound: FieldSound, point: Position) {
+        const view = snapshot.current.camera
+        const grounded = project(point, state.terrain)
+        const distance = Math.hypot(grounded.x - view.x, grounded.y - view.y)
+        if (distance < 1000) fieldSound.play(sound, Math.max(.2, 1 - distance / 1000))
+      }
+      for (const shot of state.shots) {
+        if (shot.launchedAt === state.time) playAt('rifle', shot.from)
+      }
+      for (const unit of state.crew) {
+        const cue = unit.workCue
+        const sound = cue && toolSounds[cue.kind]
+        if (!sound || cue.at !== state.time) {
+          gatherBeats.delete(unit.id)
+          continue
+        }
+        const repeats = cue.kind === 'mine' || cue.kind === 'chop' || cue.kind === 'harvest'
+        const beat = repeats ? Math.floor(cue.phase * workCycles.gather.repeats + .12) : 0
+        const previousBeat = gatherBeats.get(unit.id) ?? 0
+        if (cue.contact || beat > previousBeat && beat < workCycles.gather.repeats) playAt(sound, cue.target)
+        if (repeats && !cue.contact) gatherBeats.set(unit.id, beat)
+        else gatherBeats.delete(unit.id)
+      }
+      for (const impact of state.shotImpacts) {
+        if (impact.at === state.time) playAt('impact', impact)
+      }
     }
 
     syncSimulationSpeed.current = nextSpeed => {
@@ -178,6 +246,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
     }
 
     const onVisibility = () => {
+      if (document.hidden) fieldSound.silence()
       const controls = timing.current
       syncSimulationSpeed.current(controls.running ? controls.speed : 0)
       pump()
@@ -188,7 +257,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [state])
+  }, [state, fieldSound])
 
   useLayoutEffect(() => {
     syncSimulationSpeed.current(!paused && !settingsOpen && !ended ? speed : 0)
@@ -371,6 +440,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
       return { kind: 'heal' as const, icon: 'kits', label: 'Treat', id: patient.id, patient, ids: nurses }
     }
     const target = actor?.item ? entity(state, actor.id) : targetAt(world)
+    if (target?.kind === 'cache' && selected.length && cacheDepleted(state, target)) {
+      return { kind: 'unavailable' as const, icon: 'supplies', label: target.name + ' is depleted', id: target.id }
+    }
     const interaction = target && targetOrder(state, selected, target)
     if (interaction && target) {
       const labels: Partial<Record<typeof interaction.kind, [string, string]>> = {
@@ -385,6 +457,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   }
 
   function resumeOperation() {
+    if (!muted) fieldSound.unlock()
     setPauseAction(undefined)
     deploymentStarted.current = true
     setPaused(false)
@@ -767,6 +840,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
   const sites = [...state.terrain.sites.filter(site => site.kind !== 'tree' && site.kind !== 'prop' && (site.kind !== 'cache' || isCharted(state.explored, site))), ...state.cargo]
   const materialBreakdown = `${state.materialStock.timber} Timber · ${state.materialStock.stone} Stone · ${state.materialStock.metal} Metal · ${mixedMaterials(state)} Mixed`
   const reserved = [0, state.stock[1] - availableSupplies(state), state.stock[2] - availableKits(state)]
+  const incomingStone = state.crew.reduce((total, unit) => total + (unit.load?.material === 'stone' ? unit.load.amount : 0), 0)
   const incoming = state.crew.reduce((total, unit) => {
     if (unit.load) total[unit.load.resource] += unit.load.amount
     return total
@@ -875,11 +949,18 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
         <span>{field.location}</span>
       </div>
       <div className={styles.stock} aria-label="Field inventory">
-        {(['materials', 'supplies', 'kits'] as const).map((name, index) => <span key={name} title={(index === 0 ? materialBreakdown : name) + (incoming[index] ? ' · +' + incoming[index] + ' carried' : '') + (reserved[index] ? ' · ' + reserved[index] + ' reserved for treatment' : '')}
-          aria-label={name + ' ' + state.stock[index]}><FieldGlyph name={name} /><strong>{state.stock[index]}</strong>
-          {incoming[index] > 0 && <small>+{incoming[index]}</small>}</span>)}
-        <span title="Lab findings"><FieldGlyph name="inspect" /><strong>{state.confirmed.length}</strong></span>
-        <span title="Crew capacity" aria-label="Crew capacity"><FieldGlyph name="crew" /><strong>{state.crew.length}/{capacity(state)}</strong></span>
+        {(['Materials', 'Supplies', 'Kits'] as const).map((label, index) => {
+          const detail = [
+            index === 0 && materialBreakdown,
+            incoming[index] > 0 && '+' + incoming[index] + ' carried',
+            reserved[index] > 0 && reserved[index] + ' reserved for treatment',
+          ].filter(Boolean).join(' · ')
+          return <InventoryItem key={label} icon={label.toLowerCase()} label={label} value={state.stock[index]} detail={detail} incoming={incoming[index]} />
+        })}
+        <InventoryItem icon="boulder" label="Stone" value={state.materialStock.stone}
+          detail={'Included in Materials' + (incomingStone ? ' · +' + incomingStone + ' carried' : '')} incoming={incomingStone} />
+        <InventoryItem icon="inspect" label="Lab findings" value={state.confirmed.length} />
+        <InventoryItem icon="crew" label="Crew capacity" value={state.crew.length + '/' + capacity(state)} />
       </div>
       {showRaid && <button type="button" className={styles.raidClock} data-active={threatActive}
         onClick={() => focusObjective(wave.source)} title="View enemy entry"
@@ -905,6 +986,21 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           setSettingsOpen(true)
         }}><FieldGlyph name="settings" /></button>
     </header>
+    <div className={styles.fieldAudio} role="group" aria-label="Battle audio">
+      <Ambience track={battleTrack} scope="battle" suspended={muted || paused || settingsOpen || ended} />
+      <button type="button" className={styles.masterAudio} aria-label="Mute all battle audio" aria-pressed={muted}
+        title={muted ? 'Unmute all battle audio' : 'Mute all battle audio'} onClick={() => {
+          const next = !muted
+          setMuted(next)
+          if (next) fieldSound.silence()
+          else fieldSound.unlock()
+          try { localStorage.setItem(battleAudioKey, next ? 'off' : 'on') }
+          catch { /* The current operation can still use the preference. */ }
+        }}>
+        {muted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+        <span>All audio</span>
+      </button>
+    </div>
     <div className={styles.layout}>
       <div className={styles.stage} data-action={hover?.label} data-mode={mode} data-building={!!blueprint} data-edges={hoveredEdges}
         onPointerMove={event => {
@@ -1001,7 +1097,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           style={cursorPosition(aim.current.point)}>
           <FieldGlyph name={hover.icon} />{hover.label}
         </div>}
-        <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|destroyed|disabled|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
+        <p role="status" data-raid-active={threatActive} className={/block|needs|could not|unreachable|flood|breached|destroyed|disabled|depleted|down|No selected|No builder|Choose|Insufficient/i.test(state.message) ? styles.feedback : styles.srOnly}>{state.message}</p>
         {blueprint && <div className={styles.placement} data-valid={!buildProblem}>
           <FieldGlyph name="build" /> <span><strong>{buildings[blueprint.kind].name}</strong>
           <small>{blueprint.wallAnchor ? `${buildBoxes?.length ?? 0} segments · ${wallMaterials} materials · ${wallMaterials > state.stock[0]
@@ -1049,7 +1145,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             <div><h2>{roles[lead.role].name}</h2>
               <span>{selectedUnits.length} selected · {roleDetails[lead.role][0]}</span>
               <meter aria-label="Stamina" min={0} max={maxHealth(state, lead.role)} value={lead.hp} />
-              <small>{Math.ceil(lead.hp)}/{maxHealth(state, lead.role)} stamina · {lead.task?.kind ?? 'Idle'}{hasAche(state, lead) ? ' · Ache' : ''}{isProtected(state, lead) ? ' · Protected' : ''}</small>
+              <small>{Math.ceil(lead.hp)}/{maxHealth(state, lead.role)} stamina · {lead.task?.retryPickupAt ? 'No reachable drop-off' : lead.task?.waiting ? 'Waiting for a slot' : lead.task?.kind ?? 'Idle'}{hasAche(state, lead) ? ' · Ache' : ''}{isProtected(state, lead) ? ' · Protected' : ''}</small>
               {lead.load && <small>{lead.load.amount} {cargoName(lead.load)} carried</small>}
               {builderRate(lead.role) > 0 && <small>Build rate {builderRate(lead.role)} work/s</small>}</div>
           </> : facility ? <>
@@ -1072,9 +1168,9 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
               <small>{Math.ceil(selectedThreat.hp)} health{outpostSelected ? ' · ' + hostileOutpost.range + ' tile range' : ''}</small>
             </div>
           </> : target && 'name' in target && <>
-            {target.art && <img className={styles.portrait} src={battleImage(target.art)} alt="" />}
+            {target.art && <img className={styles.portrait} src={fieldArt(target.art)} alt="" />}
             <div><h2>{target.name}</h2>
-              {target.kind === 'cache' && <span>{state.caches[target.id]} available</span>}
+              {target.kind === 'cache' && <span>{cacheDepleted(state, target) ? 'Depleted' : state.caches[target.id] + ' available'}</span>}
               {target.kind === 'tree' && <span>{timberRemaining(state, target)} Timber</span>}
               {target.kind === 'cargo' && 'amount' in target && typeof target.amount === 'number' && <span>{target.amount} available</span>}
             </div>
@@ -1160,7 +1256,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           </div>
           {unitActions.filter(action => action.label === actionOpen).map(action => <div key={action.label} className={styles.buildPalette}>
             {sites.filter(action.matches).map(site => <button key={site.id} type="button" aria-label={site.name} title={site.name}
-              onClick={() => { command(site, site); focusPoint(site); setActionOpen(undefined) }}><img src={battleImage(site.art)} alt="" /></button>)}
+              onClick={() => { command(site, site); focusPoint(site); setActionOpen(undefined) }}><img src={fieldArt(site.art)} alt="" /></button>)}
           </div>)}
           {!blueprint && <div className={styles.stances} aria-label="Unit stance" role="group">
             {stances.map(stance => <button key={stance.value} type="button"
@@ -1299,7 +1395,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
             }
             setIndexOpen(false)
           }}>
-          {roles[unit.role].name} · {unit.hp ? unit.task?.waiting ? 'waiting for slot' : unit.task?.kind ?? 'idle' : 'down'}{unit.hp < maxHealth(state, unit.role) && unit.hp > 0 ? ' · ' + Math.ceil(unit.hp) + ' HP' : ''}{unit.orders?.length ? ' · ' + unit.orders.length + ' queued' : ''}
+          {roles[unit.role].name} · {unit.hp ? unit.task?.retryPickupAt ? 'no reachable drop-off' : unit.task?.waiting ? 'waiting for slot' : unit.task?.kind ?? 'idle' : 'down'}{unit.hp < maxHealth(state, unit.role) && unit.hp > 0 ? ' · ' + Math.ceil(unit.hp) + ' HP' : ''}{unit.orders?.length ? ' · ' + unit.orders.length + ' queued' : ''}
         </button>)}</div>
         <h2>Sites</h2>
         <div className={styles.actions}>{sites.map(site => {
@@ -1309,7 +1405,7 @@ export function FieldOperations({ state, accountId, reducedMotion, onClose, onRe
           focusPoint(site)
           if (selected.length && site.kind !== 'landmark') command(site, site, event.shiftKey || mode === 'queue')
           else setTargetId(site.id)
-        }}>{site.name}{site.kind === 'cache' ? ' · ' + state.caches[site.id] : cargo ? ` · ${cargo.amount} ${cargoName(cargo)}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>
+        }}>{site.name}{site.kind === 'cache' ? ' · ' + (cacheDepleted(state, site) ? 'Depleted' : state.caches[site.id]) : cargo ? ` · ${cargo.amount} ${cargoName(cargo)}` : state.surveyed.includes(site.id) ? ' ✓' : ''}</button>
         })}</div>
         {outpost && <button type="button" onClick={event => {
           setIndexOpen(false)

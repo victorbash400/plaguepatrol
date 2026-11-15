@@ -1372,6 +1372,35 @@ for (const sourceId of ['stone', 'salvage']) {
 }
 console.log('Verified skyward turret shots and delivered Materials from stone and salvage sources.')
 
+for (const layout of ['legacy', 'lakeshore', 'forest', 'foothills', 'courtyard', 'port'] as const) {
+  const field = createOperation(trainingFields[0], layout)
+  assert.equal(field.caches.stone, 96)
+  assert.ok(field.terrain.sites.some(site => site.deposit === 'stone'))
+}
+const exhaustedQuarry = deployOperation(createOperation(trainingFields[0]))
+const outcrop = exhaustedQuarry.terrain.sites.find(site => site.deposit === 'stone')!
+const [miner, secondMiner] = exhaustedQuarry.crew
+const miningCell = accessCells(outcrop).find(point => exhaustedQuarry.walk[tileIndex(point.x, point.y)])!
+Object.assign(miner, { x: miningCell.x + .5, y: miningCell.y + .5 })
+exhaustedQuarry.caches.stone = 1
+order(exhaustedQuarry, [miner.id], outcrop, outcrop)
+secondMiner.task = { kind: 'haul', target: outcrop.id, elapsed: 0 }
+secondMiner.orders = [{ point: outcrop, target: outcrop.id }]
+for (let i = 0; i < 300 && !miner.load; i++) advance(exhaustedQuarry, .05)
+assert.deepEqual(miner.load, { resource: 0, amount: 1, material: 'stone' })
+assert.equal(exhaustedQuarry.caches.stone, 0)
+assert.ok(!exhaustedQuarry.terrain.sites.includes(outcrop))
+assert.equal(secondMiner.task, undefined)
+assert.deepEqual(secondMiner.orders, [])
+order(exhaustedQuarry, [secondMiner.id], outcrop, outcrop)
+assert.equal(secondMiner.task, undefined)
+assert.ok(saveOperation('exhausted-stone', exhaustedQuarry))
+const replayQuarry = restoreOperation('exhausted-stone', exhaustedQuarry.field)
+assert.ok(!replayQuarry.terrain.sites.some(site => site.id === outcrop.id))
+for (let i = 0; i < 500 && replayQuarry.crew[0].load; i++) advance(replayQuarry, .05)
+assert.equal(replayQuarry.materialStock.stone, 1)
+console.log('Verified stone on every layout, exhausted orders cleared, and final load delivered after restoring.')
+
 const { useClinicKit, cancelClinicKit, availableKits } = await import('../src/components/operations/operation')
 const clinicNurse = economy.crew.find(unit => unit.role === 'nurse')!
 const clinicPatient = economy.crew.find(unit => unit.role === 'rifleman')!

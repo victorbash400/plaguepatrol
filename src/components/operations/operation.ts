@@ -614,6 +614,10 @@ export function salvage(state: Operation, item: Building) {
   fieldEvent(state, facilityName(item) + ' salvaged for ' + materials + ' Materials.')
 }
 
+export function cacheDepleted(state: Operation, site: Site | Building) {
+  return site.kind === 'cache' && state.caches[site.id] === 0
+}
+
 function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site | Building) {
   let kind: Task['kind'] = 'move'
   if (target && 'kind' in target) {
@@ -643,6 +647,7 @@ function orderPlan(state: Operation, unit: Crew, point: Position, target?: Site 
 }
 
 export function targetOrder(state: Operation, ids: string[], target: Site | Building) {
+  if (cacheDepleted(state, target)) return
   const plans = state.crew.filter(unit => ids.includes(unit.id) && unit.hp > 0 && !unit.retreat && !carryingPatient(unit))
     .map(unit => ({ id: unit.id, kind: orderPlan(state, unit, target, target).task.kind }))
   const kind = plans.some(plan => plan.kind === 'repair') ? 'repair'
@@ -659,6 +664,7 @@ function foodDepotConnected(state: Operation, item: Building) {
 }
 
 function assign(state: Operation, unit: Crew, point: Position, target?: Site | Building) {
+  if (target && cacheDepleted(state, target)) return false
   const { destination, task } = orderPlan(state, unit, point, target)
   if (task.kind === 'food-pickup' && target) {
     const district = state.districts.find(entry => entry.id === target.id)
@@ -676,6 +682,10 @@ const carryingPatient = (unit: Crew) => unit.task?.kind === 'referral' || unit.t
 
 export function order(state: Operation, ids: string[], point: Position, target?: Site | Building, queued = false, attackMove = false) {
   if (!inside(point) || operationEnded(state)) return
+  if (target?.kind === 'cache' && cacheDepleted(state, target)) {
+    state.message = target.name + ' is depleted.'
+    return
+  }
   let assigned = false
   let waiting = false
   const selectedIds = new Set(ids)
@@ -1334,6 +1344,7 @@ export const gathererLoadMultiplier = { standard: 2, reinforced: 2.5 } as const
 
 function haul(state: Operation, unit: Crew, site: Site, task: Task) {
   const crate = site.kind === 'cargo' ? state.cargo.find(item => item.id === site.id) : undefined
+  if (cacheDepleted(state, site)) { unit.task = undefined; return }
   const resource = site.kind === 'tree' || site.deposit ? 0 : crate?.resource ?? cargoNames.findIndex(name => name === site.id)
   if (resource < 0) { unit.task = undefined; return }
   if (!nearService(site, unit)) {
@@ -1369,11 +1380,21 @@ function haul(state: Operation, unit: Crew, site: Site, task: Task) {
     if (!crate.amount) state.cargo = state.cargo.filter(item => item !== crate)
   } else if (site.kind === 'tree') {
     state.timber[site.id] = timberRemaining(state, site) - amount
-    if (!state.timber[site.id]) {
-      state.terrain = { ...state.terrain, sites: state.terrain.sites.filter(item => item !== site) }
-      state.walk = fieldWalkMask(state)
-    }
   } else state.caches[site.id] -= amount
+  if (site.kind === 'tree' && !state.timber[site.id] || site.deposit === 'stone' && cacheDepleted(state, site)) {
+    state.terrain = { ...state.terrain, sites: state.terrain.sites.filter(item => item !== site) }
+    state.walk = fieldWalkMask(state)
+    if (site.deposit === 'stone') {
+      state.message = site.name + ' depleted. The last load is on its way to a dropsite.'
+      for (const worker of state.crew) {
+        worker.orders = worker.orders?.filter(order => order.target !== site.id)
+        if (worker.task?.kind !== 'haul' || worker.task.target !== site.id || worker.load || worker === unit) continue
+        worker.task = undefined
+        worker.path = []
+        worker.workCue = undefined
+      }
+    }
+  }
   const material = crate?.material ?? (site.kind === 'tree' || site.id === 'materials' ? 'timber'
     : site.deposit === 'stone' ? 'stone' : site.deposit === 'salvage' ? 'metal' : undefined)
   unit.load = material ? { resource, amount, material } : { resource, amount }
@@ -2134,6 +2155,7 @@ export function advance(state: Operation, delta: number) {
           if (patient && canTreat(state, [unit.id], patient)) sendNurse(state, unit, patient)
         } else {
           const target = next.target ? entity(state, next.target) : undefined
+          if (next.target && !target) continue
           if (next.action === 'construct' && (!target || !('work' in target) || complete(target))) continue
           if (!assign(state, unit, next.point, target)) state.message = roles[unit.role].name + ' could not reach a queued order.'
           else if (next.action === 'advance' && unit.task) unit.task.kind = 'advance'
