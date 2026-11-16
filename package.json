@@ -50,6 +50,7 @@
     "@types/topojson-client": "^3.1.5",
     "@types/topojson-specification": "^1.0.5",
     "@vitejs/plugin-react": "4.3.4",
+    "esbuild": "0.28.2",
     "tsx": "^4.23.15",
     "typescript": "5.7.2",
     "vite": "6.0.5"

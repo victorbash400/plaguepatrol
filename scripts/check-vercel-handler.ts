@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import ffmpeg from 'ffmpeg-static'
+import { createVercelHandler } from '../server/vercel'
 
-delete process.env.PLAGUE_VERCEL_AWS_ROLE_ARN
-const { default: handler } = await import('../api/handler')
+assert(ffmpeg, 'FFmpeg is missing for the current platform')
+const handler = createVercelHandler({}, ffmpeg)
 
 const server = createServer(handler)
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
 try {
-  assert(ffmpeg, 'FFmpeg is missing for the current platform')
   assert.match(execFileSync(ffmpeg, ['-version'], { encoding: 'utf8' }), /ffmpeg version/)
   const address = server.address()
   assert(address && typeof address === 'object')

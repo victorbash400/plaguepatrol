@@ -1,13 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "buildCommand": "pnpm typecheck && pnpm exec vite build",
+  "buildCommand": "pnpm typecheck && pnpm exec vite build && node scripts/build-vercel.mjs",
   "outputDirectory": "dist/client",
   "regions": ["iad1"],
   "functions": {
-    "api/handler.ts": {
+    "api/handler.js": {
       "maxDuration": 120,
-      "includeFiles": "node_modules/ffmpeg-static/ffmpeg"
+      "includeFiles": "dist/server/ffmpeg"
     }
   },
   "rewrites": [
