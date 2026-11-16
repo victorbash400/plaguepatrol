@@ -1,4 +1,5 @@
 import { patrolContextSchema, type PatrolContext } from '../src/lib/chatPatrol'
+import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { chatStreamType, type ChatEvent } from '../src/lib/chatEvents'
 import type { ChatMessage } from '../src/lib/outbreaks'
@@ -51,17 +52,20 @@ function readMessages(body: unknown): { messages: ChatMessage[]; selectedId?: st
   return { messages, selectedId, patrol: patrol.data, timeZone }
 }
 
-export function createApi(env: NodeJS.ProcessEnv) {
+export function createApi(
+  env: NodeJS.ProcessEnv,
+  options: { credentials?: AwsCredentialIdentityProvider; ffmpeg?: string } = {},
+) {
   const region = env.AWS_REGION || 'us-east-1'
-  const readWhoFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region, env.AWS_PROFILE || undefined)
+  const readWhoFeed = createFeed(env.OUTBREAK_CACHE_TABLE, region, env.AWS_PROFILE || undefined, options.credentials)
   async function readFeed() {
     const feed = await readWhoFeed()
     const reports = [...feed.reports, ...reviewedReports]
     reports.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
     return { ...feed, reports }
   }
-  const chat = createChat(env, region)
-  const readMissionAloud = createMissionVoice(env, region)
+  const chat = createChat(env, region, options.credentials)
+  const readMissionAloud = createMissionVoice(env, region, options.credentials)
   const missions = createMissionAgent(env, chat.workspaceModel, chat.inspectMissionImage)
   const auth = createAuth(env, region)
   let activeChats = 0
@@ -119,7 +123,7 @@ export function createApi(env: NodeJS.ProcessEnv) {
             return send(200, await missions.brief({ ...account, name: callSign || account.name }, role, report, signal, report.countries.find(place => place.name === country)?.name))
           }
           if (transcription) {
-            const audio = await decodeRecording(request, controller.signal)
+            const audio = await decodeRecording(request, controller.signal, options.ffmpeg)
             return send(200, { text: await chat.transcribe(audio, controller.signal) })
           }
           const { messages, selectedId, patrol, timeZone } = readMessages(await readBody(request))

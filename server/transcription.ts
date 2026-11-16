@@ -12,7 +12,7 @@ const formats = new Map([
   ['audio/webm', 'matroska'], ['audio/mp4', 'mov'], ['audio/ogg', 'ogg'], ['audio/wav', 'wav'],
 ])
 
-export async function decodeRecording(request: IncomingMessage, signal: AbortSignal) {
+export async function decodeRecording(request: IncomingMessage, signal: AbortSignal, ffmpeg = 'ffmpeg') {
   const type = request.headers['content-type']?.split(';')[0].trim()
   const format = type && formats.get(type)
   if (!format) {
@@ -33,7 +33,7 @@ export async function decodeRecording(request: IncomingMessage, signal: AbortSig
     const output = join(directory, 'recording.wav')
     await writeFile(input, Buffer.concat(chunks))
     try {
-      await run('ffmpeg', ['-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', format, '-i', input, '-vn',
+      await run(ffmpeg, ['-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'file', '-f', format, '-i', input, '-vn',
         '-t', '61', '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', output], { signal, timeout: 15000 })
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {

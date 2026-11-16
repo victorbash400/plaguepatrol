@@ -6,6 +6,7 @@ const specs = [
   ['report-source-links', 'bugfix.md'],
   ['halloween-workspace', 'requirements.md'],
   ['ugrde', 'requirements.md'],
+  ['production-deployment', 'requirements.md'],
 ]
 
 for (const [folder, criteriaFile] of specs) {

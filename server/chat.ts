@@ -1,5 +1,6 @@
 import type { PatrolContext } from '../src/lib/chatPatrol'
 import { fromIni } from '@aws-sdk/credential-providers'
+import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 import { getTokenProvider } from '@aws/bedrock-token-generator'
 import { Agent, fetch, type RequestInit } from 'undici'
 import type { ClientOptions } from 'openai'
@@ -24,10 +25,10 @@ class BedrockError extends Error {
   }
 }
 
-export function createChat(env: NodeJS.ProcessEnv, region: string) {
+export function createChat(env: NodeJS.ProcessEnv, region: string, hostedCredentials?: AwsCredentialIdentityProvider) {
   const baseUrl = env.BEDROCK_BASE_URL || `https://bedrock-mantle.${region}.api.aws/v1`
   const profile = env.AWS_PROFILE
-  const credentials = profile ? fromIni({ profile, ignoreCache: true, clientConfig: { region } }) : undefined
+  const credentials = hostedCredentials ?? (profile ? fromIni({ profile, ignoreCache: true, clientConfig: { region } }) : undefined)
   const token = getTokenProvider({ region, credentials, expiresInSeconds: 300 })
 
   async function request(path: string, signal: AbortSignal, init?: RequestInit, base = baseUrl) {

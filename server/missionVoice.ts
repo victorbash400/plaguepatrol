@@ -3,6 +3,7 @@ import { connect as connectTcp } from 'node:net'
 import { connect as connectTls } from 'node:tls'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fromIni } from '@aws-sdk/credential-providers'
+import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 
 const sampleRate = 24_000
 
@@ -29,11 +30,11 @@ function wav(pcm: Buffer) {
   return Buffer.concat([header, pcm])
 }
 
-export function createMissionVoice(env: NodeJS.ProcessEnv, region: string) {
+export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hostedCredentials?: AwsCredentialIdentityProvider) {
   const modelId = env.BEDROCK_VOICE_MODEL_ID
   const client = new BedrockRuntimeClient({
     region,
-    credentials: env.AWS_PROFILE ? fromIni({ profile: env.AWS_PROFILE, clientConfig: { region } }) : undefined,
+    credentials: hostedCredentials ?? (env.AWS_PROFILE ? fromIni({ profile: env.AWS_PROFILE, clientConfig: { region } }) : undefined),
     maxAttempts: 1,
     requestHandler: {
       disableConcurrentStreams: true,

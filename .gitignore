@@ -7,5 +7,7 @@ dist
 !.env.example
 
 *.[mM][dD]
+!/README.md
 !/.kiro/**/*.[mM][dD]
 /reference images/
+.vercel

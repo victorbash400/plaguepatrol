@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Plague Patrol Vercel runtime role
+Parameters:
+  VercelTeam:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]*'
+  VercelProject:
+    Type: String
+    AllowedPattern: '[a-z0-9][a-z0-9-]*'
+    Default: plaguepatrol
+  DeploymentEnvironment:
+    Type: String
+    AllowedValues: [preview, production]
+  CacheTableArn:
+    Type: String
+  BedrockProjectId:
+    Type: String
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-runtime'
+      AssumeRolePolicyDocument:
+        Fn::Sub: |
+          {
+            "Version": "2012-10-17",
+            "Statement": [{
+              "Effect": "Allow",
+              "Principal": {
+                "Federated": "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/oidc.vercel.com/${VercelTeam}"
+              },
+              "Action": "sts:AssumeRoleWithWebIdentity",
+              "Condition": {
+                "StringEquals": {
+                  "oidc.vercel.com/${VercelTeam}:aud": "https://vercel.com/${VercelTeam}",
+                  "oidc.vercel.com/${VercelTeam}:sub": "owner:${VercelTeam}:project:${VercelProject}:environment:${DeploymentEnvironment}"
+                }
+              }
+            }]
+          }
+      Policies:
+        - PolicyName: OutbreakFeed
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !Ref CacheTableArn
+              - Effect: Allow
+                Action: bedrock-mantle:CallWithBearerToken
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    bedrock-mantle:BearerTokenType: SHORT_TERM
+              - Effect: Allow
+                Action: bedrock-mantle:CreateInference
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock-mantle:${AWS::Region}:${AWS::AccountId}:project/${BedrockProjectId}'
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithBidirectionalStream]
+                Resource: !Sub 'arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/amazon.nova-2-sonic-v1:0'
+Outputs:
+  RuntimeRoleArn:
+    Value: !GetAtt RuntimeRole.Arn

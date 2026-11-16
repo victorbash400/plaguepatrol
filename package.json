@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=22.19.0",
+    "node": "24.x",
     "pnpm": "^10.24.0"
   },
   "scripts": {
@@ -13,7 +13,7 @@
     "start": "node dist/server/production.js",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-patrol-progress.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-battlefield.ts && tsx scripts/check-field-operations.ts && tsx scripts/check-operation-missions.ts && tsx scripts/check-genie-geometry.ts && tsx scripts/check-response-links.ts && tsx scripts/check-chat-events.ts && tsx scripts/check-chat-tool-stream.ts && tsx scripts/check-account-scope.ts && pnpm build && git diff --check",
+    "verify": "pnpm check:spec && tsx scripts/check-feed-expiry.ts && tsx scripts/check-follows.ts && tsx scripts/check-patrol-progress.ts && tsx scripts/check-observations.ts && tsx scripts/check-report-links.ts && tsx scripts/check-map-features.ts && tsx scripts/check-battlefield.ts && tsx scripts/check-field-operations.ts && tsx scripts/check-operation-missions.ts && tsx scripts/check-genie-geometry.ts && tsx scripts/check-response-links.ts && tsx scripts/check-chat-events.ts && tsx scripts/check-chat-tool-stream.ts && tsx scripts/check-account-scope.ts && tsx scripts/check-vercel-handler.ts && pnpm build && git diff --check",
     "check:feed": "tsx scripts/check-feed.ts",
     "check:spec": "node scripts/check-spec.mjs"
   },
@@ -23,10 +23,13 @@
     "@aws-sdk/client-dynamodb": "^3.1164.0",
     "@aws-sdk/credential-providers": "^3.1164.0",
     "@aws-sdk/lib-dynamodb": "^3.1164.0",
+    "@aws-sdk/types": "^3.975.1",
     "@aws/bedrock-token-generator": "^1.1.0",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource/pirata-one": "^5.3.0",
     "@strands-agents/sdk": "^1.24.0",
+    "@vercel/oidc-aws-credentials-provider": "^3.3.21",
+    "ffmpeg-static": "5.3.0",
     "lucide-react": "0.469.0",
     "maplibre-gl": "^6.17.0",
     "openai": "^6.49.0",
