@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   CognitoIdentityProviderClient, InitiateAuthCommand, SignUpCommand, ConfirmSignUpCommand,
@@ -21,6 +21,7 @@ type ProviderAccount = { user: Account; verified: boolean }
 export function createAuth(env: NodeJS.ProcessEnv, region: string) {
   const identity = new CognitoIdentityProviderClient({ region })
   const demo = env.PLAGUE_LOCAL_DEMO === '1'
+  const publicDemo = env.PLAGUE_PUBLIC_DEMO === '1' && Boolean(env.PATROL_MISSION_SECRET)
   const secure = env.PLAGUE_SECURE_COOKIES === '1'
   const demoSessions = new Map<string, number>()
 
@@ -45,6 +46,14 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
   async function readAccount(request: IncomingMessage): Promise<ProviderAccount | null> {
     const token = cookie(request)
     if (!token) return null
+    if (token.startsWith('demo.')) {
+      if (!publicDemo) return null
+      const [prefix, id, expires, signature, extra] = token.split('.')
+      if (extra !== undefined || !/^[a-f0-9]{32}$/.test(id ?? '') || !/^\d+$/.test(expires ?? '') || !/^[a-f0-9]{64}$/.test(signature ?? '')) return null
+      const expected = createHmac('sha256', env.PATROL_MISSION_SECRET!).update([prefix, id, expires].join('.')).digest()
+      if (!timingSafeEqual(expected, Buffer.from(signature, 'hex')) || Number(expires) <= Date.now()) return null
+      return { user: { id: 'demo-' + id, name: 'Demo' }, verified: true }
+    }
     if (token.startsWith('demo-')) {
       const expires = demoSessions.get(token)
       if (demo && expires && expires > Date.now()) return { user: { id: 'local-demo', name: 'Demo' }, verified: true }
@@ -81,11 +90,12 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
     async route(action: string, body: unknown, request: IncomingMessage, response: ServerResponse) {
       const host = request.headers.host?.split(':')[0]
       const localDemo = demo && (host === '127.0.0.1' || host === 'localhost')
-      if (action === 'session') return { user: await account(request), demo: localDemo }
+      const demoAvailable = localDemo || publicDemo
+      if (action === 'session') return { user: await account(request), demo: demoAvailable }
       if (action === 'sign-out') {
         if (request.headers[accountScopeHeader] !== undefined) await account(request)
         const token = cookie(request)
-        if (token?.startsWith('demo-')) demoSessions.delete(token)
+        if (token?.startsWith('demo.') || token?.startsWith('demo-')) demoSessions.delete(token)
         else if (token) {
           try {
             await identity.send(new GlobalSignOutCommand({ AccessToken: token }))
@@ -95,6 +105,13 @@ export function createAuth(env: NodeJS.ProcessEnv, region: string) {
         }
         save(response, '', 0)
         return { signedOut: true }
+      }
+      if (action === 'demo' && publicDemo) {
+        const id = randomBytes(16).toString('hex')
+        const payload = ['demo', id, Date.now() + lifetime * 1000].join('.')
+        const signature = createHmac('sha256', env.PATROL_MISSION_SECRET!).update(payload).digest('hex')
+        save(response, payload + '.' + signature, lifetime)
+        return { user: { id: 'demo-' + id, name: 'Demo' } }
       }
       if (action === 'demo' && localDemo) {
         const now = Date.now()

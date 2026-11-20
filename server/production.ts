@@ -17,7 +17,7 @@ export function createProductionHandler(env: NodeJS.ProcessEnv): RequestListener
       if (path.startsWith('/assets/')) response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
     },
   })
-  const api = createApi({ ...env, PLAGUE_LOCAL_DEMO: '0', PLAGUE_SECURE_COOKIES: '1' })
+  const api = createApi({ ...env, PLAGUE_LOCAL_DEMO: '0', PLAGUE_PUBLIC_DEMO: '1', PLAGUE_SECURE_COOKIES: '1' })
   return (request, response) => api(request, response, () => {
     if (request.method === 'GET' || request.method === 'HEAD') assets(request, response)
     else response.writeHead(405, { Allow: 'GET, HEAD' }).end()

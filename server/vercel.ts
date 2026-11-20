@@ -8,7 +8,7 @@ export function createVercelHandler(env: NodeJS.ProcessEnv, ffmpeg: string) {
   const credentials = roleArn ? awsCredentialsProvider({ roleArn }) : undefined
   const configured = Boolean(roleArn && existsSync(ffmpeg) && env.COGNITO_CLIENT_ID &&
     env.OUTBREAK_CACHE_TABLE && env.BEDROCK_PROJECT_ID && env.PATROL_MISSION_SECRET)
-  const api = createApi({ ...env, PLAGUE_LOCAL_DEMO: '0', PLAGUE_SECURE_COOKIES: '1' }, { credentials, ffmpeg })
+  const api = createApi({ ...env, PLAGUE_LOCAL_DEMO: '0', PLAGUE_PUBLIC_DEMO: '1', PLAGUE_SECURE_COOKIES: '1' }, { credentials, ffmpeg })
 
   return (request: IncomingMessage, response: ServerResponse) => {
     const url = new URL(request.url ?? '/', 'http://localhost')
