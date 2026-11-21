@@ -57,3 +57,8 @@ export function isFieldMissionId(id: string) {
       && value[0].length > 0 && missionRoleSchema.safeParse(value[1]).success
   } catch { return false }
 }
+
+export function missionNarration(brief: MissionBrief, player?: string) {
+  return [missionGreeting(player), brief.situation, brief.objective, ...brief.steps,
+    'Mission proof. ' + brief.evidence, missionSendoff(player)].join(' ')
+}
