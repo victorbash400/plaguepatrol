@@ -6,8 +6,8 @@ import { fromIni } from '@aws-sdk/credential-providers'
 import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 
 const sampleRate = 24_000
-const passageLimit = 150
-const parallelPassages = 3
+const passageLimit = 220
+const parallelPassages = 4
 
 function splitPassages(text: string) {
   const passages: string[] = []
@@ -124,8 +124,9 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     }
     const chunks: Buffer[] = []
     const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    const closing = normalize(text).split(' ').slice(-4).join(' ')
+    const closing = normalize(text).split(' ').slice(-4).join(' ').replaceAll(' ', '')
     let transcript = ''
+    const reachedClosing = () => normalize(transcript).replaceAll(' ', '').endsWith(closing)
     const finalTranscriptIds = new Set<string>()
     let audioEnded = false
     let completed = false
@@ -153,7 +154,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
           throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
         }
-        if (audioEnded && chunks.length && normalize(transcript).endsWith(closing)) {
+        if (audioEnded && chunks.length && reachedClosing()) {
           completed = true
           finish.abort()
           // Let the request send promptEnd and sessionEnd before closing the connection.
@@ -165,7 +166,17 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
       }
     } catch (cause) {
       signal.throwIfAborted()
-      if (!completed) throw new MissionVoiceUnavailable(cause)
+      if (!completed) {
+        const details = {
+          characters: text.length,
+          spokenCharacters: transcript.length,
+          audioEnded,
+          reachedClosing: reachedClosing(),
+          cause: cause instanceof Error ? cause.name : 'UnknownError',
+        }
+        console.warn('[mission voice] Nova passage incomplete', details)
+        throw new MissionVoiceUnavailable(cause)
+      }
     } finally {
       session.abort()
     }
