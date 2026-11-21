@@ -134,10 +134,15 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     }
     const chunks: Buffer[] = []
     const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-    const closing = normalize(text).split(' ').slice(-4).join(' ').replaceAll(' ', '')
+    const compact = (value: string) => normalize(value).replaceAll(' ', '')
+    const expected = compact(text)
+    const closing = compact(normalize(text).split(' ').slice(-4).join(' '))
     let transcript = ''
-    const reachedClosing = () => normalize(transcript).replaceAll(' ', '').endsWith(closing)
-    const finalTranscriptIds = new Set<string>()
+    let plannedAudioText = ''
+    let pendingAudioText = ''
+    let blockStart = 0
+    const transcriptStages = new Map<string, 'FINAL' | 'SPECULATIVE'>()
+    const reachedClosing = () => compact(transcript).endsWith(closing)
     let audioEnded = false
     let completed = false
     try {
@@ -153,16 +158,25 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
           chunks.push(Buffer.from(event.audioOutput.content, 'base64'))
         }
         const output = event.contentStart
-        if (output?.type === 'TEXT' && output.role === 'ASSISTANT' &&
-            output.additionalModelFields && JSON.parse(output.additionalModelFields).generationStage === 'FINAL') {
-          finalTranscriptIds.add(output.contentId)
+        if (output?.type === 'TEXT' && output.role === 'ASSISTANT' && output.additionalModelFields) {
+          const { generationStage } = JSON.parse(output.additionalModelFields)
+          if (generationStage === 'FINAL' || generationStage === 'SPECULATIVE') {
+            transcriptStages.set(output.contentId, generationStage)
+          }
         }
-        if (event.textOutput?.content && finalTranscriptIds.has(event.textOutput.contentId)) {
-          transcript += ' ' + event.textOutput.content
+        if (output?.type === 'AUDIO') blockStart = chunks.length
+        const spoken = event.textOutput
+        const stage = transcriptStages.get(spoken?.contentId)
+        if (stage === 'FINAL') transcript += ' ' + spoken.content
+        if (stage === 'SPECULATIVE') pendingAudioText += ' ' + spoken.content
+        if (event.contentEnd?.type === 'AUDIO') {
+          const reason = event.contentEnd.stopReason
+          if (reason !== 'PARTIAL_TURN' && reason !== 'END_TURN') throw new Error('Nova Sonic audio ended with ' + reason)
+          if (chunks.length > blockStart) plannedAudioText += pendingAudioText
+          pendingAudioText = ''
+          audioEnded ||= reason === 'END_TURN'
         }
-        const audioJustEnded = event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
-        audioEnded ||= audioJustEnded
-        if (audioEnded && (audioJustEnded || (event.textOutput && finalTranscriptIds.has(event.textOutput.contentId)))) {
+        if (audioEnded && (event.contentEnd?.type === 'AUDIO' || stage === 'FINAL')) {
           clearTimeout(transcriptTimer)
           transcriptTimer = setTimeout(() => {
             session.abort(new Error('Nova Sonic did not finish the briefing.'))
@@ -171,7 +185,9 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
           throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
         }
-        if (audioEnded && chunks.length && reachedClosing()) {
+        // Nova can omit the last sentence from its final transcript even after
+        // emitting audio for the entire planned reading and closing the turn.
+        if (audioEnded && chunks.length && (compact(plannedAudioText) === expected || reachedClosing())) {
           completed = true
           finish.abort()
           // Let the request send promptEnd and sessionEnd before closing the connection.
