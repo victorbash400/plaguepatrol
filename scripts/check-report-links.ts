@@ -70,4 +70,13 @@ assert.equal(saved.thread.messages[1].sources?.[0].url, correctMersUrl)
 assert.equal(saved.history[0].messages[1].sources?.[0].url, correctMersUrl)
 console.log('Verified the corrected WHO article URL in incoming feeds and saved chats')
 
+const mismatched = { id: currentId, title: 'Other report', url: base + otherId }
+const mixedReply = { ...reply, sources: [...reply.sources, mismatched] }
+const mixedThread = { ...thread, messages: [thread.messages[0], mixedReply] }
+const restored = readChatHistory(JSON.stringify({ thread: mixedThread, history: [{ ...thread, id: 1 }] }))
+assert.equal(restored.thread.messages.length, 2)
+assert.deepEqual(restored.thread.messages[1].sources, [{ ...reply.sources[0], url: correctMersUrl }])
+assert.equal(restored.history.length, 1)
+assert.throws(() => readChatReply(mixedReply), { message: 'Invalid chat reply' })
+
 console.log('All report source link checks passed')

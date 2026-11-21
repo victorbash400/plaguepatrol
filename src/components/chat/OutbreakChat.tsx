@@ -28,15 +28,22 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
     if (next && trigger) onOpenMap(next, trigger)
   }
 
-  function openThread(id?: number) {
-    chat.switchThread(id)
-    setHistoryOpen(false)
+  async function openThread(id?: string) {
+    if (await chat.switchThread(id)) {
+      setHistoryOpen(false)
+      if (id) historyButton.current?.focus()
+    }
+  }
+
+  function toggleHistory() {
+    if (!historyOpen) void chat.refreshHistory()
+    setHistoryOpen(!historyOpen)
   }
 
   return (
     <section className={styles.chat} aria-label="Conversation with Wisp">
-      <ChatHeader historyButton={historyButton} historyOpen={historyOpen} onHistory={() => setHistoryOpen(!historyOpen)} onNew={() => openThread()}
-        onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending} title={chat.thread.title}
+      <ChatHeader historyButton={historyButton} historyOpen={historyOpen} onHistory={toggleHistory} onNew={() => void openThread()}
+        onClose={() => { setHistoryOpen(false); onClose() }} pending={chat.pending || chat.loading} title={chat.thread.title}
         actions={chat.thread.messages.length > 0} onRename={chat.rename} onDelete={chat.deleteThread} />
       <div className={styles.thread}>
         <Fragment key={chat.thread.id}>
@@ -49,13 +56,14 @@ export function OutbreakChat({ accountId, open, report, reports, onClose, onOpen
               if (item) selectReport(item, trigger)
             }} />
           {chat.storageError && <p role="alert" className={styles.error}>{chat.storageError}</p>}
-          <ChatComposer accountId={accountId} open={open} pending={chat.pending} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
+          <ChatComposer accountId={accountId} open={open} pending={chat.pending} loading={chat.loading} error={chat.error} onSend={chat.send} onCancel={chat.cancel}
             report={reports.find(item => item.id === chat.reportId)} reports={reports} onOpenMap={onOpenMap} onSelect={selectReport} />
         </Fragment>
         <button className={styles.scrim} data-open={historyOpen} disabled={!historyOpen}
           aria-label="Dismiss chat history" tabIndex={-1} onClick={() => setHistoryOpen(false)} />
-        <ChatHistory target={historyButton} open={historyOpen} threads={[chat.thread, ...chat.history].filter(item => item.title)} currentId={chat.thread.id}
-          pending={chat.pending} onSelect={openThread} onNew={() => openThread()} />
+        <ChatHistory target={historyButton} open={historyOpen} threads={chat.history} currentId={chat.thread.id}
+          pending={chat.pending} loading={chat.loading} error={chat.storageError} onRetry={chat.refreshHistory}
+          onSelect={id => void openThread(id)} onNew={() => void openThread()} />
       </div>
     </section>
   )

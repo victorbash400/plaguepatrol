@@ -12,6 +12,38 @@ export type ChatProgress =
 
 export type ChatEvent = ChatProgress | { type: 'reply'; message: ChatMessage } | { type: 'error'; message: string }
 
+export function collectChatProgress(parts: ChatPart[], event: { type: unknown }) {
+  if (event.type === 'text' && 'text' in event && typeof event.text === 'string') {
+    const last = parts.at(-1)
+    const text = last?.type === 'text' ? last.text + event.text : event.text
+    if (last?.type === 'text') parts[parts.length - 1] = { type: 'text', text }
+    else parts.push({ type: 'text', text })
+  }
+  if ((event.type === 'report-readings' || event.type === 'mission-recommendation' || event.type === 'patrol-status' || event.type === 'reminder-proposal') && isFinishedChatPart(event)) {
+    parts.push(event)
+  }
+  if (event.type === 'tool' && 'id' in event && typeof event.id === 'string' && 'name' in event && isChatTool(event.name)) {
+    parts.push({ type: 'tool', id: event.id, name: event.name, status: 'running' })
+  }
+  if (event.type === 'tool-result' && 'id' in event && typeof event.id === 'string' &&
+    'status' in event && isChatToolResult(event.status)) {
+    const id = event.id
+    const index = parts.findIndex(part => part.type === 'tool' && part.id === id && part.status === 'running')
+    const part = parts[index]
+    if (part?.type === 'tool') parts[index] = { ...part, status: event.status }
+  }
+}
+
+export function finishChatReply(value: unknown, parts: ChatPart[]) {
+  const reply = readChatReply(value)
+  if (parts.some(part => part.type === 'tool' && part.status === 'running')) {
+    throw new Error('Chat tool did not finish. Try again.')
+  }
+  if (!parts.length) return reply
+  if (parts.at(-1)?.type !== 'text') parts.push({ type: 'text', text: reply.content })
+  return { ...reply, parts }
+}
+
 export async function readChatStream(response: Response, onParts: (parts: ChatPart[]) => void) {
   if (!response.body) throw new Error('Chat response is empty')
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
@@ -30,42 +62,13 @@ export async function readChatStream(response: Response, onParts: (parts: ChatPa
           throw new Error('Invalid chat event')
         }
         if (event.type === 'reply') {
-          const reply = readChatReply('message' in event ? event.message : undefined)
-          if (parts.some(part => part.type === 'tool' && part.status === 'running')) {
-            throw new Error('Chat tool did not finish. Try again.')
-          }
-          if (!parts.length) return reply
-          if (parts.at(-1)?.type !== 'text') parts.push({ type: 'text', text: reply.content })
-          return { ...reply, parts }
+          return finishChatReply('message' in event ? event.message : undefined, parts)
         }
         if (event.type === 'error') {
           throw new Error('message' in event && typeof event.message === 'string' ? event.message : 'Chat request failed')
         }
-        if (event.type === 'text' && 'text' in event && typeof event.text === 'string') {
-          const last = parts.at(-1)
-          const text = last?.type === 'text' ? last.text + event.text : event.text
-          if (last?.type === 'text') parts[parts.length - 1] = { type: 'text', text }
-          else parts.push({ type: 'text', text })
-          onParts([...parts])
-        }
-        if ((event.type === 'report-readings' || event.type === 'mission-recommendation' || event.type === 'patrol-status' || event.type === 'reminder-proposal') && isFinishedChatPart(event)) {
-          parts.push(event)
-          onParts([...parts])
-        }
-        if (event.type === 'tool' && 'id' in event && typeof event.id === 'string' && 'name' in event && isChatTool(event.name)) {
-          parts.push({ type: 'tool', id: event.id, name: event.name, status: 'running' })
-          onParts([...parts])
-        }
-        if (event.type === 'tool-result' && 'id' in event && typeof event.id === 'string' &&
-          'status' in event && isChatToolResult(event.status)) {
-          const id = event.id
-          const index = parts.findIndex(part => part.type === 'tool' && part.id === id && part.status === 'running')
-          const part = parts[index]
-          if (part?.type === 'tool') {
-            parts[index] = { ...part, status: event.status }
-            onParts([...parts])
-          }
-        }
+        collectChatProgress(parts, event)
+        onParts([...parts])
         boundary = buffer.indexOf('\n')
       }
     }

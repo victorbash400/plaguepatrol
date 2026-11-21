@@ -37,6 +37,7 @@
 
 .tools { display: flex; justify-content: flex-end; align-items: center; gap: 4px; min-height: 30px; }
 .tools > button { display: grid; width: 29px; height: 28px; place-items: center; border-radius: 5px; color: var(--text-secondary); }
+.tools > .chats { display: flex; width: auto; align-items: center; gap: 5px; margin-right: auto; padding: 0 6px; font-size: 13px; }
 .tools > button svg { width: 16px; height: 16px; }
 .tools > button:enabled:hover, .tools > button[aria-expanded='true'] { color: var(--accent-hover); }
 .tools > button:disabled { opacity: .55; }

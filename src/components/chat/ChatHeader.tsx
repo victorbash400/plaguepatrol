@@ -26,7 +26,7 @@ export function ChatHeader({ historyButton, historyOpen, onHistory, onNew, onClo
         <button className={skin.iconButton} aria-label="Close chat" title="Close chat" onClick={onClose}><X /></button>
       </div>
       <div className={styles.tools}>
-        <button ref={historyButton} aria-label={historyOpen ? 'Close chats' : 'Chats'} aria-expanded={historyOpen} onClick={onHistory}><HistoryIcon /></button>
+        <button className={styles.chats} ref={historyButton} aria-label={historyOpen ? 'Close chat history' : 'Chat history'} aria-expanded={historyOpen} onClick={onHistory}><HistoryIcon /><span>Chats</span></button>
         <button aria-label="New chat" title="New chat" disabled={pending} onClick={onNew}><SquarePen /></button>
         <ChatActions disabled={!actions || pending} title={title} onRename={onRename} onDelete={onDelete} />
       </div>
