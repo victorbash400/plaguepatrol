@@ -154,32 +154,46 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
   function readWithDevice(brief: FieldMission, generation: number) {
     const synthesis = window.speechSynthesis
     const voices = synthesis?.getVoices().filter(voice => voice.localService && /^en(?:[-_]|$)/i.test(voice.lang))
-    const voice = voices?.find(voice => voice.default) ?? voices?.[0]
-    if (!voice || !window.SpeechSynthesisUtterance) {
+    const localVoice = voices?.find(voice => voice.default) ?? voices?.[0]
+    if (!localVoice || !window.SpeechSynthesisUtterance) {
       setProblem('Nova voice is currently unavailable.')
       return
     }
-    const utterance = new SpeechSynthesisUtterance(missionNarration(brief, player))
-    utterance.voice = voice
-    utterance.lang = voice.lang
-    const finish = () => {
-      if (generation !== narrationRequest.current) return
+    const voice = localVoice
+    const sentences = missionNarration(brief, player).split(/(?<=[.!?])\s+/)
+    let index = 0
+    function finish() {
       deviceSpeech.current = undefined
       setSpeaking(false)
       setDeviceNarration(false)
     }
-    utterance.onstart = () => {
-      if (generation === narrationRequest.current) setDeviceNarration(true)
-    }
-    utterance.onend = finish
-    utterance.onerror = () => {
+    function fail() {
       if (generation !== narrationRequest.current) return
       finish()
       setProblem('Could not play the device voice. Try Read aloud again.')
     }
-    deviceSpeech.current = utterance
+    function speakNext() {
+      if (generation !== narrationRequest.current) return
+      const sentence = sentences[index++]
+      if (!sentence) return finish()
+      const utterance = new SpeechSynthesisUtterance(sentence)
+      utterance.voice = voice
+      utterance.lang = voice.lang
+      let started = false
+      utterance.onstart = () => {
+        started = true
+        if (generation === narrationRequest.current) setDeviceNarration(true)
+      }
+      utterance.onend = () => {
+        if (started) speakNext()
+        else fail()
+      }
+      utterance.onerror = fail
+      deviceSpeech.current = utterance
+      synthesis.speak(utterance)
+    }
     setSpeaking(true)
-    synthesis.speak(utterance)
+    speakNext()
   }
 
   async function readBrief(brief: FieldMission) {
