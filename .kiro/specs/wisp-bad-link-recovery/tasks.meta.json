@@ -1,0 +1,86 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "readChatHistory(storedWithBadUrl) throws 'Invalid chat history' at line 50 instead of loading conversation and dropping bad sources\n\nCounterexamples found:\n1. Chat history with WHO report URL mismatch: { id: '2026-DON123', url: 'https://www.who.int/wrong-path/2026-DON123' }\n2. Chat history with reviewed report URL mismatch: { id: 'cdc-salmonella-oysters-2026-10', url: 'https://www.cdc.gov/wrong-url/salmonella-oysters' }\n3. Chat history with mixed sources (one valid, one bad): bad source { id: 'africa-cdc-bundibugyo-2026-09', url: 'https://africacdc.org/wrong-url/ebola' }\n4. Archived thread with bad source: { id: 'paho-chikungunya-2026-02', url: 'https://www.paho.org/wrong-url/chikungunya' }\n5. Message with only bad sources: [{ id: '2026-DON123', url: 'https://www.who.int/wrong1' }, { id: '2026-DON456', url: 'https://www.who.int/wrong2' }]\n\nRoot cause confirmed: The `message` function in `readChatHistory` uses strict `matchesReportUrl` validation that rejects entire thread when any source URL doesn't match expected.",
+      "lastRunTimestamp": 1795185132295
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184603949
+      },
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184614770
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184603999
+      }
+    ],
+    "3.1 Add filterValidSources helper function": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604039
+      }
+    ],
+    "3.2 Add messageWithRecovery validator for historical data": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604071
+      }
+    ],
+    "3.3 Create threadWithRecovery validator using permissive message validation": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604096
+      }
+    ],
+    "3.4 Update readChatHistory to use threadWithRecovery": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604121
+      }
+    ],
+    "3.5 Keep readChatReply using strict validation (NO CHANGES)": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604147
+      }
+    ],
+    "3.6 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604173
+      }
+    ],
+    "3.7 Verify preservation tests still pass": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604201
+      }
+    ],
+    "4. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "dad717ee-dd13-42cc-afa1-bf939c368349",
+        "chatSessionId": "sess_2bf51d60-fd60-4ccd-8b15-0b3fbed6007f",
+        "timestamp": 1795184604229
+      }
+    ]
+  }
+}

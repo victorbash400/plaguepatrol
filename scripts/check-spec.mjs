@@ -5,7 +5,9 @@ const specs = [
   ['outbreak-map', 'requirements.md'],
   ['report-source-links', 'bugfix.md'],
   ['halloween-workspace', 'requirements.md'],
-  ['ugrde', 'requirements.md'],
+  ['battlefield-upgrade', 'requirements.md'],
+  ['workspace-theme', 'requirements.md'],
+  ['field-chat-and-missions', 'requirements.md'],
   ['production-deployment', 'requirements.md'],
 ]
 
@@ -13,14 +15,20 @@ for (const [folder, criteriaFile] of specs) {
   const spec = new URL(`../.kiro/specs/${folder}/`, import.meta.url)
   const read = name => readFileSync(new URL(name, spec), 'utf8')
   const criteria = new Set()
+  let requirement
+  let inAcceptanceCriteria = false
   for (const line of read(criteriaFile).split('\n')) {
-    const id = line.split(' ')[0]
-    const parts = id.split('.')
-    if (parts.length === 3 && parts[2] === '' && parts.slice(0, 2).every(part => Number(part) > 0)) {
-      const criterion = parts.slice(0, 2).join('.')
-      assert(!criteria.has(criterion), `Duplicate requirement ${criterion}`)
-      criteria.add(criterion)
+    let criterion = /^([1-9]\d*\.[1-9]\d*)\.?\s/.exec(line)?.[1]
+    if (line.startsWith('#')) {
+      if (/^#{1,3} /.test(line)) requirement = /^### Requirement ([1-9]\d*):/.exec(line)?.[1]
+      inAcceptanceCriteria = line === '#### Acceptance Criteria'
+    } else if (!criterion && requirement && inAcceptanceCriteria) {
+      const number = /^([1-9]\d*)\.\s/.exec(line)?.[1]
+      if (number) criterion = `${requirement}.${number}`
     }
+    if (!criterion) continue
+    assert(!criteria.has(criterion), `Duplicate requirement ${criterion}`)
+    criteria.add(criterion)
   }
   assert(criteria.size, 'No numbered acceptance criteria')
 

@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Review runtime configuration after spec tasks",
+      "trigger": "PostTaskExec",
+      "action": {
+        "type": "agent",
+        "prompt": "If this task changed runtime configuration, compare the changed code with .env.example and the relevant infrastructure templates. Keep variable names and defaults consistent. Never copy credentials or account-specific values into tracked files."
+      }
+    }
+  ]
+}

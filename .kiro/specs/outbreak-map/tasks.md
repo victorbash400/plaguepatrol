@@ -1,4 +1,4 @@
-# Implementation Plan: Plague Patrol Outbreak Map
+# Implementation Plan: Outbreak map
 
 ## Overview
 
@@ -8,7 +8,7 @@ Review the requirements and design before running a task. Leave a task open unti
 
 - [x] 1. Establish the browser workspace
   - Set up pnpm, Vite, React and TypeScript with minimal entry points.
-  - Define the light shell and responsive layout from the reviewed BetterSide reference. Create independent surfaces for map, list and detail.
+  - Define the original shell and responsive layout from the reviewed BetterSide reference. Create independent surfaces for map, list and detail.
   - Verify the shell stays fixed with long list content at desktop and compact widths.
   - Chrome kept the page fixed with the long outbreak table contained in its scroll region at 1590 px and 390 px widths.
   - _Requirements: 7.1, 7.2, 7.4_
@@ -54,7 +54,7 @@ Review the requirements and design before running a task. Leave a task open unti
 
 - [x] 7. Surface verified organization actions
   - Review official links for scope, destination and expiry. Show organization and action type in the detail surface.
-  - Verify a report with a valid action and one without. Confirm that opening a link leaves health observations and participation unchanged.
+  - Verify a report with a valid action and a report without an eligible action. Confirm that opening a link leaves health observations and participation unchanged.
   - Verified the official WHO Africa and IFRC response pages. Rendered the Ebola and Nipah details and a saved chat before and after the review cutoff. Expired response links disappear and the report observations and official directory links remain available.
   - _Dependencies: 4_
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 7.3_

@@ -1,10 +1,20 @@
-# Implementation Tasks
+# Implementation Plan: WHO report source links
 
-- [x] 1. Validate WHO report source links
-  - In src/lib/readOutbreakFeed.ts, require the source URL to equal the canonical Disease Outbreak News URL for the same report ID. Match the encoding used in server/who.ts.
-  - Add scripts/check-report-links.ts and wire it into pnpm verify. Cover valid current and legacy IDs, a different report ID on the WHO domain, an unrelated WHO page, and a valid empty feed. Run pnpm verify before marking this task done.
-  - Use no regular expressions or new dependencies. Keep changes scoped to the validator, its check, package.json, and this task status. Do not start servers or change AWS settings.
+## Overview
+
+Reproduce mismatched links and verify that valid current and older records still open their own sources.
+
+## Tasks
+
+- [x] 1. Validate WHO links against their report IDs
+  - Reproduce the defect with a different WHO report URL and an unrelated WHO page, then verify that the feed rejects both.
+  - Match the record's report ID with the shared URL helpers. Verify that the historical and corrected URLs for `2026-DON618` normalize to the verified article in feeds and saved chat.
+  - Exercise current IDs, legacy IDs, the known redirect, and valid empty feeds with `scripts/check-report-links.ts`. Keep the check in `pnpm verify`.
   - _Requirements: 1.1, 2.1, 3.1_
+
+## Notes
+
+The regression check uses local fixtures. The cases include the known WHO redirect and saved chat links.
 
 ## Task Dependency Graph
 

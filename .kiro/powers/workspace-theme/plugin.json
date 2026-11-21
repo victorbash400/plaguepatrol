@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workspace-theme",
+  "version": "1.0.0",
+  "description": "Review Plague Patrol workspace styling against its reference and UI rules.",
+  "author": { "name": "Plague Patrol" },
+  "keywords": ["workspace theme", "visual reference", "theme review"]
+}
