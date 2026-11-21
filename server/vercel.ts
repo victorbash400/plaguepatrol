@@ -10,7 +10,9 @@ export function createVercelHandler(env: NodeJS.ProcessEnv, ffmpeg: string) {
     env.OUTBREAK_CACHE_TABLE && env.BEDROCK_PROJECT_ID && env.PATROL_MISSION_SECRET)
   const api = createApi({
     ...env,
-    BEDROCK_VOICE_MODEL_ID: env.BEDROCK_VOICE_MODEL_ID?.trim() || 'amazon.nova-2-sonic-v1:0',
+    BEDROCK_VOICE_MODEL_ID: env.VERCEL_ENV === 'preview'
+      ? env.BEDROCK_VOICE_MODEL_ID?.trim() || 'amazon.nova-2-sonic-v1:0'
+      : 'amazon.nova-2-sonic-v1:0',
     PLAGUE_LOCAL_DEMO: '0',
     PLAGUE_PUBLIC_DEMO: '1',
     PLAGUE_SECURE_COOKIES: '1',

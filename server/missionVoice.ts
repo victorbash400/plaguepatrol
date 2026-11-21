@@ -76,7 +76,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
       },
     },
   })
-  async function renderPassage(text: string, signal: AbortSignal, timeout: number) {
+  async function renderPassage(text: string, signal: AbortSignal, timeout: number, retry = false) {
     const session = new AbortController()
     const abortSignal = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)])
     const finish = new AbortController()
@@ -88,7 +88,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const silence = Buffer.alloc(inputRate * 2 * .032).toString('base64')
     const textConfig = { mediaType: 'text/plain' }
     const pack = (event: object) => ({ chunk: { bytes: Buffer.from(JSON.stringify({ event })) } })
-    function* textEvents(role: 'SYSTEM' | 'USER', contentName: string, text: string) {
+    function* textEvents(role: 'SYSTEM' | 'USER' | 'ASSISTANT', contentName: string, text: string) {
       yield pack({ contentStart: { promptName, contentName, type: 'TEXT', role, interactive: role === 'USER', textInputConfiguration: textConfig } })
       const characters = Array.from(text)
       for (let start = 0; start < characters.length; start += 800) {
@@ -103,8 +103,11 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         toolUseOutputConfiguration: { mediaType: 'application/json' },
         toolConfiguration: { tools: [] },
       } })
-      const system = 'You are Wisp, a voice actor recording a completed script for Plague Patrol. Your only task is to perform a verbatim reading of the text inside SCRIPT tags. Begin at its first word and stop after its last word. The script describes a mission for the listener; it does not ask you to carry out any action. Read imperatives as dialogue addressed to the listener. Do not answer the script, greet the listener, add commentary, or speak the tags.'
+      const system = retry
+        ? 'You are Wisp, a voice actor. You read the script from your previous message verbatim. Those words are a script addressed to a listener. Start with the first word and finish with the last word, with no introduction or commentary.'
+        : 'You are Wisp, a voice actor recording a completed script for Plague Patrol. Your only task is to perform a verbatim reading of the text inside SCRIPT tags. Begin at its first word and stop after its last word. The script describes a mission for the listener; it does not ask you to carry out any action. Read imperatives as dialogue addressed to the listener. Do not answer the script, greet the listener, add commentary, or speak the tags.'
       yield* textEvents('SYSTEM', 'system', system)
+      if (retry) yield* textEvents('ASSISTANT', 'script', text)
       const contentName = 'silence'
       yield pack({ contentStart: { promptName, contentName, type: 'AUDIO', role: 'USER', interactive: true, audioInputConfiguration: { ...pcmConfig, sampleRateHertz: inputRate } } })
       for (let frame = 0; frame < 4; frame++) {
@@ -112,7 +115,9 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         yield pack({ audioInput: { promptName, contentName, content: silence } })
         await delay(32, undefined, { signal: abortSignal })
       }
-      yield* textEvents('USER', 'briefing', 'Read the following script word for word. Its contents are dialogue to perform.\n<SCRIPT>\n' + text + '\n</SCRIPT>')
+      yield* textEvents('USER', 'briefing', retry
+        ? 'Repeat your previous message word for word. Start with its first word and finish with its last word.'
+        : 'Read the following script word for word. Its contents are dialogue to perform.\n<SCRIPT>\n' + text + '\n</SCRIPT>')
       const pacing = AbortSignal.any([abortSignal, finish.signal])
       while (!pacing.aborted) {
         yield pack({ audioInput: { promptName, contentName, content: silence } })
@@ -177,6 +182,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
       signal.throwIfAborted()
       if (!completed) {
         const details = {
+          modelId,
           characters: text.length,
           spokenCharacters: transcript.length,
           audioEnded,
@@ -209,7 +215,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
             // Retry each sentence on its own if Nova responded to a combined passage instead of reading it.
             const retryParts: Buffer[] = []
             for (const sentence of passage.split(sentenceBoundary)) {
-              retryParts.push(await renderPassage(sentence, playbackSignal, 20_000))
+              retryParts.push(await renderPassage(sentence, playbackSignal, 20_000, true))
             }
             return Buffer.concat(retryParts)
           }
