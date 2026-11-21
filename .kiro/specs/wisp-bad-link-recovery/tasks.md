@@ -109,4 +109,3 @@
   - Verify preservation tests pass (valid behavior unchanged)
   - Run `pnpm verify` to ensure no type errors or lint issues
   - Ask the user if questions arise
-

@@ -25,10 +25,10 @@ The bug manifests when `readChatHistory` parses stored chat history and encounte
 FUNCTION isBugCondition(input)
   INPUT: input of type { raw: string | null, reportIdToExpectedUrl: Map<string, string> }
   OUTPUT: boolean
-  
+
   LET parsed = JSON.parse(input.raw)
   LET messages = [...parsed.thread.messages, ...parsed.history.flatMap(h => h.messages)]
-  
+
   FOR EACH message IN messages WHERE message.sources EXISTS DO
     FOR EACH source IN message.sources DO
       LET expectedUrl = reportIdToExpectedUrl.get(source.id)
@@ -37,7 +37,7 @@ FUNCTION isBugCondition(input)
       END IF
     END FOR
   END FOR
-  
+
   RETURN false
 END FUNCTION
 ```
