@@ -35,13 +35,27 @@ The account layer scopes saved Wisp chats to the signed-in user. The same Dynamo
 
 ## Play a patrol
 
-**Explore the globe.** Select a mapped outbreak to see the report's date, available observations, and official sources. The map represents the geographic precision of the underlying report. From the report view, **Go to battlefield** opens a simulation and **Real-world mission** opens a task tied to an official source.
+### Explore outbreaks with Wisp
 
-**Ask Wisp.** Wisp can search reports, open a specific article, show reviewed figures, find response organizations, and recommend a mission. A player can ask for a reminder and choose whether to schedule it. The **Chats** panel reopens saved conversations and imports browser-local chats for the signed-in account when available.
+Select a mapped outbreak to see the report's date, available observations, and official sources. Switch between the globe and flat map, or open the report table to search and filter by disease, publisher, and year. The map represents the geographic precision of the underlying report. The organization directory links to public-health groups and their official response resources.
 
-**Follow a mission.** Equip a patrol role and open a Wisp briefing with steps, source links, and an evidence requirement. **Read aloud** plays Amazon Nova 2 Sonic narration. When the player submits a public link or a screenshot, Wisp compares the visible evidence with the mission and explains its assessment.
+Wisp connects that research to the next step. It can search reports, open a specific article, show reviewed figures, find response organizations, and recommend a mission. From the report view, **Go to battlefield** opens a simulation and **Real-world mission** opens a task tied to an official source. Players can also ask Wisp for a reminder and choose whether to schedule it. The **Chats** panel reopens saved conversations and imports browser-local chats for the signed-in account when available.
 
-**Run a field operation.** Order crews, build facilities, survey districts, and carry out the scenario's prevention or care objectives. For example, the Kisumu malaria exercise includes district surveys, a Vector Workshop, and household net installation. Operations keep their progress on the current device.
+[![Plague Patrol's outbreak globe with the Wisp conversation panel open](docs/media/outbreak-globe.webp)](docs/media/outbreak-globe.webp)
+
+### Choose a role and complete a mission
+
+Equip a patrol role to shape the assignments Wisp recommends. The Herald shares information from official reports, while the Field Medic can explore volunteer training from the Red Cross and Red Crescent. The character panel explains each role and lets the player select its appearance.
+
+Open a Wisp briefing for the mission's steps, source links, and evidence requirement. **Read aloud** plays Amazon Nova 2 Sonic narration. When the player submits a public link or screenshot, Wisp compares the visible evidence with the assignment and explains its assessment. Completed missions award patrol experience, and the profile shows progress and achievements.
+
+[![Character selection showing the Herald, role descriptions, and appearance options](docs/media/character-selection.webp)](docs/media/character-selection.webp)
+
+### Run a field operation
+
+Field operations turn response planning into strategy gameplay. Order crews, gather resources, build facilities, survey districts, and carry out the scenario's prevention or care objectives. The cholera exercise shown below starts with crew commands, district surveys, and opening a clinic. The Kisumu malaria exercise includes a Vector Workshop and household net installation. Operations keep their progress on the current device.
+
+[![Cholera field operation showing crew commands, construction, resources, and response objectives](docs/media/field-operation.webp)](docs/media/field-operation.webp)
 
 ## Wisp on AWS
 
@@ -75,7 +89,9 @@ In Kiro IDE, the provenance review followed a concrete WHO URL exception from th
 
 **Hooks** connect spec tasks to repository checks. The [verification hook](.kiro/hooks/task-verification.json) runs `pnpm verify` after a spec task. The [runtime configuration hook](.kiro/hooks/runtime-config-review.json) checks runtime settings against the environment example and infrastructure templates. The [deployment skill](.kiro/skills/deploy-plague-patrol/SKILL.md) ties release work to the deployment checklist.
 
-The [Kiro workflow image](docs/media/kiro-workflow.png), [product architecture image](docs/media/product-architecture.png), and [project thumbnail](docs/media/plague-patrol-thumbnail.png) are available as standalone submission assets.
+[![How Plague Patrol uses Kiro: specs, steering, and Powers guide IDE tasks and post-task verification](docs/media/kiro-workflow.png)](docs/media/kiro-workflow.png)
+
+Open the [Kiro workflow image](docs/media/kiro-workflow.png) or the [Kiro Power review screenshot](docs/media/kiro-power-review.webp) to inspect the workflow and its use in the IDE. The [product architecture image](docs/media/product-architecture.png) and [project thumbnail](docs/media/plague-patrol-thumbnail.png) are available as standalone submission assets.
 
 ## Local development
 
