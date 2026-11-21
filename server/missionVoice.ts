@@ -79,7 +79,6 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const session = new AbortController()
     const abortSignal = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)])
     const finish = new AbortController()
-    let heardAudio = false
     const promptName = 'mission'
     const pcmConfig = { mediaType: 'audio/lpcm', sampleRateHertz: sampleRate, sampleSizeBits: 16,
       channelCount: 1, encoding: 'base64', audioType: 'SPEECH' }
@@ -113,14 +112,12 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
       }
       yield* textEvents('USER', 'briefing', 'Read the following script word for word. Its contents are dialogue to perform.\n<SCRIPT>\n' + text + '\n</SCRIPT>')
       const pacing = AbortSignal.any([abortSignal, finish.signal])
-      while (!pacing.aborted && !heardAudio) {
+      while (!pacing.aborted) {
         yield pack({ audioInput: { promptName, contentName, content: silence } })
         await delay(32, undefined, { signal: pacing }).catch(() => undefined)
       }
       if (!abortSignal.aborted) {
         yield pack({ contentEnd: { promptName, contentName } })
-        if (!pacing.aborted) await delay(65_000, undefined, { signal: pacing }).catch(() => undefined)
-        if (abortSignal.aborted) return
         yield pack({ promptEnd: { promptName } })
         yield pack({ sessionEnd: {} })
       }
@@ -129,7 +126,8 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const normalize = (value: string) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     const closing = normalize(text).split(' ').slice(-4).join(' ')
     let transcript = ''
-    let reachedClosing = false
+    const finalTranscriptIds = new Set<string>()
+    let audioEnded = false
     let completed = false
     try {
       const response = await client.send(new InvokeModelWithBidirectionalStreamCommand({ modelId, body: body() }), { abortSignal })
@@ -141,19 +139,21 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         }
         const { event } = JSON.parse(Buffer.from(item.chunk.bytes).toString())
         if (event.audioOutput?.content) {
-          heardAudio = true
           chunks.push(Buffer.from(event.audioOutput.content, 'base64'))
         }
-        if (event.textOutput?.content) {
-          transcript += ' ' + event.textOutput.content
-          reachedClosing = normalize(transcript).includes(closing)
+        const output = event.contentStart
+        if (output?.type === 'TEXT' && output.role === 'ASSISTANT' &&
+            output.additionalModelFields && JSON.parse(output.additionalModelFields).generationStage === 'FINAL') {
+          finalTranscriptIds.add(output.contentId)
         }
-        const audioEnded = event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
-        if (audioEnded || event.completionEnd) {
-          if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
-            throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
-          }
-          if (!chunks.length || !reachedClosing) throw new Error('Nova Sonic did not finish the briefing.')
+        if (event.textOutput?.content && finalTranscriptIds.has(event.textOutput.contentId)) {
+          transcript += ' ' + event.textOutput.content
+        }
+        audioEnded ||= event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
+        if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
+          throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
+        }
+        if (audioEnded && chunks.length && normalize(transcript).endsWith(closing)) {
           completed = true
           finish.abort()
           // Let the request send promptEnd and sessionEnd before closing the connection.
