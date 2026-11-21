@@ -234,7 +234,21 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
             // Retry each sentence on its own if Nova responded to a combined passage instead of reading it.
             const retryParts: Buffer[] = []
             for (const sentence of passage.split(sentenceBoundary)) {
-              retryParts.push(await renderPassage(sentence, playbackSignal, 20_000, true))
+              try {
+                retryParts.push(await renderPassage(sentence, playbackSignal, 16_000))
+              } catch (retryError) {
+                playbackSignal.throwIfAborted()
+                if (!(retryError instanceof MissionVoiceUnavailable)) throw retryError
+                const words = sentence.split(/\s+/)
+                if (words.length < 8) {
+                  retryParts.push(await renderPassage(sentence, playbackSignal, 14_000, true))
+                } else {
+                  // A shorter line can keep Sonic from responding to an imperative as a request.
+                  const middle = Math.ceil(words.length / 2)
+                  retryParts.push(await renderPassage(words.slice(0, middle).join(' '), playbackSignal, 14_000, true))
+                  retryParts.push(await renderPassage(words.slice(middle).join(' '), playbackSignal, 14_000, true))
+                }
+              }
             }
             return Buffer.concat(retryParts)
           }
