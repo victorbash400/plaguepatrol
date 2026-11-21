@@ -8,6 +8,7 @@ dist
 
 *.[mM][dD]
 !/README.md
+!/devpost.md
 !/.kiro/**/*.[mM][dD]
 /reference images/
 .vercel
