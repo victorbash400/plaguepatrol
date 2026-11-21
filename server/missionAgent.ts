@@ -7,7 +7,7 @@ import type { Outbreak } from '../src/lib/outbreaks'
 import { reportObservations } from '../src/lib/reportObservations'
 import { responseLinks } from '../src/lib/organizations'
 import { patrolClasses, type PatrolClass } from '../src/lib/patrolProfile'
-import { fieldMissionId, missionNarration, missionBriefSchema, missionReviewSchema, missionRoles, type FieldMission } from '../src/lib/mission'
+import { fieldMissionId, missionGreeting, missionSendoff, missionBriefSchema, missionReviewSchema, missionRoles, type FieldMission } from '../src/lib/mission'
 import { readPublicEvidence } from './missionEvidence'
 
 export class MissionExpired extends Error {}
@@ -67,7 +67,7 @@ export function createMissionAgent(env: NodeJS.ProcessEnv, getModel: () => OpenA
       const expiresAt = Date.now() + 30 * 86_400_000
       const body = Buffer.from(JSON.stringify({
         account: account.id, id, player, sourceUrls: sources.map(source => source.url), objective: brief.objective, evidence: brief.evidence,
-        narration: missionNarration(brief, player), expires: expiresAt,
+        narration: [missionGreeting(player), brief.situation, brief.objective, ...brief.steps, 'Mission proof. ' + brief.evidence, missionSendoff(player)].join(' '), expires: expiresAt,
       })).toString('base64url')
       return { ...brief, id, role, reportId: report.id, sources, expiresAt, token: body + '.' + sign(body) }
     },

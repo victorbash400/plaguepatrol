@@ -8,7 +8,7 @@ import skin from '../ui/patrol.module.css'
 import { reportDate } from '../../lib/outbreaks'
 import { ExternalLink } from '../icons'
 import { accountScopeHeader } from '../../lib/account'
-import { fieldMissionId, missionGreeting, missionSendoff, missionNarration, missionReward, type FieldMission, type MissionReview } from '../../lib/mission'
+import { fieldMissionId, missionGreeting, missionSendoff, missionReward, type FieldMission, type MissionReview } from '../../lib/mission'
 import { patrolClasses, type PatrolProfile } from '../../lib/patrolProfile'
 import type { PatrolProgress } from '../../lib/patrolProgress'
 import type { Outbreak } from '../../lib/outbreaks'
@@ -53,11 +53,9 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
   const [expired, setExpired] = useState(false)
   const [voice, setVoice] = useState(false)
   const [speaking, setSpeaking] = useState(false)
-  const [deviceNarration, setDeviceNarration] = useState(false)
   const voiceEnabled = useRef(false)
   const narrationRequest = useRef(0)
   const audio = useRef<HTMLAudioElement>()
-  const deviceSpeech = useRef<SpeechSynthesisUtterance>()
   const envelope = useRef<Float32Array>()
   const guideArt = useRef<HTMLDivElement>(null)
   const narrationCache = useRef(new Map<string, Blob>())
@@ -66,14 +64,10 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
   const missionId = reportId ? fieldMissionId(reportId, role.id) : ''
   const completed = progress.completedFieldwork.has(missionId)
 
-  useEffect(() => {
-    // Chrome loads the device's voice list asynchronously on first access.
-    window.speechSynthesis?.getVoices()
-    return () => {
-      narrationRequest.current++
-      controller.current?.abort()
-      releaseAudio()
-    }
+  useEffect(() => () => {
+    narrationRequest.current++
+    controller.current?.abort()
+    releaseAudio()
   }, [])
 
   useEffect(() => {
@@ -103,12 +97,11 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
 
   function stopAudio() {
     setSpeaking(false)
-    setDeviceNarration(false)
     narrationRequest.current++
     releaseAudio()
   }
 
-  async function request<T>(payload: object, phase: typeof busy, read: (response: Response) => Promise<T>, unavailable?: () => T) {
+  async function request<T>(payload: object, phase: typeof busy, read: (response: Response) => Promise<T>) {
     const active = new AbortController()
     controller.current?.abort()
     controller.current = active
@@ -122,7 +115,6 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
       })
       if (!response.ok) {
         const failure = await response.json().catch(() => ({}))
-        if (!active.signal.aborted && response.status === 503 && unavailable) return unavailable()
         if (!active.signal.aborted && response.status === 409 && failure.code === 'mission-expired') {
           setExpired(true)
           try { localStorage.removeItem(storageKey(missionId)) }
@@ -140,10 +132,6 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
   }
 
   function releaseAudio() {
-    if (deviceSpeech.current) {
-      deviceSpeech.current = undefined
-      window.speechSynthesis.cancel()
-    }
     const player = audio.current
     if (!player) return
     player.pause()
@@ -151,63 +139,11 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
     audio.current = undefined
   }
 
-  function readWithDevice(brief: FieldMission, generation: number) {
-    const synthesis = window.speechSynthesis
-    const voices = synthesis?.getVoices().filter(voice => voice.localService && /^en(?:[-_]|$)/i.test(voice.lang))
-    const localVoice = voices?.find(voice => voice.default) ?? voices?.[0]
-    if (!localVoice || !window.SpeechSynthesisUtterance) {
-      setProblem('Nova voice is currently unavailable.')
-      return
-    }
-    const voice = localVoice
-    const sentences = missionNarration(brief, player).split(/(?<=[.!?])\s+/)
-    let index = 0
-    function finish() {
-      deviceSpeech.current = undefined
-      setSpeaking(false)
-      setDeviceNarration(false)
-    }
-    function fail() {
-      if (generation !== narrationRequest.current) return
-      finish()
-      setProblem('Could not play the device voice. Try Read aloud again.')
-    }
-    function speakNext() {
-      if (generation !== narrationRequest.current) return
-      const sentence = sentences[index++]
-      if (!sentence) return finish()
-      const utterance = new SpeechSynthesisUtterance(sentence)
-      utterance.voice = voice
-      utterance.lang = voice.lang
-      let started = false
-      utterance.onstart = () => {
-        started = true
-        if (generation === narrationRequest.current) setDeviceNarration(true)
-      }
-      utterance.onend = () => {
-        if (started) speakNext()
-        else fail()
-      }
-      utterance.onerror = fail
-      deviceSpeech.current = utterance
-      synthesis.speak(utterance)
-    }
-    setSpeaking(true)
-    speakNext()
-  }
-
   async function readBrief(brief: FieldMission) {
     stopAudio()
     const generation = narrationRequest.current
-    const sound = narrationCache.current.get(brief.token) ?? await request<Blob | null>(
-      { action: 'voice', token: brief.token }, 'voice', response => response.blob(), () => null,
-    )
-    if (!voiceEnabled.current || generation !== narrationRequest.current) return
-    if (sound === null) {
-      readWithDevice(brief, generation)
-      return
-    }
-    if (!sound) return
+    const sound = narrationCache.current.get(brief.token) ?? await request({ action: 'voice', token: brief.token }, 'voice', response => response.blob())
+    if (!sound || !voiceEnabled.current || generation !== narrationRequest.current) return
     if (narrationCache.current.size >= 6) {
       const oldest = narrationCache.current.keys().next().value
       if (oldest) narrationCache.current.delete(oldest)
@@ -348,7 +284,6 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
             {!mission && <p className={styles.date}>{reportDate(report.publishedAt)}</p>}
             {problem && !busy && <button className={skin.rail} type="button" onClick={() => void loadBrief(true)}>{mission ? 'Refresh briefing' : 'Retry briefing'}</button>}
             {busy && busy !== 'brief' && <p role="status">{busy === 'review' ? 'Wisp is reviewing your evidence…' : 'Wisp is preparing the narration…'}</p>}
-            {deviceNarration && <p role="status">Nova is unavailable. Playing the briefing with your device voice.</p>}
             {(problem || error) && <p role="alert">{problem || error}</p>}
             {mission && <div className={styles.briefing}>
               <p className={styles.greeting}>{missionGreeting(player)}</p>
