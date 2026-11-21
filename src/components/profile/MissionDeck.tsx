@@ -66,10 +66,14 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
   const missionId = reportId ? fieldMissionId(reportId, role.id) : ''
   const completed = progress.completedFieldwork.has(missionId)
 
-  useEffect(() => () => {
-    narrationRequest.current++
-    controller.current?.abort()
-    releaseAudio()
+  useEffect(() => {
+    // Chrome loads the device's voice list asynchronously on first access.
+    window.speechSynthesis?.getVoices()
+    return () => {
+      narrationRequest.current++
+      controller.current?.abort()
+      releaseAudio()
+    }
   }, [])
 
   useEffect(() => {
@@ -164,6 +168,9 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
       setSpeaking(false)
       setDeviceNarration(false)
     }
+    utterance.onstart = () => {
+      if (generation === narrationRequest.current) setDeviceNarration(true)
+    }
     utterance.onend = finish
     utterance.onerror = () => {
       if (generation !== narrationRequest.current) return
@@ -172,7 +179,6 @@ export function MissionDeck({ accountId, name, profile, report: openedReport, re
     }
     deviceSpeech.current = utterance
     setSpeaking(true)
-    setDeviceNarration(true)
     synthesis.speak(utterance)
   }
 
