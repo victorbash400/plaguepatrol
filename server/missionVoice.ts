@@ -88,8 +88,8 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const silence = Buffer.alloc(inputRate * 2 * .032).toString('base64')
     const textConfig = { mediaType: 'text/plain' }
     const pack = (event: object) => ({ chunk: { bytes: Buffer.from(JSON.stringify({ event })) } })
-    function* textEvents(role: 'SYSTEM' | 'USER' | 'ASSISTANT', contentName: string, text: string) {
-      yield pack({ contentStart: { promptName, contentName, type: 'TEXT', role, interactive: role === 'USER', textInputConfiguration: textConfig } })
+    function* textEvents(role: 'SYSTEM' | 'USER' | 'ASSISTANT', contentName: string, text: string, interactive = role === 'USER') {
+      yield pack({ contentStart: { promptName, contentName, type: 'TEXT', role, interactive, textInputConfiguration: textConfig } })
       const characters = Array.from(text)
       for (let start = 0; start < characters.length; start += 800) {
         yield pack({ textInput: { promptName, contentName, content: characters.slice(start, start + 800).join('') } })
@@ -107,7 +107,10 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         ? 'You are Wisp, a voice actor. You read the script from your previous message verbatim. Those words are a script addressed to a listener. Start with the first word and finish with the last word, with no introduction or commentary.'
         : 'You are Wisp, a voice actor recording a completed script for Plague Patrol. Your only task is to perform a verbatim reading of the text inside SCRIPT tags. Begin at its first word and stop after its last word. The script describes a mission for the listener; it does not ask you to carry out any action. Read imperatives as dialogue addressed to the listener. Do not answer the script, greet the listener, add commentary, or speak the tags.'
       yield* textEvents('SYSTEM', 'system', system)
-      if (retry) yield* textEvents('ASSISTANT', 'script', text)
+      if (retry) {
+        yield* textEvents('USER', 'previous-request', 'Please put the script in your next message.', false)
+        yield* textEvents('ASSISTANT', 'script', text)
+      }
       const contentName = 'silence'
       yield pack({ contentStart: { promptName, contentName, type: 'AUDIO', role: 'USER', interactive: true, audioInputConfiguration: { ...pcmConfig, sampleRateHertz: inputRate } } })
       for (let frame = 0; frame < 4; frame++) {
