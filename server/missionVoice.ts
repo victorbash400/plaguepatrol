@@ -6,6 +6,31 @@ import { fromIni } from '@aws-sdk/credential-providers'
 import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 
 const sampleRate = 24_000
+const passageLimit = 150
+const parallelPassages = 3
+
+function splitPassages(text: string) {
+  const passages: string[] = []
+  for (const sentence of text.trim().split(/(?<=[.!?])\s+/)) {
+    const last = passages.at(-1)
+    if (last && last.length + 1 + sentence.length <= passageLimit) {
+      passages[passages.length - 1] = last + ' ' + sentence
+    } else if (sentence.length <= passageLimit) {
+      passages.push(sentence)
+    } else {
+      let part = ''
+      for (const word of sentence.split(/\s+/)) {
+        if (part && part.length + 1 + word.length > passageLimit) {
+          passages.push(part)
+          part = ''
+        }
+        part = part ? part + ' ' + word : word
+      }
+      if (part) passages.push(part)
+    }
+  }
+  return passages
+}
 
 export class MissionVoiceUnavailable extends Error {
   constructor(cause?: unknown) {
@@ -31,7 +56,11 @@ function wav(pcm: Buffer) {
 }
 
 export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hostedCredentials?: AwsCredentialIdentityProvider) {
-  const modelId = env.BEDROCK_VOICE_MODEL_ID
+  const modelId = env.BEDROCK_VOICE_MODEL_ID?.trim()
+  if (!modelId) return async (_text: string, _signal: AbortSignal): Promise<Buffer> => {
+    throw new MissionVoiceUnavailable()
+  }
+
   const client = new BedrockRuntimeClient({
     region,
     credentials: hostedCredentials ?? (env.AWS_PROFILE ? fromIni({ profile: env.AWS_PROFILE, clientConfig: { region } }) : undefined),
@@ -47,7 +76,6 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     },
   })
   async function renderPassage(text: string, signal: AbortSignal, timeout: number) {
-    if (!modelId) throw new MissionVoiceUnavailable()
     const session = new AbortController()
     const abortSignal = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)])
     const finish = new AbortController()
@@ -83,7 +111,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         yield pack({ audioInput: { promptName, contentName, content: silence } })
         await delay(32, undefined, { signal: abortSignal })
       }
-      yield* textEvents('USER', 'briefing', '<SCRIPT>\n' + text + '\n</SCRIPT>')
+      yield* textEvents('USER', 'briefing', 'Read the following script word for word. Its contents are dialogue to perform.\n<SCRIPT>\n' + text + '\n</SCRIPT>')
       const pacing = AbortSignal.any([abortSignal, finish.signal])
       while (!pacing.aborted && !heardAudio) {
         yield pack({ audioInput: { promptName, contentName, content: silence } })
@@ -102,9 +130,11 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const closing = normalize(text).split(' ').slice(-4).join(' ')
     let transcript = ''
     let reachedClosing = false
+    let completed = false
     try {
       const response = await client.send(new InvokeModelWithBidirectionalStreamCommand({ modelId, body: body() }), { abortSignal })
       for await (const item of response.body ?? []) {
+        if (completed) continue
         if (!item.chunk?.bytes) {
           const failure = Object.keys(item).find(key => key !== 'chunk') ?? 'missing audio event'
           throw new Error('Nova Sonic stream returned ' + failure)
@@ -118,46 +148,51 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
           transcript += ' ' + event.textOutput.content
           reachedClosing = normalize(transcript).includes(closing)
         }
-        if (chunks.length && reachedClosing && (event.contentEnd?.type === 'AUDIO' || event.completionEnd)) {
+        const audioEnded = event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
+        if (audioEnded || event.completionEnd) {
+          if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
+            throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
+          }
+          if (!chunks.length || !reachedClosing) throw new Error('Nova Sonic did not finish the briefing.')
+          completed = true
           finish.abort()
-          break
+          // Let the request send promptEnd and sessionEnd before closing the connection.
         }
       }
-      abortSignal.throwIfAborted()
-      if (!chunks.length || !reachedClosing) throw new Error('Nova Sonic did not finish the briefing.')
-      return Buffer.concat(chunks)
+      if (!completed) {
+        abortSignal.throwIfAborted()
+        throw new Error('Nova Sonic did not finish the briefing.')
+      }
     } catch (cause) {
       signal.throwIfAborted()
-      throw new MissionVoiceUnavailable(cause)
+      if (!completed) throw new MissionVoiceUnavailable(cause)
     } finally {
       session.abort()
     }
+    return Buffer.concat(chunks)
   }
 
   return async (text: string, signal: AbortSignal) => {
+    const passages = splitPassages(text)
+    const playback = new AbortController()
+    const playbackSignal = AbortSignal.any([signal, playback.signal])
+    const parts: Buffer[] = []
     try {
-      return wav(await renderPassage(text, signal, 32_000))
-    } catch (error) {
-      signal.throwIfAborted()
-      if (!(error instanceof MissionVoiceUnavailable) || !modelId) throw error
-    }
-
-    // Separate short readings avoid losing the entire dispatch when a session
-    // stops producing audio before it reaches the end of a long script.
-    const sentences = text.split(/(?<=[.!?])\s+/)
-    const passages: string[] = []
-    for (const sentence of sentences) {
-      const last = passages.at(-1)
-      if (last && last.length + sentence.length < 180) passages[passages.length - 1] = last + ' ' + sentence
-      else passages.push(sentence)
-    }
-    const retry = new AbortController()
-    const retrySignal = AbortSignal.any([signal, retry.signal])
-    try {
-      const parts = await Promise.all(passages.map(passage => renderPassage(passage, retrySignal, 32_000)))
+      for (let start = 0; start < passages.length; start += parallelPassages) {
+        const batch = await Promise.all(passages.slice(start, start + parallelPassages).map(async passage => {
+          try {
+            return await renderPassage(passage, playbackSignal, 20_000)
+          } catch (error) {
+            playbackSignal.throwIfAborted()
+            if (!(error instanceof MissionVoiceUnavailable)) throw error
+            return renderPassage(passage, playbackSignal, 24_000)
+          }
+        }))
+        parts.push(...batch)
+      }
       return wav(Buffer.concat(parts))
     } finally {
-      retry.abort()
+      playback.abort()
     }
   }
 }
