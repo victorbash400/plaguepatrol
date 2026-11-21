@@ -8,10 +8,11 @@ import type { AwsCredentialIdentityProvider } from '@aws-sdk/types'
 const sampleRate = 24_000
 const passageLimit = 220
 const parallelPassages = 4
+const sentenceBoundary = /(?<=[.!?])\s+/
 
 function splitPassages(text: string) {
   const passages: string[] = []
-  for (const sentence of text.trim().split(/(?<=[.!?])\s+/)) {
+  for (const sentence of text.trim().split(sentenceBoundary)) {
     const last = passages.at(-1)
     if (last && last.length + 1 + sentence.length <= passageLimit) {
       passages[passages.length - 1] = last + ' ' + sentence
@@ -79,6 +80,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
     const session = new AbortController()
     const abortSignal = AbortSignal.any([signal, session.signal, AbortSignal.timeout(timeout)])
     const finish = new AbortController()
+    let transcriptTimer: ReturnType<typeof setTimeout> | undefined
     const promptName = 'mission'
     const pcmConfig = { mediaType: 'audio/lpcm', sampleRateHertz: sampleRate, sampleSizeBits: 16,
       channelCount: 1, encoding: 'base64', audioType: 'SPEECH' }
@@ -150,7 +152,14 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         if (event.textOutput?.content && finalTranscriptIds.has(event.textOutput.contentId)) {
           transcript += ' ' + event.textOutput.content
         }
-        audioEnded ||= event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
+        const audioJustEnded = event.contentEnd?.type === 'AUDIO' && event.contentEnd.stopReason === 'END_TURN'
+        audioEnded ||= audioJustEnded
+        if (audioEnded && (audioJustEnded || (event.textOutput && finalTranscriptIds.has(event.textOutput.contentId)))) {
+          clearTimeout(transcriptTimer)
+          transcriptTimer = setTimeout(() => {
+            session.abort(new Error('Nova Sonic did not finish the briefing.'))
+          }, 4_000)
+        }
         if (event.completionEnd && event.completionEnd.stopReason !== 'END_TURN') {
           throw new Error('Nova Sonic ended narration with ' + event.completionEnd.stopReason)
         }
@@ -178,6 +187,7 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
         throw new MissionVoiceUnavailable(cause)
       }
     } finally {
+      clearTimeout(transcriptTimer)
       session.abort()
     }
     return Buffer.concat(chunks)
@@ -196,7 +206,12 @@ export function createMissionVoice(env: NodeJS.ProcessEnv, region: string, hoste
           } catch (error) {
             playbackSignal.throwIfAborted()
             if (!(error instanceof MissionVoiceUnavailable)) throw error
-            return renderPassage(passage, playbackSignal, 24_000)
+            // Retry each sentence on its own if Nova responded to a combined passage instead of reading it.
+            const retryParts: Buffer[] = []
+            for (const sentence of passage.split(sentenceBoundary)) {
+              retryParts.push(await renderPassage(sentence, playbackSignal, 20_000))
+            }
+            return Buffer.concat(retryParts)
           }
         }))
         parts.push(...batch)
